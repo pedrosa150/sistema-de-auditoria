@@ -162,21 +162,16 @@ with st.container(border=True):
             if d.escopo == "item":
                 docs_novos[d.id] = linha_doc(d)
 
-        gerais = [d for d in docs_pac if d.escopo == "geral"]
-        grupos_gerais = [
-            ("Documentos que geram glosa total do pacote em caso de falta",
-             [d for d in gerais if d.efeito == "glosa_total"]),
-            ("Outros documentos do paciente", [d for d in gerais if d.efeito != "glosa_total"]),
-        ]
-        for titulo_grupo, docs_grupo in grupos_gerais:
-            st.markdown(f'<div class="gx-grupo" style="margin-top:18px">{titulo_grupo}</div>',
-                        unsafe_allow_html=True)
-            titulos()
-            for d in docs_grupo:
-                if d.id == "declaracao_obito" and not houve_obito:
-                    docs_novos[d.id] = {"status": "nao_se_aplica"}
-                    continue
-                docs_novos[d.id] = linha_doc(d)
+        st.markdown('<div class="gx-grupo" style="margin-top:18px">Documentos gerais do paciente</div>',
+                    unsafe_allow_html=True)
+        titulos()
+        for d in docs_pac:
+            if d.escopo != "geral":
+                continue
+            if d.id == "declaracao_obito" and not houve_obito:
+                docs_novos[d.id] = {"status": "nao_se_aplica"}
+                continue
+            docs_novos[d.id] = linha_doc(d)
 
         st.markdown('<div class="gx-grupo" style="margin-top:18px">Informações do atendimento</div>',
                     unsafe_allow_html=True)
