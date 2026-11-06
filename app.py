@@ -2,9 +2,34 @@
 
 Rodar:  streamlit run app.py
 """
+import sys
+from pathlib import Path
+
 import streamlit as st
 
-from ui_comum import aplicar_estilo, topo
+RAIZ = Path(__file__).resolve().parent
+
+
+def recarregar_se_mudou() -> None:
+    """Descarta os módulos do projeto quando algum arquivo deles (ou um YAML) muda.
+
+    O Streamlit relê as páginas a cada clique, mas guarda na memória o que elas
+    importam (nucleo/, ui_comum.py). Sem isto, mudar uma regra exigia reiniciar
+    o servidor, senão a página nova chamava código que a versão antiga não tinha.
+    """
+    arquivos = sorted(RAIZ.glob("nucleo/*.py")) + sorted(RAIZ.glob("parametros/*.yaml")) + [RAIZ / "ui_comum.py"]
+    assinatura = tuple((f.name, f.stat().st_mtime_ns) for f in arquivos)
+    if getattr(sys, "_fiscalizacao_assinatura", None) == assinatura:
+        return
+    for nome in [m for m in sys.modules if m == "ui_comum" or m == "nucleo" or m.startswith("nucleo.")]:
+        del sys.modules[nome]
+    st.cache_resource.clear()   # conexão e parâmetros são recriados com o código novo
+    sys._fiscalizacao_assinatura = assinatura
+
+
+recarregar_se_mudou()
+
+from ui_comum import aplicar_estilo, topo  # noqa: E402  (precisa vir depois da recarga)
 
 st.set_page_config(page_title="Fiscalização · Contrato 055041/2025", layout="wide")
 aplicar_estilo()
