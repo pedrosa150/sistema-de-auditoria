@@ -28,6 +28,8 @@ if b1.button("Validar competência", type="primary", width="stretch", disabled=f
 
 if msg := st.session_state.pop("_aviso_val", None):
     mensagem(msg, "sucesso")
+if erros_val := st.session_state.pop("_erros_val", None):
+    mensagem(f"<b>{len(erros_val)} apontamento(s) não foram decididos:</b>", "erro", erros_val[:20])
 
 todos = q(conn, "SELECT ap.*, a.nome, a.ordem, a.pacote_id, a.correcoes FROM apontamento ap"
                 " JOIN atendimento a ON a.id = ap.atendimento_id WHERE a.competencia_id=? ORDER BY a.ordem, ap.regra", (cid,))
@@ -85,29 +87,32 @@ with st.expander("Ação em lote (ex.: espermograma ausente em todas as vasectom
     if not regras_pend:
         st.caption("Nada pendente.")
     else:
+        # Regra e filtro ficam fora do formulário: mudam na hora e a lista de alvos acompanha (plano A7).
+        c1, c2 = st.columns(2)
+        regra = c1.selectbox("Regra", regras_pend, key="lote_regra",
+                             format_func=lambda r: f"{nome_regra(r)} — {por_regra[r]['pend']} pendentes")
+        grupo = lambda a: a["mensagem"].split(":")[0]
+        alvo_regra = [a for a in pend if a["regra"] == regra]
+        msgs = sorted({grupo(a) for a in alvo_regra})
+        filtro_msg = c2.selectbox("Filtrar pela mensagem", ["(todas)"] + msgs, key=f"lote_msg_{regra}")
+        alvo = [a for a in alvo_regra if filtro_msg == "(todas)" or grupo(a) == filtro_msg]
+        st.caption(f"{len(alvo)} apontamento(s) serão decididos.")
         with st.form("lote", border=False):
-            c1, c2 = st.columns(2)
-            regra = c1.selectbox("Regra", regras_pend, format_func=lambda r: f"{nome_regra(r)} — {por_regra[r]['pend']} pendentes")
-            alvo = [a for a in pend if a["regra"] == regra]
-            msgs = sorted({a["mensagem"].split(":")[0] for a in alvo})
-            filtro_msg = c2.selectbox("Filtrar pela mensagem", ["(todas)"] + msgs)
             c1, c2 = st.columns(2)
             dec = c1.radio("Decisão", ["Efeito proposto", "Glosar", "Aceitar", "Sobrestar"], horizontal=True)
             just = c2.text_input("Justificativa (obrigatória se contrariar o proposto)")
-            if st.form_submit_button("Aplicar decisão em lote", type="primary", disabled=fechada):
-                ok, erro = 0, None
+            if st.form_submit_button("Aplicar decisão em lote", type="primary", disabled=fechada or not alvo):
+                ok, erros = 0, []
                 for a in alvo:
-                    if filtro_msg != "(todas)" and not a["mensagem"].startswith(filtro_msg):
-                        continue
                     d = DECISAO_PROPOSTA[a["efeito"]] if dec == "Efeito proposto" else dec.lower()
                     try:
                         servico.decidir(conn, a["atendimento_id"], a, d, None, just or None, P)
                         ok += 1
                     except ValueError as e:
-                        erro = str(e)
-                if erro:
-                    mensagem(erro, "erro")
+                        erros.append(f"{a['ordem']}. {a['nome']}: {e}")
                 st.session_state["_aviso_val"] = f"{ok} apontamentos decididos em lote."
+                if erros:   # guardados para sobreviver ao recarregamento da página
+                    st.session_state["_erros_val"] = erros
                 st.rerun()
 
 # ------------------------------------------------------------------ órfãs
@@ -208,10 +213,13 @@ for at_id in ids_pag:
                 atual = d["decisao"] if d else (velha["decisao"] if velha else proposto)
                 escolha = c1.radio("Decisão", OPC, index=OPC.index(atual), format_func=ROT.get, horizontal=True,
                                    key=f"r_{at_id}_{a['id']}", label_visibility="collapsed")
-                valor = c2.number_input("Valor", 0.0, value=float(d["valor_final"] if d and d["decisao"] != "aceitar"
-                                                                   else a["valor_em_risco"] or 0),
+                teto = servico.limite_da_decisao(conn, at_id, a)
+                inicial = float(d["valor_final"] if d and d["decisao"] != "aceitar" else a["valor_em_risco"] or 0)
+                valor = c2.number_input("Valor", 0.0, max_value=teto, value=min(inicial, teto),
                                         format="%.2f", key=f"v_{at_id}_{a['id']}", label_visibility="collapsed",
-                                        help="Valor a glosar ou sobrestar (ignorado em 'Aceitar')")
+                                        disabled=a["efeito"] == "glosa_total",
+                                        help="Glosa total: sempre o total cobrado" if a["efeito"] == "glosa_total"
+                                        else f"Valor a glosar ou sobrestar, até {brl(teto)} (ignorado em 'Aceitar')")
                 just = c3.text_input("Justificativa", (d or velha or {}).get("justificativa") or "", key=f"j_{at_id}_{a['id']}",
                                      placeholder="Obrigatória se contrariar o proposto",
                                      label_visibility="collapsed")

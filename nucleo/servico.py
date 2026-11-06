@@ -277,6 +277,18 @@ def revalidar_duplicados(conn, at_id: int, valores_antes: set, p: Parametros, ho
     return revalidados
 
 
+def total_cobrado_atendimento(conn, at_id: int) -> float:
+    r = linha(conn, "SELECT a.valor_cobrado + COALESCE((SELECT SUM(valor_cobrado) FROM item_extra e"
+                    " WHERE e.atendimento_id = a.id), 0) AS t FROM atendimento a WHERE a.id=?", (at_id,))
+    return round(float(r["t"] or 0), 2) if r else 0.0
+
+
+def limite_da_decisao(conn, at_id: int, ap: dict) -> float:
+    """Maior valor que se pode glosar ou sobrestar num apontamento (plano M2): o valor em risco;
+    em alertas, que não têm valor próprio, o total cobrado do paciente."""
+    return float(ap["valor_em_risco"]) if ap["valor_em_risco"] else total_cobrado_atendimento(conn, at_id)
+
+
 def precisa_justificativa(efeito: str, decisao: str) -> bool:
     return DECISAO_PROPOSTA.get(efeito) != decisao
 
@@ -290,8 +302,12 @@ def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None 
         raise ValueError("Justificativa obrigatória quando a decisão contraria o efeito proposto.")
     if decisao == "aceitar":
         valor_final = 0.0
-    elif valor_final is None:
-        valor_final = ap["valor_em_risco"]
+    elif ap["efeito"] == "glosa_total" or valor_final is None:
+        valor_final = ap["valor_em_risco"]           # glosa total fica travada no total cobrado (plano M2)
+    else:
+        teto = limite_da_decisao(conn, at_id, ap)
+        if float(valor_final) > teto + 0.005:
+            raise ValueError(f"O valor ({valor_final:.2f}) passa do limite deste apontamento ({teto:.2f}).")
     with conn:
         conn.execute(
             "INSERT INTO decisao (atendimento_id, chave_apontamento, regra, decisao, item_sigtap, qtd, valor_final,"

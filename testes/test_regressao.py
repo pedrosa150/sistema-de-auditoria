@@ -200,3 +200,23 @@ def test_m5_duplicidade_revalida_os_dois_lados():
     servico.validar_atendimento(conn, b["id"], P, hoje=HOJE)
     servico.revalidar_duplicados(conn, b["id"], {"777", "22"}, P, hoje=HOJE)
     assert not tem_r04(a) and not tem_r04(b)
+
+
+# ---- M2: valor da decisão limitado (plano 4.2)
+def test_m2_valor_da_decisao_limitado():
+    conn, cid = competencia(linha("PRO", PROSTATA, 7570.78, "2", "22", internacao_dias=1),
+                            linha("VAS", VASECTOMIA, 1213.11, "1", "11"))
+    pro, vas = atendimento(conn, cid, "PRO"), atendimento(conn, cid, "VAS")
+    conferir(conn, pro, ausentes=("anatomopatologico",))
+    conferir(conn, vas, ausentes=("aih",))
+    servico.validar_competencia(conn, cid, P, hoje=HOJE)
+    aps = {a["regra"]: a for a in servico.apontamentos(conn, pro["id"])}
+    with pytest.raises(ValueError):
+        servico.decidir(conn, pro["id"], aps["R05"], "glosar", valor_final=500.0)          # em risco: 40,78
+    servico.decidir(conn, pro["id"], aps["R05"], "glosar", valor_final=20.0)              # menor: pode
+    with pytest.raises(ValueError):
+        servico.decidir(conn, pro["id"], aps["R16"], "glosar", valor_final=9000.0, justificativa="x")  # > total
+    servico.decidir(conn, pro["id"], aps["R16"], "glosar", valor_final=300.0, justificativa="x")
+    total = next(a for a in servico.apontamentos(conn, vas["id"]) if a["regra"] == "R23")
+    servico.decidir(conn, vas["id"], total, "glosar", valor_final=10.0)                   # glosa total: trava
+    assert servico.decisoes(conn, vas["id"])[total["chave"]]["valor_final"] == pytest.approx(1213.11)
