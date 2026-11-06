@@ -182,15 +182,21 @@ def topo(contrato: str = "055041/2025") -> None:
 </div>""", unsafe_allow_html=True)
 
 
-def cabecalho(etapa: int, titulo: str, subtitulo: str = "") -> None:
-    """Trilha, indicador de etapas (1–4), título e subtítulo da tela."""
+def cabecalho(etapa: int, titulo: str, subtitulo: str = "", trilha: list[str] | None = None) -> None:
+    """Trilha, indicador de etapas (1–4), título e subtítulo da tela.
+
+    trilha: os últimos níveis da trilha (padrão: o nome da etapa); o último fica destacado.
+    """
+    niveis = ["Início", "Fiscalização"] + (trilha or [ETAPAS[etapa - 1]])
+    trilha_html = " &nbsp;/&nbsp; ".join(_e(n) for n in niveis[:-1]) + \
+        f' &nbsp;/&nbsp; <span class="at">{_e(niveis[-1])}</span>'
     passos = []
     for i, nome in enumerate(ETAPAS, start=1):
         cls = "atual" if i == etapa else ("feita" if i < etapa else "")
         linha = '<span class="l"></span>' if i < len(ETAPAS) else ""
         passos.append(f'<div class="gx-etapa {cls}"><span class="n">{i}</span>{nome}{linha}</div>')
     st.markdown(f"""
-<div class="gx-trilha">Início &nbsp;/&nbsp; Fiscalização &nbsp;/&nbsp; <span class="at">{_e(ETAPAS[etapa - 1])}</span></div>
+<div class="gx-trilha">{trilha_html}</div>
 <div class="gx-etapas">{''.join(passos)}</div>
 <div class="gx-titulo">{_e(titulo)}</div>
 <div class="gx-sub">{_e(subtitulo)}</div>""", unsafe_allow_html=True)

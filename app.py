@@ -12,6 +12,7 @@ aplicar_estilo()
 paginas = [
     st.Page("paginas/competencias.py", title="Competências", default=True),
     st.Page("paginas/conferencia.py", title="Conferência"),
+    st.Page("paginas/paciente.py", title="Paciente", url_path="paciente", visibility="hidden"),
     st.Page("paginas/validacao.py", title="Validação"),
     st.Page("paginas/fechamento.py", title="Fechamento e saídas"),
 ]

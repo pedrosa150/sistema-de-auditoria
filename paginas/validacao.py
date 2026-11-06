@@ -168,7 +168,7 @@ for at_id in ids_pag:
     with st.expander(titulo, expanded=n_pend > 0 and len(ids_pag) <= 5):
         if st.button("Abrir na conferência", key=f"abrir_{at_id}", type="tertiary"):
             st.session_state["at_id"] = at_id
-            st.switch_page("paginas/conferencia.py")
+            st.switch_page("paginas/paciente.py")
         decidiveis = [a for a in aps if a["efeito"] != "bloqueio"]
         for a in aps:
             if a["efeito"] == "bloqueio":
