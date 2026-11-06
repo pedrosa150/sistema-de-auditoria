@@ -1,0 +1,95 @@
+"""IMR — Instrumento de Medição de Resultado (seção 5, cl. 7.1.3).
+
+Tudo é guardado em PERCENTUAL (0–100), para não repetir o erro das planilhas
+atuais, que comparam uma fração (0,067) com um percentual (3).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .calculo import Caso, itens_realizados
+from .parametros import Parametros
+
+
+@dataclass
+class Indicador:
+    id: int
+    nome: str
+    meta: str
+    numerador: float
+    denominador: float
+    resultado: float          # dias (IMR 1) ou percentual (IMR 2, 3, 4)
+    unidade: str
+    conforme: bool
+    desconto: float           # fração: 0.04 = 4%
+    memoria: str
+
+
+@dataclass
+class ResultadoIMR:
+    indicadores: list[Indicador]
+    aprovado: float
+
+    @property
+    def percentual(self) -> float:
+        return round(sum(i.desconto for i in self.indicadores), 4)
+
+    @property
+    def desconto(self) -> float:
+        return round(self.aprovado * self.percentual, 2)
+
+    @property
+    def a_pagar(self) -> float:
+        # Mesmo arredondamento da aba jul/26 do HUEB: ROUND(W48,2)-ROUND(W50,2)
+        return round(round(self.aprovado, 2) - self.desconto, 2)
+
+
+def dias_consulta_cirurgia(caso: Caso) -> int | None:
+    pre, cir = caso.at.get("data_consulta_pre"), caso.at.get("data_admissao")
+    if pre is None or cir is None:
+        return None
+    return max(0, (cir - pre).days)  # dúvida 12: consulta posterior à cirurgia conta como 0
+
+
+def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros) -> ResultadoIMR:
+    cfg = p.imr
+    n = len(casos)
+
+    # IMR 1 — tempo médio
+    dias = [d for d in (dias_consulta_cirurgia(c) for c in casos) if d is not None]
+    soma = sum(dias)
+    media = round(soma / len(dias), 2) if dias else 0.0
+    ok1 = media <= cfg[1]["limite"]
+    i1 = Indicador(1, cfg[1]["nome"], cfg[1]["meta"], soma, len(dias), media, "dias", ok1,
+                   0.0 if ok1 else cfg[1]["desconto"],
+                   f"Σ(cirurgia − consulta pré) = {soma} dias ÷ {len(dias)} pacientes = {media:.2f} dias")
+
+    # IMR 2 — ouvidoria
+    pct2 = round(reclamacoes / n * 100, 2) if n else 0.0
+    ok2 = pct2 <= cfg[2]["limite"]
+    i2 = Indicador(2, cfg[2]["nome"], cfg[2]["meta"], reclamacoes, n, pct2, "%", ok2,
+                   0.0 if ok2 else cfg[2]["desconto"],
+                   f"{reclamacoes} reclamações ÷ {n} cirurgias × 100 = {pct2:.2f}%")
+
+    # IMR 3 — itens executados
+    exec_ = sum(itens_realizados(c) for c in casos)
+    prev = sum(c.pacote.qtd_itens for c in casos)
+    pct3 = round(exec_ / prev * 100, 2) if prev else 100.0
+    if pct3 >= 100:
+        d3 = 0.0
+    elif pct3 > cfg[3]["faixa_intermediaria_minimo"]:
+        d3 = cfg[3]["desconto_intermediario"]
+    else:
+        d3 = cfg[3]["desconto_baixo"]
+    i3 = Indicador(3, cfg[3]["nome"], cfg[3]["meta"], exec_, prev, pct3, "%", d3 == 0, d3,
+                   f"{exec_} itens executados ÷ {prev} previstos × 100 = {pct3:.2f}%")
+
+    # IMR 4 — complicações
+    comp = sum(1 for c in casos if c.at.get("houve_complicacao"))
+    pct4 = round(comp / n * 100, 2) if n else 0.0
+    ok4 = pct4 <= cfg[4]["limite"]
+    i4 = Indicador(4, cfg[4]["nome"], cfg[4]["meta"], comp, n, pct4, "%", ok4,
+                   0.0 if ok4 else cfg[4]["desconto"],
+                   f"{comp} pacientes com complicação ÷ {n} × 100 = {pct4:.2f}%")
+
+    return ResultadoIMR([i1, i2, i3, i4], aprovado)

@@ -1,0 +1,299 @@
+"""Orquestração entre banco, regras, decisões e saídas.
+
+As telas chamam só estas funções; assim a regra de negócio não fica
+espalhada no Streamlit.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import date
+
+from . import imr as imr_mod
+from . import observacao
+from .banco import agora, linha, linhas
+from .calculo import Caso, Resultado, consolidar, itens_realizados, montar_caso
+from .parametros import Parametros
+from .regras import DECISAO_PROPOSTA, Apontamento, Contexto, aplicar_regras
+
+STATUS_ATEND = {
+    "nao_iniciado": "Não iniciado",
+    "em_conferencia": "Em conferência",
+    "conferido": "Conferido",
+    "com_pendencia": "Com pendência",
+}
+
+
+def data_ref(comp: dict) -> date:
+    return date(int(comp["ano"]), int(comp["mes"]), 1)
+
+
+# ------------------------------------------------------------------ leitura
+
+def competencia(conn, comp_id: int) -> dict | None:
+    return linha(conn, "SELECT * FROM competencia WHERE id=?", (comp_id,))
+
+
+def atendimentos(conn, comp_id: int) -> list[dict]:
+    return linhas(conn, "SELECT * FROM atendimento WHERE competencia_id=? ORDER BY ordem", (comp_id,))
+
+
+def carregar_caso(conn, at_id: int, p: Parametros, at_row: dict | None = None, comp: dict | None = None) -> Caso:
+    at = at_row or linha(conn, "SELECT * FROM atendimento WHERE id=?", (at_id,))
+    comp = comp or competencia(conn, at["competencia_id"])
+    docs = linhas(conn, "SELECT * FROM verificacao_documento WHERE atendimento_id=?", (at_id,))
+    cob = linhas(conn, "SELECT * FROM item_cobrado WHERE atendimento_id=?", (at_id,))
+    extras = linhas(conn, "SELECT * FROM item_extra WHERE atendimento_id=?", (at_id,))
+    return montar_caso(at, p.pacotes[at["pacote_id"]], docs, cob, extras, data_ref(comp))
+
+
+def casos(conn, comp_id: int, p: Parametros) -> list[Caso]:
+    comp = competencia(conn, comp_id)
+    return [carregar_caso(conn, a["id"], p, a, comp) for a in atendimentos(conn, comp_id)]
+
+
+def historico(conn) -> list[dict]:
+    return linhas(conn, "SELECT a.id, a.nome, a.chave_sisreg, a.aih_planilha, a.correcoes, c.rotulo"
+                        " FROM atendimento a JOIN competencia c ON c.id=a.competencia_id")
+
+
+def _historico_efetivo(conn) -> list[dict]:
+    out = []
+    for h in historico(conn):
+        corr = json.loads(h.get("correcoes") or "{}")
+        h["chave_sisreg"] = corr.get("chave_sisreg") or h["chave_sisreg"]
+        h["aih_planilha"] = corr.get("aih_planilha") or h["aih_planilha"]
+        out.append(h)
+    return out
+
+
+def apontamentos(conn, at_id: int) -> list[dict]:
+    return linhas(conn, "SELECT * FROM apontamento WHERE atendimento_id=? ORDER BY regra, id", (at_id,))
+
+
+def decisoes(conn, at_id: int) -> dict[str, dict]:
+    return {d["chave_apontamento"]: d
+            for d in linhas(conn, "SELECT * FROM decisao WHERE atendimento_id=?", (at_id,))}
+
+
+def _ap_de_linha(r: dict) -> Apontamento:
+    det = r["chave"].split("|", 2)[2] if r["chave"].count("|") >= 2 else ""
+    return Apontamento(regra=r["regra"], efeito=r["efeito"], mensagem=r["mensagem"], clausula=r["clausula"] or "",
+                       item_sigtap=r["item_sigtap"], qtd=r["qtd"] or 0, valor_em_risco=r["valor_em_risco"] or 0,
+                       detalhe=det, docs=json.loads(r["docs"] or "[]"))
+
+
+# ------------------------------------------------------------------ escrita
+
+def salvar_atendimento(conn, at_id: int, campos: dict) -> None:
+    if not campos:
+        return
+    sets = ", ".join(f"{k}=?" for k in campos)
+    with conn:
+        conn.execute(f"UPDATE atendimento SET {sets} WHERE id=?", (*campos.values(), at_id))
+
+
+def salvar_documentos(conn, at_id: int, docs: dict[str, dict]) -> None:
+    with conn:
+        for doc_id, d in docs.items():
+            conn.execute(
+                "INSERT INTO verificacao_documento (atendimento_id, documento_id, status, data_documento,"
+                " motivo_irregularidade, observacao) VALUES (?,?,?,?,?,?)"
+                " ON CONFLICT(atendimento_id, documento_id) DO UPDATE SET status=excluded.status,"
+                " data_documento=excluded.data_documento, motivo_irregularidade=excluded.motivo_irregularidade,"
+                " observacao=excluded.observacao",
+                (at_id, doc_id, d.get("status"), d.get("data_documento"), d.get("motivo_irregularidade"),
+                 d.get("observacao")),
+            )
+
+
+def salvar_cobrados(conn, at_id: int, cobrados: dict[str, int], valores: dict[str, float]) -> None:
+    with conn:
+        conn.execute("DELETE FROM item_cobrado WHERE atendimento_id=?", (at_id,))
+        for sig, q in cobrados.items():
+            if q:
+                conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado)"
+                             " VALUES (?,?,?,?)", (at_id, sig, int(q), round(int(q) * valores.get(sig, 0), 2)))
+
+
+def salvar_extras(conn, at_id: int, extras: list[dict]) -> None:
+    with conn:
+        conn.execute("DELETE FROM item_extra WHERE atendimento_id=?", (at_id,))
+        for e in extras:
+            if not e.get("tipo"):
+                continue
+            conn.execute(
+                "INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa,"
+                " data_exame_previo, data_exame) VALUES (?,?,?,?,?,?,?,?)",
+                (at_id, e["tipo"], e.get("sigtap"), int(e.get("qtd") or 1), float(e.get("valor_cobrado") or 0),
+                 int(bool(e.get("tem_justificativa"))), e.get("data_exame_previo"), e.get("data_exame")),
+            )
+
+
+def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None = None,
+                        hoje: date | None = None) -> list[Apontamento]:
+    """Roda as regras, recria os apontamentos e marca decisões órfãs."""
+    caso = carregar_caso(conn, at_id, p)
+    ctx = Contexto(p=p, hoje=hoje or date.today(), historico=hist if hist is not None else _historico_efetivo(conn))
+    aps = aplicar_regras(caso, ctx)
+    chaves = {a.chave for a in aps}
+    with conn:
+        conn.execute("DELETE FROM apontamento WHERE atendimento_id=?", (at_id,))
+        for a in aps:
+            conn.execute(
+                "INSERT OR REPLACE INTO apontamento (atendimento_id, chave, regra, efeito, item_sigtap, qtd,"
+                " valor_em_risco, mensagem, clausula, docs, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (at_id, a.chave, a.regra, a.efeito, a.item_sigtap, a.qtd, a.valor_em_risco, a.mensagem,
+                 a.clausula, json.dumps(a.docs), agora()),
+            )
+        # Decisões nunca são apagadas em silêncio: as que perderam o apontamento viram "órfãs".
+        for d in linhas(conn, "SELECT id, chave_apontamento FROM decisao WHERE atendimento_id=?", (at_id,)):
+            conn.execute("UPDATE decisao SET orfa=? WHERE id=?", (0 if d["chave_apontamento"] in chaves else 1, d["id"]))
+        decs = decisoes(conn, at_id)
+        rascunho = observacao.gerar(caso, aps, decs, p)
+        conn.execute("UPDATE atendimento SET observacao_rascunho=? WHERE id=?", (rascunho, at_id))
+    return aps
+
+
+def validar_competencia(conn, comp_id: int, p: Parametros, hoje: date | None = None) -> int:
+    hist = _historico_efetivo(conn)
+    total = 0
+    for a in atendimentos(conn, comp_id):
+        total += len(validar_atendimento(conn, a["id"], p, hist, hoje))
+    with conn:
+        conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='aberta'", (comp_id,))
+    return total
+
+
+def precisa_justificativa(efeito: str, decisao: str) -> bool:
+    return DECISAO_PROPOSTA.get(efeito) != decisao
+
+
+def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None = None,
+            justificativa: str | None = None, p: Parametros | None = None) -> None:
+    if ap["efeito"] == "bloqueio":
+        raise ValueError("Bloqueios não são decididos: corrija o dado.")
+    if precisa_justificativa(ap["efeito"], decisao) and not (justificativa or "").strip():
+        raise ValueError("Justificativa obrigatória quando a decisão contraria o efeito proposto.")
+    if decisao == "aceitar":
+        valor_final = 0.0
+    elif valor_final is None:
+        valor_final = ap["valor_em_risco"]
+    with conn:
+        conn.execute(
+            "INSERT INTO decisao (atendimento_id, chave_apontamento, regra, decisao, item_sigtap, qtd, valor_final,"
+            " justificativa, decidido_em, orfa) VALUES (?,?,?,?,?,?,?,?,?,0)"
+            " ON CONFLICT(atendimento_id, chave_apontamento) DO UPDATE SET decisao=excluded.decisao,"
+            " regra=excluded.regra, item_sigtap=excluded.item_sigtap, qtd=excluded.qtd,"
+            " valor_final=excluded.valor_final, justificativa=excluded.justificativa,"
+            " decidido_em=excluded.decidido_em, orfa=0",
+            (at_id, ap["chave"], ap["regra"], decisao, ap["item_sigtap"],
+             ap["qtd"] if decisao != "aceitar" else 0, valor_final, justificativa, agora()),
+        )
+    if p is not None:
+        atualizar_rascunho(conn, at_id, p)
+
+
+def desfazer_decisao(conn, at_id: int, chave: str, p: Parametros | None = None) -> None:
+    with conn:
+        conn.execute("DELETE FROM decisao WHERE atendimento_id=? AND chave_apontamento=?", (at_id, chave))
+    if p is not None:
+        atualizar_rascunho(conn, at_id, p)
+
+
+def atualizar_rascunho(conn, at_id: int, p: Parametros) -> str:
+    caso = carregar_caso(conn, at_id, p)
+    aps = [_ap_de_linha(r) for r in apontamentos(conn, at_id)]
+    texto = observacao.gerar(caso, aps, decisoes(conn, at_id), p)
+    with conn:
+        conn.execute("UPDATE atendimento SET observacao_rascunho=? WHERE id=?", (texto, at_id))
+    return texto
+
+
+# ------------------------------------------------------------------ resumo
+
+@dataclass
+class LinhaAnalise:
+    at: dict
+    caso: Caso
+    resultado: Resultado
+    realizados: int
+    previstos: int
+    observacao: str
+    pendentes: int
+    bloqueios: int
+    orfas: int
+
+
+def analise(conn, comp_id: int, p: Parametros) -> list[LinhaAnalise]:
+    comp = competencia(conn, comp_id)
+    out = []
+    for at in atendimentos(conn, comp_id):
+        caso = carregar_caso(conn, at["id"], p, at, comp)
+        decs = list(decisoes(conn, at["id"]).values())
+        aps = apontamentos(conn, at["id"])
+        chaves_dec = {d["chave_apontamento"] for d in decs if not d["orfa"]}
+        pend = sum(1 for a in aps if a["efeito"] != "bloqueio" and a["chave"] not in chaves_dec)
+        bloq = sum(1 for a in aps if a["efeito"] == "bloqueio")
+        out.append(LinhaAnalise(
+            at=at, caso=caso, resultado=consolidar(caso, decs), realizados=itens_realizados(caso),
+            previstos=caso.pacote.qtd_itens,
+            observacao=at["observacao_final"] if at["observacao_final"] is not None else (at["observacao_rascunho"] or ""),
+            pendentes=pend, bloqueios=bloq, orfas=sum(1 for d in decs if d["orfa"]),
+        ))
+    return out
+
+
+@dataclass
+class Totais:
+    n: int
+    cobrado: float
+    glosado: float
+    sobrestado: float
+    aprovado: float
+    pendentes: int
+    bloqueios: int
+    orfas: int
+    validada: bool
+
+
+def totais(linhas_: list[LinhaAnalise], conn=None, comp_id=None) -> Totais:
+    validada = True
+    if conn is not None and comp_id is not None:
+        n_aps = linha(conn, "SELECT COUNT(*) n FROM apontamento ap JOIN atendimento a ON a.id=ap.atendimento_id"
+                            " WHERE a.competencia_id=?", (comp_id,))["n"]
+        validada = n_aps > 0
+    return Totais(
+        n=len(linhas_),
+        cobrado=round(sum(l.resultado.total_cobrado for l in linhas_), 2),
+        glosado=round(sum(l.resultado.glosa for l in linhas_), 2),
+        sobrestado=round(sum(l.resultado.sobrestado for l in linhas_), 2),
+        aprovado=round(sum(l.resultado.aprovado for l in linhas_), 2),
+        pendentes=sum(l.pendentes for l in linhas_),
+        bloqueios=sum(l.bloqueios for l in linhas_),
+        orfas=sum(l.orfas for l in linhas_),
+        validada=validada,
+    )
+
+
+def calcular_imr(conn, comp_id: int, p: Parametros, linhas_: list[LinhaAnalise] | None = None):
+    linhas_ = linhas_ if linhas_ is not None else analise(conn, comp_id, p)
+    comp = competencia(conn, comp_id)
+    aprovado = round(sum(l.resultado.aprovado for l in linhas_), 2)
+    return imr_mod.calcular([l.caso for l in linhas_], aprovado, int(comp["reclamacoes_ouvidoria"] or 0), p)
+
+
+def lista_competencias(conn, p: Parametros) -> list[dict]:
+    out = []
+    for c in linhas(conn, "SELECT * FROM competencia ORDER BY ano DESC, mes DESC, id DESC"):
+        ls = analise(conn, c["id"], p)
+        t = totais(ls)
+        imr = imr_mod.calcular([l.caso for l in ls], t.aprovado, int(c["reclamacoes_ouvidoria"] or 0), p) if ls else None
+        out.append({**c, "pacientes": t.n, "cobrado": t.cobrado, "glosa": t.glosado,
+                    "a_pagar": imr.a_pagar if imr else 0.0})
+    return out
+
+
+def excluir_competencia(conn, comp_id: int) -> None:
+    with conn:
+        conn.execute("DELETE FROM competencia WHERE id=?", (comp_id,))

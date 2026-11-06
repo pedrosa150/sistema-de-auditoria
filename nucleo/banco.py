@@ -1,0 +1,227 @@
+"""Banco SQLite: criação das 10 tabelas da seção 6 e acesso básico.
+
+Grupos:
+- Parâmetros (espelho dos YAML): pacote, item_pacote, documento_tipo
+- Lançamento: competencia, atendimento, item_cobrado, verificacao_documento, item_extra
+- Resultado: apontamento (descartável), decisao (permanente)
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+from .parametros import Parametros
+
+PASTA_DADOS = Path(__file__).resolve().parent.parent / "dados"
+CAMINHO_PADRAO = PASTA_DADOS / "fiscalizacao.db"
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS pacote (
+    id INTEGER PRIMARY KEY,
+    nome TEXT NOT NULL,
+    sigtap_principal TEXT NOT NULL,
+    valor_total REAL NOT NULL,
+    internacao_minima_h INTEGER NOT NULL,
+    tem_oci INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS item_pacote (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pacote_id INTEGER NOT NULL REFERENCES pacote(id),
+    sigtap TEXT NOT NULL,
+    descricao TEXT NOT NULL,
+    qtd_prevista INTEGER NOT NULL,
+    valor_unitario REAL NOT NULL,
+    vigencia_inicio TEXT NOT NULL,
+    vigencia_fim TEXT
+);
+
+CREATE TABLE IF NOT EXISTS documento_tipo (
+    id TEXT PRIMARY KEY,
+    nome TEXT NOT NULL,
+    pacotes TEXT NOT NULL,          -- lista JSON
+    item_sigtap TEXT,               -- NULL = geral
+    clausula TEXT,
+    ordem INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS competencia (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mes INTEGER NOT NULL,
+    ano INTEGER NOT NULL,
+    rotulo TEXT NOT NULL,           -- como veio no cabeçalho: "08/2026"
+    processo_sei TEXT,
+    data_recebimento TEXT,
+    reclamacoes_ouvidoria INTEGER DEFAULT 0,
+    arquivo_importado TEXT,
+    total_declarado REAL,
+    status TEXT NOT NULL DEFAULT 'aberta',   -- aberta, em_analise, fechada
+    criado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS atendimento (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    competencia_id INTEGER NOT NULL REFERENCES competencia(id) ON DELETE CASCADE,
+    ordem INTEGER,
+    nome TEXT NOT NULL,
+    chave_sisreg TEXT,
+    data_nascimento TEXT,
+    aih_planilha TEXT,
+    valor_aih REAL,
+    pacote_id INTEGER REFERENCES pacote(id),
+    sigtap_importado TEXT,
+    procedimento_importado TEXT,
+    valor_cobrado REAL,
+    data_autorizacao TEXT,
+    data_encaminhamento TEXT,
+    data_consulta_pre TEXT,
+    data_admissao TEXT,
+    data_alta TEXT,
+    data_resultado_ap TEXT,
+    data_consulta_pos_1 TEXT,
+    data_consulta_pos_2 TEXT,
+    houve_complicacao INTEGER DEFAULT 0,
+    houve_obito INTEGER DEFAULT 0,
+    risco_cardiologista INTEGER DEFAULT 1,
+    risco_indicou_uti INTEGER DEFAULT 0,
+    justificativa_alta_precoce TEXT,
+    itens_declarados TEXT,
+    correcoes TEXT DEFAULT '{}',    -- JSON: campo -> valor conforme prontuário (R17)
+    observacao_rascunho TEXT,
+    observacao_final TEXT,          -- NULL = usa o rascunho
+    status TEXT NOT NULL DEFAULT 'nao_iniciado'  -- nao_iniciado, em_conferencia, conferido, com_pendencia
+);
+CREATE INDEX IF NOT EXISTS ix_atend_chave ON atendimento(chave_sisreg);
+CREATE INDEX IF NOT EXISTS ix_atend_aih ON atendimento(aih_planilha);
+
+CREATE TABLE IF NOT EXISTS item_cobrado (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    sigtap TEXT NOT NULL,
+    qtd_cobrada INTEGER NOT NULL,
+    valor_cobrado REAL NOT NULL,
+    UNIQUE(atendimento_id, sigtap)
+);
+
+CREATE TABLE IF NOT EXISTS verificacao_documento (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    documento_id TEXT NOT NULL REFERENCES documento_tipo(id),
+    status TEXT,                    -- presente, ausente, irregular, nao_se_aplica (NULL = não conferido)
+    data_documento TEXT,
+    motivo_irregularidade TEXT,
+    observacao TEXT,
+    UNIQUE(atendimento_id, documento_id)
+);
+
+CREATE TABLE IF NOT EXISTS item_extra (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL,             -- tc, usg, complicacao, uti
+    sigtap TEXT,
+    qtd INTEGER NOT NULL DEFAULT 1,
+    valor_cobrado REAL NOT NULL DEFAULT 0,
+    tem_justificativa INTEGER NOT NULL DEFAULT 0,
+    data_exame_previo TEXT,
+    data_exame TEXT
+);
+
+CREATE TABLE IF NOT EXISTS apontamento (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    chave TEXT NOT NULL,            -- estável entre validações: regra|item|detalhe
+    regra TEXT NOT NULL,
+    efeito TEXT NOT NULL,           -- glosa_total, glosa_item, alerta, observacao, bloqueio
+    item_sigtap TEXT,
+    qtd INTEGER DEFAULT 0,
+    valor_em_risco REAL DEFAULT 0,
+    mensagem TEXT NOT NULL,
+    clausula TEXT,
+    docs TEXT,                      -- JSON: documentos envolvidos (usado na observação)
+    criado_em TEXT NOT NULL,
+    UNIQUE(atendimento_id, chave)
+);
+
+CREATE TABLE IF NOT EXISTS decisao (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    chave_apontamento TEXT NOT NULL,
+    regra TEXT NOT NULL,
+    decisao TEXT NOT NULL,          -- glosar, aceitar, sobrestar
+    item_sigtap TEXT,
+    qtd INTEGER DEFAULT 0,
+    valor_final REAL DEFAULT 0,
+    justificativa TEXT,
+    decidido_em TEXT NOT NULL,
+    orfa INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(atendimento_id, chave_apontamento)
+);
+"""
+
+
+def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
+    caminho = Path(caminho) if caminho else CAMINHO_PADRAO
+    if str(caminho) != ":memory:":
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(caminho), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(ESQUEMA)
+    return conn
+
+
+def sincronizar_parametros(conn: sqlite3.Connection, p: Parametros) -> None:
+    """Espelha os YAML nas tabelas de parâmetros (fonte de verdade = YAML)."""
+    with conn:
+        conn.execute("DELETE FROM item_pacote")
+        for pac in p.pacotes.values():
+            conn.execute(
+                "INSERT OR REPLACE INTO pacote VALUES (?,?,?,?,?,?)",
+                (pac.id, pac.nome, pac.sigtap_principal, pac.valor_total,
+                 pac.internacao_minima_h, int(pac.tem_oci)),
+            )
+            for it in pac.itens:
+                for pr in it.precos:
+                    conn.execute(
+                        "INSERT INTO item_pacote (pacote_id, sigtap, descricao, qtd_prevista, valor_unitario,"
+                        " vigencia_inicio, vigencia_fim) VALUES (?,?,?,?,?,?,?)",
+                        (pac.id, it.sigtap, it.descricao, it.qtd_prevista, pr.valor,
+                         pr.inicio.isoformat(), pr.fim.isoformat() if pr.fim else None),
+                    )
+        for d in p.documentos.values():
+            item = None
+            if d.escopo == "item":
+                for pac in p.pacotes.values():
+                    it = pac.item_do_documento(d.id)
+                    if it:
+                        item = it.sigtap
+                        break
+            conn.execute(
+                "INSERT OR REPLACE INTO documento_tipo VALUES (?,?,?,?,?,?)",
+                (d.id, d.nome, json.dumps(list(d.pacotes)), item, d.clausula, d.ordem),
+            )
+
+
+def agora() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def linhas(conn, sql, params=()) -> list[dict]:
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def linha(conn, sql, params=()) -> dict | None:
+    r = conn.execute(sql, params).fetchone()
+    return dict(r) if r else None
+
+
+def backup(caminho: Path | None = None, sufixo: str = "") -> Path:
+    """Cópia do .db (feita ao fechar cada competência)."""
+    caminho = caminho or CAMINHO_PADRAO
+    destino = caminho.parent / "backups" / f"{caminho.stem}_{datetime.now():%Y%m%d_%H%M%S}{sufixo}.db"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(caminho, destino)
+    return destino
