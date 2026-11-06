@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from nucleo import saida_analise, saida_gacac, servico
+from nucleo import observacao, saida_analise, saida_gacac, servico
 from ui_comum import brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
@@ -45,6 +45,10 @@ if not cruzada_ok:
     problemas.append(f"Conferência cruzada falhou: saída 1 = {brl(t.aprovado)} e GACAC = {brl(aprov_gacac)}. "
                      "Em geral é valor final editado à mão ou itens cobrados que não somam o valor cobrado (alerta R08).")
 
+n_texto_velho = sum(1 for l in linhas if observacao.texto_final_desatualizado(l.at))
+if n_texto_velho:
+    mensagem(f"<b>{n_texto_velho} paciente(s) com texto final editado à mão sobre um rascunho que mudou.</b> "
+             "Revise a aba Observação desses pacientes (não bloqueia a exportação).", "alerta")
 if problemas:
     mensagem("<b>Exportação bloqueada.</b> Resolva os itens abaixo:", "alerta", problemas)
 else:

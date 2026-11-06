@@ -1,25 +1,34 @@
 # Frases-padrão da coluna OBSERVAÇÕES (seção 4.4, padrão Agosto/26).
 # {valor} é sempre preenchido pelo cálculo, nunca digitado.
 
-nomes_documentos:          # como cada documento aparece na frase "A Contratada encaminhou..."
+# Um nome por documento, usado tanto na lista "A Contratada encaminhou..." quanto nas
+# frases de glosa e de sobrestado. genero: f ou m (concorda "encaminhada/encaminhado").
+nomes_documentos:
+  anamnese_pre: {texto: a consulta pré-operatória, genero: f}
+  pre_anestesica: {texto: a pré-anestésica, genero: f}
+  consulta_pos_1: {texto: a consulta pós-cirúrgica, genero: f}
+  consulta_pos_2: {texto: a 2ª consulta pós-cirúrgica, genero: f}
+  risco_cirurgico: {texto: o Risco Cirúrgico, genero: m}
+  descricao_cirurgica: {texto: a descrição cirúrgica, genero: f}
+  anatomopatologico: {texto: o anatomopatológico, genero: m}
+  espermograma: {texto: a pesquisa de espermatozoide, genero: f}
+  retirada_duplo_j: {texto: o registro da retirada do Duplo J, genero: m}
+
+# Combinações que a lista "A Contratada encaminhou..." escreve de outro jeito.
+variantes_encaminhou:
   risco_cirurgico_com_apac: o Risco Cirúrgico com a APAC
   risco_cirurgico_sem_apac: o Risco Cirúrgico (sem APAC)
-  anamnese_pre: a consulta pré-operatória
-  pre_anestesica: a pré-anestésica
-  consulta_pos_1_unica: a consulta pós-cirúrgica
   consultas_pos_duas: as 2 consultas pós-cirúrgicas
   consulta_pos_1_so: a 1ª consulta pós-cirúrgica
-  anatomopatologico: o anatomopatológico
-  espermograma: a pesquisa de espermatozoide
-  retirada_duplo_j: o registro da retirada do Duplo J
 
 encaminhou: "- A Contratada encaminhou {lista}."
 encaminhou_apenas: "- A Contratada encaminhou apenas {lista}."
 nada_encaminhado: "- A Contratada não encaminhou os documentos dos itens do pacote."
 evolucao_alta: "Tem evolução médica após a cirurgia e prescrição de Alta Hospitalar."
 
-glosa_um_item: "Não foi encaminhada {item}, gerando glosa do valor deste item ({valor})."
-glosa_varios_itens: "Não foram encaminhadas {itens}. Como a Contratada fez a cobrança desses itens, foi gerado glosa do valor deles ({valor})."
+# {encaminhado}/{encaminhados} concordam com o gênero do(s) documento(s).
+glosa_um_item: "Não foi {encaminhado} {item}, gerando glosa do valor deste item ({valor})."
+glosa_varios_itens: "Não foram {encaminhados} {itens}. Como a Contratada fez a cobrança desses itens, foi gerado glosa do valor deles ({valor})."
 glosa_duplo_j: "Não foi descrito a retirada do Duplo J, gerando glosa do valor deste item ({valor})."
 glosa_irregular: "{documento} apresenta irregularidade ({motivo}), gerando glosa do valor deste item ({valor})."
 glosa_cardiologista: "O Risco Cirúrgico não foi realizado por médico com especialidade em cardiologia, gerando glosa do valor deste item ({valor})."
@@ -27,7 +36,10 @@ glosa_ap_antes: "A segunda consulta pós-operatória é anterior ao resultado do
 glosa_pre_depois: "A consulta pré-operatória tem data posterior à cirurgia, gerando glosa do valor deste item ({valor})."
 glosa_excedente: "O valor cobrado é superior ao valor contratual do pacote, gerando glosa da diferença ({valor})."
 glosa_oci_vasectomia: "Foi cobrada OCI de risco cirúrgico, que não faz parte do pacote de vasectomia, gerando glosa ({valor})."
-glosa_extra: "{extra}: {motivo}, gerando glosa do valor ({valor})."
+glosa_quantidade: "{descricao}; glosa do excedente ({valor})."
+glosa_extra: "{descricao}, gerando glosa do valor ({valor})."
+# Qualquer outra decisão "glosar" (inclusive alertas que o auditor decidiu glosar).
+glosa_generica: "{regra}: {descricao}, gerando glosa ({valor})."
 
 aih_divergente: "- O número do Espelho da AIH na Planilha de Cobrança não corresponde com o do prontuário."
 dado_divergente: "- {campo} na Planilha de Cobrança não corresponde com o do prontuário."

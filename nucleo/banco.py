@@ -190,6 +190,9 @@ MIGRACOES: list[tuple[int, str, list[str]]] = [
     (4, "Data em que a competência foi validada (M8)", [
         "ALTER TABLE competencia ADD COLUMN validada_em TEXT",
     ]),
+    (5, "Rascunho de referência do texto final editado à mão (M7)", [
+        "ALTER TABLE atendimento ADD COLUMN observacao_base TEXT",
+    ]),
 ]
 VERSAO_ATUAL = MIGRACOES[-1][0]
 

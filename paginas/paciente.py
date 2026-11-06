@@ -10,7 +10,7 @@ from datetime import date
 
 import streamlit as st
 
-from nucleo import servico
+from nucleo import observacao, servico
 from nucleo.calculo import CAMPOS_CORRIGIVEIS, calculo_base, iniciais, para_data
 from nucleo.regras import EFEITOS, nome_regra
 from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
@@ -348,6 +348,12 @@ with st.container(border=True):
         st.markdown('<div class="gx-grupo">Rascunho gerado</div>', unsafe_allow_html=True)
         st.caption("Montado a partir do checklist e das decisões (padrão Agosto/26). Atualiza ao salvar.")
         st.code(at["observacao_rascunho"] or "(salve o paciente para gerar)", language=None, wrap_lines=True)
+        if observacao.texto_final_desatualizado(at):
+            mensagem("<b>O rascunho mudou depois que o texto final foi editado</b> (nova decisão ou correção). "
+                     "Revise o texto final: ele não acompanha o rascunho sozinho.", "alerta")
+            revisado = st.checkbox("Revisei o texto final", key=k("revisado", at_id))
+        else:
+            revisado = False
         usar_rasc = st.checkbox("Usar o rascunho automático na coluna OBSERVAÇÕES",
                                 value=at["observacao_final"] is None, key=k("usar_rasc", at_id))
         texto = st.text_area("Texto final", at["observacao_final"] if at["observacao_final"] is not None
@@ -375,6 +381,10 @@ if salvar or concluir or concluir_prox:
         "data_autorizacao": iso(d_aut), "data_nascimento": iso(d_nasc), "data_encaminhamento": iso(d_enc),
         "correcoes": json.dumps({c: v for c, v in novos_corr.items() if v}),
         "observacao_final": None if usar_rasc else texto,
+        # referência do rascunho em que o texto manual se baseia: muda quando o texto é editado ou revisado
+        "observacao_base": None if usar_rasc else (
+            observacao.assinatura(at["observacao_rascunho"])
+            if (texto != at["observacao_final"] or not at["observacao_base"] or revisado) else at["observacao_base"]),
     })
     aps = servico.validar_atendimento(conn, at_id, P)
     # duplicidade: revalida quem tinha ou passou a ter a mesma chave SISREG ou AIH (plano M5)
