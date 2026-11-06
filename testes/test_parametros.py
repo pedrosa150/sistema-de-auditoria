@@ -83,3 +83,13 @@ def test_importacao_compara_com_o_preco_da_competencia():
              "valor": 1243.11}   # 3 consultas a R$ 110 em 2027
     msgs = [m for _, m in validar_linhas([linha], P2, hoje=date(2027, 3, 1), data_ref=date(2027, 1, 1))[0]]
     assert not any("Valor diferente" in m for m in msgs)
+
+
+def test_carregar_de_outra_pasta_nao_muda_o_padrao(tmp_path):
+    import shutil
+    from nucleo import parametros
+    for f in (parametros.PASTA_PARAMETROS).glob("*.yaml"):
+        shutil.copy(f, tmp_path / f.name)
+    antes = parametros.PASTA_PARAMETROS
+    assert carregar(tmp_path).pacotes[3].valor_total == pytest.approx(1213.11)
+    assert parametros.PASTA_PARAMETROS == antes

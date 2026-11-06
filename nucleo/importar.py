@@ -16,7 +16,6 @@ from pathlib import Path
 import openpyxl
 
 from .banco import agora
-from .calculo import iniciais
 from .parametros import Pacote, Parametros
 
 COLUNAS = {
@@ -146,11 +145,7 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
         nome = g("nome")
         valor = g("valor")
         if (nome is None or str(nome).strip() == "") and valor is None:
-            if any(c is not None for c in r):
-                continue
-            if linhas:
-                continue
-            continue
+            continue   # linha vazia ou só com texto solto
         if nome is None or "TOTAL" in normalizar(nome) or (str(nome).strip() == "" and valor is not None):
             try:
                 total = para_valor(valor)

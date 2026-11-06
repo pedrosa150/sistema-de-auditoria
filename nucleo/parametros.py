@@ -138,19 +138,18 @@ def _data(txt) -> date | None:
     return date.fromisoformat(str(txt))
 
 
-def _ler(nome: str) -> dict:
-    with open(PASTA_PARAMETROS / nome, encoding="utf-8") as f:
+def _ler(nome: str, pasta: Path | None = None) -> dict:
+    with open((pasta or PASTA_PARAMETROS) / nome, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
 def carregar(pasta: Path | None = None) -> Parametros:
-    global PASTA_PARAMETROS
-    if pasta:
-        PASTA_PARAMETROS = Path(pasta)
-    pac_raw = _ler("pacotes.yaml")
-    doc_raw = _ler("documentos.yaml")
-    con_raw = _ler("contrato.yaml")
-    frases = _ler("frases.yaml")
+    """Lê os YAML da pasta indicada (padrão: parametros/) sem alterar o padrão global."""
+    pasta = Path(pasta) if pasta else None
+    pac_raw = _ler("pacotes.yaml", pasta)
+    doc_raw = _ler("documentos.yaml", pasta)
+    con_raw = _ler("contrato.yaml", pasta)
+    frases = _ler("frases.yaml", pasta)
 
     pacotes = {}
     for p in pac_raw["pacotes"]:
