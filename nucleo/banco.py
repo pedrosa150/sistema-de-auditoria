@@ -162,6 +162,48 @@ CREATE TABLE IF NOT EXISTS decisao (
 """
 
 
+# Migrações: cada uma roda uma única vez, em ordem, e grava a versão em PRAGMA user_version.
+# ESQUEMA acima é a versão 1 (como o banco nasceu); toda mudança nova entra AQUI, nunca no ESQUEMA,
+# para que bancos já existentes recebam a mesma alteração que os novos.
+MIGRACOES: list[tuple[int, str, list[str]]] = [
+    (2, "Decisão guarda o valor proposto e pode ficar desatualizada (C1)", [
+        "ALTER TABLE decisao ADD COLUMN valor_proposto REAL",
+        "ALTER TABLE decisao ADD COLUMN qtd_proposta INTEGER",
+        "ALTER TABLE decisao ADD COLUMN desatualizada INTEGER NOT NULL DEFAULT 0",
+    ]),
+    (3, "Registro de fechamento e reabertura de competência (C4)", [
+        """CREATE TABLE IF NOT EXISTS evento_competencia (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            competencia_id INTEGER NOT NULL REFERENCES competencia(id) ON DELETE CASCADE,
+            tipo TEXT NOT NULL,             -- fechamento, reabertura
+            justificativa TEXT,
+            em TEXT NOT NULL
+        )""",
+    ]),
+    (4, "Data em que a competência foi validada (M8)", [
+        "ALTER TABLE competencia ADD COLUMN validada_em TEXT",
+    ]),
+]
+VERSAO_ATUAL = MIGRACOES[-1][0]
+
+
+def migrar(conn: sqlite3.Connection) -> list[int]:
+    """Aplica as migrações pendentes. Devolve as versões aplicadas agora."""
+    versao = conn.execute("PRAGMA user_version").fetchone()[0] or 1
+    aplicadas = []
+    for v, _descricao, comandos in MIGRACOES:
+        if v <= versao:
+            continue
+        with conn:   # cada migração é atômica
+            for sql in comandos:
+                conn.execute(sql)
+            conn.execute(f"PRAGMA user_version = {v}")
+        aplicadas.append(v)
+    if not aplicadas and conn.execute("PRAGMA user_version").fetchone()[0] == 0:
+        conn.execute("PRAGMA user_version = 1")
+    return aplicadas
+
+
 def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
     caminho = Path(caminho) if caminho else CAMINHO_PADRAO
     if str(caminho) != ":memory:":
@@ -170,6 +212,7 @@ def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(ESQUEMA)
+    migrar(conn)
     return conn
 
 

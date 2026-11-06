@@ -1,0 +1,132 @@
+"""Cenários confirmados no plano de correção (seção "Cenários confirmados").
+
+Banco em memória, importação via importar.gravar, competência 08/2026,
+documentos marcados com servico.salvar_documentos e validação com hoje=06/11/2026.
+"""
+from datetime import date
+
+import pytest
+
+from nucleo import banco, saida_gacac, servico
+from nucleo.importar import Cabecalho, gravar
+from nucleo.parametros import carregar
+from nucleo.regras import DECISAO_PROPOSTA
+
+P = carregar()
+HOJE = date(2026, 11, 6)
+REF = date(2026, 8, 1)
+VASECTOMIA, PROSTATA, URETER = "04.09.04.024-0", "04.09.03.004-0", "04.09.01.059-6"
+OCI, CONSULTA = "09.02.01.001-8", "03.01.01.007-2"
+
+
+def linha(nome, sigtap, valor, chave, aih, internacao_dias=0):
+    return {"nome": nome, "sigtap": sigtap, "chave_sisreg": chave, "aih": aih,
+            "data_consulta_pre": date(2026, 8, 1), "data_admissao": date(2026, 8, 10),
+            "data_alta": date(2026, 8, 10 + internacao_dias), "data_consulta_pos_1": None,
+            "procedimento": "", "valor": valor, "observacao": ""}
+
+
+def competencia(*linhas_):
+    conn = banco.conectar(":memory:")
+    banco.sincronizar_parametros(conn, P)
+    cid = gravar(conn, Cabecalho("055041/2025", "08/2026", 8, 2026, "HUEB"), list(linhas_), P, "t.xlsx", None)
+    return conn, cid
+
+
+def atendimento(conn, cid, nome):
+    return next(a for a in servico.atendimentos(conn, cid) if a["nome"] == nome)
+
+
+def conferir(conn, at, ausentes=()):
+    docs = {d.id: {"status": "nao_se_aplica" if d.padrao else ("ausente" if d.id in ausentes else "presente")}
+            for d in P.documentos_do_pacote(at["pacote_id"])}
+    servico.salvar_documentos(conn, at["id"], docs)
+    servico.salvar_atendimento(conn, at["id"], {"status": "conferido"})
+
+
+def cobrar_pacote_mais(conn, at, extras_itens: dict[str, int]):
+    pac = P.pacotes[at["pacote_id"]]
+    cob = {i.sigtap: i.qtd_prevista for i in pac.itens}
+    for s, q in extras_itens.items():
+        cob[s] = cob.get(s, 0) + q
+    valores = {i.sigtap: i.valor(REF) for i in pac.itens}
+    valores[OCI] = 130.0
+    servico.salvar_cobrados(conn, at["id"], cob, valores)
+
+
+def decidir_tudo_pelo_proposto(conn, at_id):
+    for ap in servico.apontamentos(conn, at_id):
+        if ap["efeito"] != "bloqueio":
+            servico.decidir(conn, at_id, ap, DECISAO_PROPOSTA[ap["efeito"]], p=P)
+
+
+def glosas(conn, at_id):
+    return sorted((a["regra"], a["detalhe"] if "detalhe" in a else a["chave"].split("|")[2], a["valor_em_risco"])
+                  for a in servico.apontamentos(conn, at_id) if a["efeito"] in ("glosa_item", "glosa_total"))
+
+
+# ------------------------------------------------------------------ cenário 1 (C3)
+def test_c3_oci_na_vasectomia_nao_glosa_em_dobro():
+    conn, cid = competencia(linha("VAS", VASECTOMIA, 1343.11, "1", "11"))
+    at = atendimento(conn, cid, "VAS")
+    cobrar_pacote_mais(conn, at, {OCI: 1})
+    conferir(conn, at)
+    servico.validar_atendimento(conn, at["id"], P, hoje=HOJE)
+    g = [(r, v) for r, _, v in glosas(conn, at["id"])]
+    assert g == [("R09", pytest.approx(130.0))]
+
+
+# ------------------------------------------------------------------ cenário 2 (C2)
+def test_c2_decisao_do_extra_nao_vira_orfa_ao_salvar_de_novo():
+    conn, cid = competencia(linha("VAS", VASECTOMIA, 1213.11, "1", "11"))
+    at = atendimento(conn, cid, "VAS")
+    conferir(conn, at)
+    extra = {"tipo": "usg", "valor_cobrado": 50, "tem_justificativa": 0}
+    servico.salvar_extras(conn, at["id"], [extra])
+    servico.validar_atendimento(conn, at["id"], P, hoje=HOJE)
+    ap = next(a for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R18")
+    servico.decidir(conn, at["id"], ap, "glosar", p=P)
+    # a tela devolve o mesmo extra (agora com o id do banco) ao salvar de novo
+    salvo = banco.linhas(conn, "SELECT * FROM item_extra WHERE atendimento_id=?", (at["id"],))
+    servico.salvar_extras(conn, at["id"], salvo)
+    servico.validar_atendimento(conn, at["id"], P, hoje=HOJE)
+    d = next(d for d in servico.decisoes(conn, at["id"]).values() if d["regra"] == "R18")
+    assert d["orfa"] == 0
+
+
+# ------------------------------------------------------------------ cenário 3 (C1)
+def test_c1_decisao_fica_desatualizada_quando_o_valor_muda():
+    conn, cid = competencia(linha("PRO", PROSTATA, 7570.78, "2", "22", internacao_dias=2))
+    at = atendimento(conn, cid, "PRO")
+    conferir(conn, at, ausentes=("consulta_pos_2",))
+    servico.validar_atendimento(conn, at["id"], P, hoje=HOJE)
+    ap = next(a for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R05")
+    assert (ap["valor_em_risco"], ap["qtd"]) == (pytest.approx(100.0), 1)
+    servico.decidir(conn, at["id"], ap, "glosar", p=P)
+
+    conferir(conn, at, ausentes=("consulta_pos_2", "consulta_pos_1"))
+    servico.validar_atendimento(conn, at["id"], P, hoje=HOJE)
+    ap = next(a for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R05")
+    assert (ap["valor_em_risco"], ap["qtd"]) == (pytest.approx(200.0), 2)
+    d = servico.decisoes(conn, at["id"])[ap["chave"]]
+    assert d["desatualizada"] == 1
+    assert servico.analise(conn, cid, P)[0].pendentes >= 1
+
+
+# ------------------------------------------------------------------ cenário 4 (A1)
+def test_a1_saida1_e_gacac_aprovam_o_mesmo_valor():
+    conn, cid = competencia(linha("PRO", PROSTATA, 7570.78, "2", "22", internacao_dias=2),
+                            linha("VAS", VASECTOMIA, 1343.11, "1", "11"))
+    pro, vas = atendimento(conn, cid, "PRO"), atendimento(conn, cid, "VAS")
+    conferir(conn, pro, ausentes=("aih",))
+    servico.salvar_extras(conn, pro["id"], [{"tipo": "uti", "valor_cobrado": 900, "tem_justificativa": 1}])
+    cobrar_pacote_mais(conn, vas, {OCI: 1})
+    conferir(conn, vas)
+    servico.validar_competencia(conn, cid, P, hoje=HOJE)
+    for a in (pro, vas):
+        decidir_tudo_pelo_proposto(conn, a["id"])
+    linhas_ = servico.analise(conn, cid, P)
+    t = servico.totais(linhas_)
+    gacac = saida_gacac.total_aprovado(saida_gacac.montar(linhas_, P, REF))
+    assert t.aprovado == pytest.approx(1213.11)
+    assert gacac == pytest.approx(t.aprovado)
