@@ -1,4 +1,4 @@
-"""Catálogo de regras R01–R23 (seção 4.3).
+"""Catálogo de regras R01–R24 (seção 4.3).
 
 Cada regra é uma função pura: recebe o Caso (e o contexto) e devolve uma lista
 de Apontamentos. Nenhuma regra glosa sozinha: o apontamento só propõe o efeito,
@@ -347,8 +347,8 @@ def r21_documentos_gerais(caso: Caso, ctx: Contexto):
         return []
     out = []
     for d in ctx.p.documentos_do_pacote(caso.pacote.id, "geral"):
-        if d.id in ("sisreg", "aih"):
-            continue  # R01 e R23
+        if d.id in ("sisreg", "aih") or d.efeito == "glosa_total":
+            continue  # R01, R23 e R24
         if d.id == "declaracao_obito" and not caso.at.get("houve_obito"):
             continue
         st = caso.status(d.id)
@@ -388,12 +388,29 @@ def r23_aih(caso: Caso, ctx: Contexto):
     return []
 
 
+def r24_documento_glosa_total(caso: Caso, ctx: Contexto):
+    """Documentos gerais marcados com efeito glosa_total em documentos.yaml (hoje: documento com foto).
+    SISREG e AIH têm regras próprias (R01 e R23)."""
+    if not caso.conferido:
+        return []
+    out = []
+    for d in ctx.p.documentos_do_pacote(caso.pacote.id, "geral"):
+        if d.efeito != "glosa_total" or d.id in ("sisreg", "aih"):
+            continue
+        st = caso.status(d.id)
+        if st in (None, "ausente", "irregular"):
+            txt = {"ausente": "não encaminhado", "irregular": "irregular", None: "não marcado"}[st]
+            out.append(Apontamento("R24", "glosa_total", f"{d.nome}: {txt}.", d.clausula,
+                                   valor_em_risco=caso.total_cobrado, detalhe=d.id, docs=[d.id]))
+    return out
+
+
 REGRAS = [
     r00_nao_conferido, r01_sisreg, r02_autorizacao_vencida, r03_menor_idade, r04_duplicidade,
     r05_r06_item_sem_comprovacao, r07_qtd_acima_prevista, r08_valor_acima, r09_oci_vasectomia,
     r10_risco_cardiologista, r11_duplo_j, r12_segunda_pos_antes_ap, r13_vasectomia_pos_15,
     r14_pre_depois_cirurgia, r15_prazos, r16_internacao_curta, r17_divergencia, r18_r19_extras,
-    r20_uti, r21_documentos_gerais, r22_datas_impossiveis, r23_aih,
+    r20_uti, r21_documentos_gerais, r22_datas_impossiveis, r23_aih, r24_documento_glosa_total,
 ]
 
 

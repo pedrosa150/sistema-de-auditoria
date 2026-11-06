@@ -33,6 +33,7 @@ aih_divergente: "- O número do Espelho da AIH na Planilha de Cobrança não cor
 dado_divergente: "- {campo} na Planilha de Cobrança não corresponde com o do prontuário."
 aih_ausente: "- A Contratada não encaminhou o Espelho da AIH, o que ocasionou glosa total do valor cobrado ({valor})."
 sisreg_ausente: "- A Contratada não encaminhou a folha de rosto do SISREG com a chave, o que ocasionou glosa total do valor cobrado ({valor})."
+doc_glosa_total: "- O {documento} não foi encaminhado ou está irregular, o que ocasionou glosa total do valor cobrado ({valor})."
 menor_idade: "- Paciente menor de 18 anos (cl. 4.3.5.2), o que ocasionou glosa total do valor cobrado ({valor})."
 doc_geral_ausente: "- {documento}: {status}."
 sobrestado: "- Valor de {valor} sobrestado até o envio de {item}."

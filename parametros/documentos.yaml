@@ -96,20 +96,13 @@ documentos:
     clausula: cl. 7.3.3 d-II
     efeito: observacao
     fonte: Contrato
-  - id: email_crdf
-    nome: E-mail de encaminhamento do CRDF
-    escopo: geral
-    pacotes: [1, 2, 3]
-    clausula: cl. 7.3.3 d-I
-    efeito: alerta
-    fonte: Contrato (efeito em aberto, dúvida 5)
   - id: doc_foto
     nome: Documento com foto legível
     escopo: geral
     pacotes: [1, 2, 3]
     clausula: cl. 7.3.3 d-V
-    efeito: alerta
-    fonte: Contrato (efeito em aberto, dúvida 5)
+    efeito: glosa_total          # regra R24 (decisão da fiscalização, 06/11/2026)
+    fonte: Contrato + fiscalização
   - id: boletim_anestesico
     nome: Boletim anestésico carimbado, assinado e datado
     escopo: geral

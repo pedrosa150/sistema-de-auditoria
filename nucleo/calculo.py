@@ -30,7 +30,7 @@ CAMPOS_DATA = [
     "data_admissao", "data_alta", "data_resultado_ap", "data_consulta_pos_1", "data_consulta_pos_2",
 ]
 
-REGRAS_GLOSA_TOTAL = {"R01", "R03", "R23"}
+REGRAS_GLOSA_TOTAL = {"R01", "R03", "R23", "R24"}
 
 
 def para_data(v) -> date | None:

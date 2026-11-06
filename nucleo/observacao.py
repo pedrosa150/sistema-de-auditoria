@@ -80,8 +80,12 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
     total = [a for a in apontamentos if a.efeito == "glosa_total" and _decisao_efetiva(a, decisoes) == "glosar"]
     if total:
         a = total[0]
-        chave = {"R23": "aih_ausente", "R01": "sisreg_ausente", "R03": "menor_idade"}[a.regra]
-        linhas.append(f[chave].format(valor=brl(caso.total_cobrado)))
+        if a.regra == "R24":
+            nome_doc = p.documentos[a.docs[0]].nome if a.docs and a.docs[0] in p.documentos else "o documento"
+            linhas.append(f["doc_glosa_total"].format(documento=nome_doc.lower(), valor=brl(caso.total_cobrado)))
+        else:
+            chave = {"R23": "aih_ausente", "R01": "sisreg_ausente", "R03": "menor_idade"}[a.regra]
+            linhas.append(f[chave].format(valor=brl(caso.total_cobrado)))
 
     if caso.conferido:
         linhas.append(frase_encaminhou(caso, p))

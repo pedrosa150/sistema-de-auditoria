@@ -199,3 +199,18 @@ def test_consolidar_glosa_total_e_item():
     assert r.aprovado == pytest.approx(1213.11)
     r = consolidar(c, [{"regra": "R05", "decisao": "glosar", "valor_final": 4.80, "orfa": 1}])
     assert r.aprovado == pytest.approx(1213.11)
+
+
+def test_r24_documento_com_foto_gera_glosa_total():
+    aps = regras(caso(3, docs={"doc_foto": {"status": "ausente"}}))
+    r24 = [a for a in aps if a.regra == "R24"]
+    assert len(r24) == 1 and r24[0].efeito == "glosa_total"
+    assert r24[0].valor_em_risco == pytest.approx(1213.11)
+    assert "R21" not in ids(aps)            # não duplica como documento geral
+    assert "R24" not in ids(regras(caso(3)))
+    r = consolidar(caso(3), [{"regra": "R24", "decisao": "glosar", "valor_final": 1213.11}])
+    assert r.glosa_total and r.aprovado == 0
+
+
+def test_email_crdf_saiu_do_checklist():
+    assert "email_crdf" not in P.documentos

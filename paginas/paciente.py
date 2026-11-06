@@ -6,12 +6,11 @@ numérico para quantidades. Nada é gravado até o auditor clicar em Salvar.
 """
 import html
 import json
-from datetime import date
 
 import streamlit as st
 
 from nucleo import servico
-from nucleo.calculo import CAMPOS_CORRIGIVEIS, calculo_base, iniciais, para_data
+from nucleo.calculo import calculo_base, iniciais, para_data
 from nucleo.regras import EFEITOS
 from ui_comum import brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
 
@@ -40,11 +39,6 @@ ICONE_NEUTRO = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="nã
 
 def iso(v) -> str | None:
     return v.isoformat() if v else None
-
-
-def data_br(v) -> str:
-    d = para_data(v)
-    return d.strftime("%d/%m/%Y") if d else ""
 
 
 def k(nome: str, at_id: int) -> str:
@@ -117,8 +111,7 @@ if at["itens_declarados"]:
     mensagem(f"<b>O hospital declara:</b> {at['itens_declarados']}")
 
 with st.container(border=True):
-    aba_chk, aba_dados, aba_itens, aba_obs = st.tabs(
-        ["Checklist", "Dados e datas", "Itens cobrados e extras", "Observação"])
+    aba_chk, aba_itens, aba_obs = st.tabs(["Checklist", "Itens cobrados e extras", "Observação"])
 
     # ---------------- checklist
     with aba_chk:
@@ -169,16 +162,21 @@ with st.container(border=True):
             if d.escopo == "item":
                 docs_novos[d.id] = linha_doc(d)
 
-        st.markdown('<div class="gx-grupo" style="margin-top:18px">Documentos gerais do paciente</div>',
-                    unsafe_allow_html=True)
-        titulos()
-        for d in docs_pac:
-            if d.escopo != "geral":
-                continue
-            if d.id == "declaracao_obito" and not houve_obito:
-                docs_novos[d.id] = {"status": "nao_se_aplica"}
-                continue
-            docs_novos[d.id] = linha_doc(d)
+        gerais = [d for d in docs_pac if d.escopo == "geral"]
+        grupos_gerais = [
+            ("Documentos que geram glosa total do pacote em caso de falta",
+             [d for d in gerais if d.efeito == "glosa_total"]),
+            ("Outros documentos do paciente", [d for d in gerais if d.efeito != "glosa_total"]),
+        ]
+        for titulo_grupo, docs_grupo in grupos_gerais:
+            st.markdown(f'<div class="gx-grupo" style="margin-top:18px">{titulo_grupo}</div>',
+                        unsafe_allow_html=True)
+            titulos()
+            for d in docs_grupo:
+                if d.id == "declaracao_obito" and not houve_obito:
+                    docs_novos[d.id] = {"status": "nao_se_aplica"}
+                    continue
+                docs_novos[d.id] = linha_doc(d)
 
         st.markdown('<div class="gx-grupo" style="margin-top:18px">Informações do atendimento</div>',
                     unsafe_allow_html=True)
@@ -194,49 +192,11 @@ with st.container(border=True):
         pendencia = c1.checkbox("Com pendência: aguardando documento (cl. 7.3.7)",
                                 value=at["status"] == "com_pendencia", key=k("pend", at_id))
 
-    # ---------------- dados
-    with aba_dados:
-        st.markdown('<div class="gx-grupo">Correção conforme prontuário</div>', unsafe_allow_html=True)
-        st.caption("À esquerda o que veio da planilha. Preencha à direita só se o prontuário for diferente "
-                   "(isso gera a observação de divergência, regra R17).")
-        novos_corr = {}
-        for campo, rotulo in CAMPOS_CORRIGIVEIS.items():
-            c1, c2 = st.columns(2)
-            original = at[campo]
-            if campo.startswith("data_"):
-                c1.text_input(rotulo, data_br(original) or "-", disabled=True, key=k(f"o_{campo}", at_id))
-                v = c2.date_input(f"{rotulo} (prontuário)", para_data(corr.get(campo)), format="DD/MM/YYYY",
-                                  key=k(f"c_{campo}", at_id))
-                novos_corr[campo] = iso(v)
-            else:
-                c1.text_input(rotulo, original or "", disabled=True, key=k(f"o_{campo}", at_id))
-                v = c2.text_input(f"{rotulo} (prontuário)", corr.get(campo) or "", key=k(f"c_{campo}", at_id))
-                novos_corr[campo] = v.strip() or None
-
-        st.markdown('<div class="gx-grupo" style="margin-top:18px">Datas que a planilha não traz</div>',
-                    unsafe_allow_html=True)
-        c1, c2, c3 = st.columns(3)
-        d_aut = c1.date_input("Autorização (SISREG)", para_data(at["data_autorizacao"]), format="DD/MM/YYYY",
-                              key=k("d_aut", at_id), help="R02, R22")
-        d_enc = c2.date_input("Encaminhamento", para_data(at["data_encaminhamento"]), format="DD/MM/YYYY",
-                              key=k("d_enc", at_id), help="R15")
-        d_nasc = c3.date_input("Nascimento", para_data(at["data_nascimento"]), format="DD/MM/YYYY",
-                               min_value=date(1900, 1, 1), key=k("d_nasc", at_id), help="R03 (opcional)")
-        c1, c2, c3 = st.columns(3)
-        d_ap = c1.date_input("Resultado do anatomopatológico", para_data(at["data_resultado_ap"]),
-                             format="DD/MM/YYYY", disabled=pac.id != 2, key=k("d_ap", at_id), help="R12")
-        d_pos2 = c2.date_input("2ª consulta pós-operatória", para_data(at["data_consulta_pos_2"]),
-                               format="DD/MM/YYYY", disabled=pac.id != 2, key=k("d_pos2", at_id), help="R12")
-        v_aih = c3.number_input("Valor da AIH (informativo)", 0.0, value=float(at["valor_aih"] or 0),
-                                format="%.2f", key=k("v_aih", at_id))
-        just = st.text_input("Justificativa de alta antes de 48h (se houver no prontuário)",
-                             at["justificativa_alta_precoce"] or "", disabled=pac.internacao_minima_h == 0,
-                             key=k("just", at_id), help="R16")
-
     # ---------------- itens cobrados e extras
     with aba_itens:
-        st.markdown('<div class="gx-grupo">Quantidade cobrada por item</div>', unsafe_allow_html=True)
-        st.caption("Pacote cheio = todos os itens cobrados (dúvida 10). Ajuste se o hospital cobrou menos.")
+        st.markdown('<div class="gx-grupo">Itens do pacote</div>', unsafe_allow_html=True)
+        st.caption("Cobrado: o que o hospital cobrou (pacote cheio = todos os itens; ajuste se cobrou menos). "
+                   "Comprovado: vem do checklist. Desmarcar um documento lá já reduz o item aqui.")
         linhas_it = [(it.sigtap, it.descricao, it.qtd_prevista, it.valor(caso.data_ref)) for it in pac.itens]
         fora = dict(P.itens_fora_do_pacote)
         for sig in caso.cobrados:
@@ -247,12 +207,13 @@ with st.container(border=True):
             linhas_it.append((SIG_OCI, "OCI avaliação de risco cirúrgico (fora do pacote)", 0,
                               float(fora.get(SIG_OCI, {}).get("valor", 130.0))))
 
-        cols = st.columns([3.4, 1.2, 1.3])
-        for c, t in zip(cols, ["Item", "Qtd cobrada", "Subtotal"]):
+        COLS_IT = [3.2, 1.1, 1.1, 1.3, 1.2]
+        cols = st.columns(COLS_IT)
+        for c, t in zip(cols, ["Item", "Cobrado", "Comprovado", "Aprovado", "Glosa"]):
             c.markdown(f'<div class="gx-col">{t}</div>', unsafe_allow_html=True)
-        cob_novos, valores, soma = {}, {}, 0.0
+        cob_novos, valores, soma, soma_aprov = {}, {}, 0.0, 0.0
         for sig, desc, prev, unit in linhas_it:
-            c1, c2, c3 = st.columns([3.4, 1.2, 1.3], vertical_alignment="center")
+            c1, c2, c3, c4, c5 = st.columns(COLS_IT, vertical_alignment="center")
             prev_txt = f"previsto {prev}" if prev else "não faz parte do pacote"
             c1.markdown(f'<div class="gx-doc">{desc}</div>'
                         f'<div class="gx-doc-sub">SIGTAP {sig} · {prev_txt} · {brl(unit)} cada</div>',
@@ -260,15 +221,32 @@ with st.container(border=True):
             q = c2.number_input(f"Quantidade cobrada: {desc}", min_value=0, max_value=20, step=1,
                                 value=int(caso.cobrados.get(sig, 0)), key=k(f"qtd_{sig}", at_id),
                                 label_visibility="collapsed")
-            c3.markdown(f'<div class="gx-doc">{brl(q * unit)}</div>', unsafe_allow_html=True)
+            item = pac.item(sig)
+            if item:   # documentos marcados agora no checklist (irregular não comprova)
+                comprov = min(sum(1 for d in item.documentos
+                                  if (docs_novos.get(d) or {}).get("status") == "presente"), prev)
+                c3.markdown(f'<div class="gx-doc">{comprov} de {prev}</div>', unsafe_allow_html=True)
+            else:      # item fora do pacote nunca é aprovado (regra R09)
+                comprov = 0
+                c3.markdown('<div class="gx-doc-sub">não se aplica</div>', unsafe_allow_html=True)
+            aprov = min(q, comprov)
+            glosa_it = round((q - aprov) * unit, 2)
+            c4.markdown(f'<div class="gx-doc">{brl(aprov * unit)}</div>', unsafe_allow_html=True)
+            c5.markdown(f'<div class="gx-glosa">{brl(glosa_it)}</div>' if glosa_it
+                        else '<div class="gx-doc-sub">—</div>', unsafe_allow_html=True)
             st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
             cob_novos[sig], valores[sig] = int(q), unit
             soma += q * unit
+            soma_aprov += aprov * unit
+        st.markdown(
+            f'<div class="gx-tots"><div class="gx-tot"><span>Cobrado nos itens</span><span class="num">{brl(soma)}</span></div>'
+            f'<div class="gx-tot"><span>Itens sem comprovação</span><span class="gx-glosa">'
+            f'{"− " + brl(soma - soma_aprov) if soma - soma_aprov > 0.005 else brl(0)}</span></div>'
+            f'<div class="gx-tot f"><span>Aprovado pelos itens</span><span>{brl(soma_aprov)}</span></div></div>',
+            unsafe_allow_html=True)
         if abs(round(soma, 2) - caso.valor_cobrado) > 0.005:
-            mensagem(f"Os itens somam <b>{brl(soma)}</b>, mas a planilha cobra <b>{brl(caso.valor_cobrado)}</b> "
-                     "por este paciente.", "alerta")
-        else:
-            st.caption(f"Os itens somam {brl(soma)}, igual ao valor cobrado na planilha.")
+            mensagem(f"Os itens cobrados somam <b>{brl(soma)}</b>, mas a planilha cobra "
+                     f"<b>{brl(caso.valor_cobrado)}</b> por este paciente. Ajuste a coluna Cobrado.", "alerta")
 
         st.markdown('<div class="gx-grupo" style="margin-top:18px">Itens extras (fora do pacote)</div>',
                     unsafe_allow_html=True)
@@ -326,10 +304,7 @@ if salvar or salvar_prox:
     status = "com_pendencia" if pendencia else "conferido"
     servico.salvar_atendimento(conn, at_id, {
         "risco_cardiologista": int(cardio), "risco_indicou_uti": int(uti), "houve_complicacao": int(compl),
-        "houve_obito": int(obito), "correcoes": json.dumps({c: v for c, v in novos_corr.items() if v}),
-        "data_autorizacao": iso(d_aut), "data_encaminhamento": iso(d_enc), "data_nascimento": iso(d_nasc),
-        "data_resultado_ap": iso(d_ap), "data_consulta_pos_2": iso(d_pos2), "valor_aih": v_aih or None,
-        "justificativa_alta_precoce": just or None, "status": status,
+        "houve_obito": int(obito), "status": status,
         "observacao_final": None if usar_rasc else texto,
     })
     aps = servico.validar_atendimento(conn, at_id, P)
