@@ -141,3 +141,31 @@ def test_c2_extras_removido_e_novo():
     depois = banco.linhas(conn, "SELECT * FROM item_extra WHERE atendimento_id=? ORDER BY id", (at["id"],))
     assert [d["id"] for d in depois][0] == b["id"] and depois[0]["valor_cobrado"] == 90
     assert a["id"] not in [d["id"] for d in depois] and depois[1]["tipo"] == "uti"
+
+
+def test_a1_gacac_bate_com_valor_editado_alerta_glosado_e_extra_sobrestado():
+    conn, cid = competencia(linha("PRO", PROSTATA, 7570.78, "2", "22", internacao_dias=1),   # internação curta
+                            linha("URE", URETER, 8459.84, "3", "33", internacao_dias=2))
+    pro, ure = atendimento(conn, cid, "PRO"), atendimento(conn, cid, "URE")
+    conferir(conn, pro, ausentes=("anatomopatologico",))
+    conferir(conn, ure, ausentes=("retirada_duplo_j",))
+    servico.salvar_extras(conn, ure["id"], [{"tipo": "uti", "valor_cobrado": 900, "tem_justificativa": 1},
+                                            {"tipo": "tc", "sigtap": "02.06.03.001-0", "valor_cobrado": 138.63}])
+    servico.validar_competencia(conn, cid, P, hoje=HOJE)
+    aps = {a["regra"]: a for a in servico.apontamentos(conn, pro["id"])}
+    servico.decidir(conn, pro["id"], aps["R05"], "glosar", valor_final=20.0, p=P)           # valor editado à mão
+    servico.decidir(conn, pro["id"], aps["R16"], "glosar", valor_final=300.0,               # alerta glosado
+                    justificativa="sem justificativa no prontuário", p=P)
+    for ap in servico.apontamentos(conn, ure["id"]):
+        if ap["regra"] == "R18":                                                            # extra sobrestado
+            servico.decidir(conn, ure["id"], ap, "sobrestar", justificativa="aguardando laudo", p=P)
+        elif ap["efeito"] != "bloqueio":
+            servico.decidir(conn, ure["id"], ap, DECISAO_PROPOSTA[ap["efeito"]], p=P)
+    linhas_ = servico.analise(conn, cid, P)
+    t = servico.totais(linhas_)
+    blocos = saida_gacac.montar(linhas_, P, REF)
+    assert t.sobrestado == pytest.approx(138.63)
+    assert t.glosado == pytest.approx(20.0 + 300.0 + 29.84)
+    assert saida_gacac.total_aprovado(blocos) == pytest.approx(t.aprovado)
+    assert sum(b.total("valor_glosado") for b in blocos) == pytest.approx(t.glosado)
+    assert sum(b.total("valor_sobrestado") for b in blocos) == pytest.approx(t.sobrestado)

@@ -172,6 +172,8 @@ class Resultado:
     glosa_total: bool
     glosa_qtd: dict[str, int]        # sigtap -> qtd glosada (para a GACAC)
     sobrestado_qtd: dict[str, int]
+    glosa_valor: dict[str, float] = field(default_factory=dict)       # sigtap -> valor decidido
+    sobrestado_valor: dict[str, float] = field(default_factory=dict)
 
     @property
     def aprovado(self) -> float:
@@ -187,21 +189,32 @@ def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
 
     if any(d["regra"] in REGRAS_GLOSA_TOTAL for d in glosar):
         qtd = dict(caso.cobrados)
-        for e in caso.extras:
-            if e.get("sigtap"):
-                qtd[e["sigtap"]] = qtd.get(e["sigtap"], 0) + int(e.get("qtd") or 1)
+        for e in caso.extras:   # extras sem SIGTAP entram pela chave EXTRA-{tipo} (plano A1)
+            chave = chave_extra(e)
+            qtd[chave] = qtd.get(chave, 0) + int(e.get("qtd") or 1)
         return Resultado(total, total, 0.0, True, qtd, {})
 
-    def somar_qtd(lista):
-        out: dict[str, int] = {}
+    def somar(lista):
+        qtd: dict[str, int] = {}
+        valor: dict[str, float] = {}
         for d in lista:
-            if d.get("item_sigtap") and d.get("qtd"):
-                out[d["item_sigtap"]] = out.get(d["item_sigtap"], 0) + int(d["qtd"])
-        return out
+            sig = d.get("item_sigtap")
+            if not sig:
+                continue     # sem item: fica na linha "Glosas sem item específico" da GACAC
+            qtd[sig] = qtd.get(sig, 0) + int(d.get("qtd") or 0)
+            valor[sig] = round(valor.get(sig, 0.0) + float(d.get("valor_final") or 0), 2)
+        return qtd, valor
 
     glosa = min(total, round(sum(float(d.get("valor_final") or 0) for d in glosar), 2))
     sobre = min(round(total - glosa, 2), round(sum(float(d.get("valor_final") or 0) for d in sobrestar), 2))
-    return Resultado(total, glosa, sobre, False, somar_qtd(glosar), somar_qtd(sobrestar))
+    gq, gv = somar(glosar)
+    sq, sv = somar(sobrestar)
+    return Resultado(total, glosa, sobre, False, gq, sq, gv, sv)
+
+
+def chave_extra(e: dict) -> str:
+    """Como um item extra aparece na GACAC e nas decisões: pelo SIGTAP, ou EXTRA-{tipo} sem SIGTAP."""
+    return e.get("sigtap") or f"EXTRA-{e.get('tipo')}"
 
 
 def valor_unitario(p: Parametros, pacote: Pacote, sigtap: str, data_ref: date) -> float:
