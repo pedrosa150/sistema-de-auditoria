@@ -203,28 +203,50 @@ def r05_r06_item_sem_comprovacao(caso: Caso, ctx: Contexto):
     return out
 
 
-def r07_qtd_acima_prevista(caso: Caso, ctx: Contexto):
-    out = []
+SIG_OCI = "09.02.01.001-8"
+
+
+def excesso_por_item(caso: Caso, ctx: Contexto) -> dict[str, dict]:
+    """Excesso de cobrança que se explica por um item específico (plano C3).
+
+    - Quantidade acima da prevista (R07): (cobrada − prevista) × preço do item.
+    - OCI cobrada em pacote sem OCI (R09): quantidade × preço da OCI.
+    R07, R08 e R09 usam esta mesma conta, então a ordem das regras não importa
+    e a R08 só glosa a sobra que nenhum item explica.
+    """
+    out: dict[str, dict] = {}
     for it in caso.pacote.itens:
         cob = caso.cobrados.get(it.sigtap, 0)
         if cob > it.qtd_prevista:
             exc = cob - it.qtd_prevista
-            out.append(Apontamento("R07", "glosa_item",
-                                   f"{it.descricao}: cobradas {cob}, previstas {it.qtd_prevista}.",
-                                   "Ap. I 4", item_sigtap=it.sigtap, qtd=exc,
-                                   valor_em_risco=round(exc * it.valor(caso.data_ref), 2), detalhe="excedente"))
+            out[it.sigtap] = {"regra": "R07", "qtd": exc, "valor": round(exc * it.valor(caso.data_ref), 2),
+                              "descricao": it.descricao, "cobrada": cob, "prevista": it.qtd_prevista}
+    if not caso.pacote.tem_oci and caso.cobrados.get(SIG_OCI, 0) > 0:
+        q = caso.cobrados[SIG_OCI]
+        out[SIG_OCI] = {"regra": "R09", "qtd": q, "valor": round(q * _unit(ctx, caso, SIG_OCI), 2)}
     return out
+
+
+def r07_qtd_acima_prevista(caso: Caso, ctx: Contexto):
+    return [Apontamento("R07", "glosa_item", f"{e['descricao']}: cobradas {e['cobrada']}, previstas {e['prevista']}.",
+                        "Ap. I 4", item_sigtap=sig, qtd=e["qtd"], valor_em_risco=e["valor"], detalhe="excedente")
+            for sig, e in excesso_por_item(caso, ctx).items() if e["regra"] == "R07"]
 
 
 def r08_valor_acima(caso: Caso, ctx: Contexto):
     out = []
     contratual = caso.pacote.valor_contratual(caso.data_ref)
     cob = caso.valor_cobrado
-    if cob > contratual + 0.005:
-        dif = round(cob - contratual, 2)
-        out.append(Apontamento("R08", "glosa_item",
-                               f"Valor cobrado {brl(cob)} acima do contratual {brl(contratual)}.",
-                               "cl. 5.1; Ap. I 6", valor_em_risco=dif, detalhe="diferenca"))
+    explicado = round(sum(e["valor"] for e in excesso_por_item(caso, ctx).values()), 2)
+    sobra = round((cob - contratual) - explicado, 2)
+    if sobra > 0.005:
+        if explicado:
+            msg = (f"Valor cobrado {brl(cob)} excede o pacote ({brl(contratual)}) em {brl(sobra)} "
+                   f"além dos itens já glosados ({brl(explicado)}).")
+        else:
+            msg = f"Valor cobrado {brl(cob)} acima do contratual {brl(contratual)}."
+        out.append(Apontamento("R08", "glosa_item", msg, "cl. 5.1; Ap. I 6", valor_em_risco=sobra,
+                               detalhe="diferenca"))
     soma_itens = round(sum(q * _unit(ctx, caso, s) for s, q in caso.cobrados.items()), 2)
     if abs(soma_itens - min(cob, contratual)) > 0.005:
         out.append(Apontamento("R08", "alerta",
@@ -235,13 +257,11 @@ def r08_valor_acima(caso: Caso, ctx: Contexto):
 
 
 def r09_oci_vasectomia(caso: Caso, ctx: Contexto):
-    sig = "09.02.01.001-8"
-    if not caso.pacote.tem_oci and caso.cobrados.get(sig, 0) > 0:
-        q = caso.cobrados[sig]
-        return [Apontamento("R09", "glosa_item", "OCI de risco cirúrgico cobrada em pacote sem OCI.",
-                            "cl. 4.3.4.4.5 II", item_sigtap=sig, qtd=q,
-                            valor_em_risco=round(q * _unit(ctx, caso, sig), 2))]
-    return []
+    e = excesso_por_item(caso, ctx).get(SIG_OCI)
+    if not e:
+        return []
+    return [Apontamento("R09", "glosa_item", "OCI de risco cirúrgico cobrada em pacote sem OCI.",
+                        "cl. 4.3.4.4.5 II", item_sigtap=SIG_OCI, qtd=e["qtd"], valor_em_risco=e["valor"])]
 
 
 def r10_risco_cardiologista(caso: Caso, ctx: Contexto):

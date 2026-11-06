@@ -229,3 +229,31 @@ def test_toda_regra_tem_nome():
     import inspect, re
     codigos = set(re.findall(r'"(R\d\d)"', "".join(inspect.getsource(r) for r in REGRAS)))
     assert codigos <= set(NOMES_REGRAS), codigos - set(NOMES_REGRAS)
+
+
+# ---- C3: excesso de cobrança explicado por item não é glosado duas vezes (plano 1.2)
+def _glosas_valor(c):
+    return sorted((a.regra, round(a.valor_em_risco, 2)) for a in regras(c) if a.efeito == "glosa_item")
+
+
+_VAS_COM_OCI = {"03.01.01.007-2": 3, "04.09.04.024-0": 1, "02.02.09.026-4": 1, "09.02.01.001-8": 1}
+_VAS_SEM_OCI = {"03.01.01.007-2": 3, "04.09.04.024-0": 1, "02.02.09.026-4": 1}
+
+
+@pytest.mark.parametrize("pid,valor,cobrados,esperado", [
+    (3, 1343.11, _VAS_COM_OCI, [("R09", 130.0)]),
+    (3, 1343.11, _VAS_SEM_OCI, [("R08", 130.0)]),
+    (1, 8559.84, {"03.01.01.007-2": 4, "09.02.01.001-8": 1, "04.09.01.059-6": 1, "04.09.01.015-4": 1},
+     [("R07", 100.0)]),
+    (3, 1400.00, _VAS_COM_OCI, [("R08", 56.89), ("R09", 130.0)]),
+])
+def test_c3_r08_so_glosa_a_sobra(pid, valor, cobrados, esperado):
+    assert _glosas_valor(caso(pid, cobrados=cobrados, valor_cobrado=valor)) == esperado
+
+
+def test_c3_consolidar_glosa_so_a_oci():
+    c = caso(3, cobrados=_VAS_COM_OCI, valor_cobrado=1343.11)
+    decs = [{"regra": a.regra, "decisao": "glosar", "valor_final": a.valor_em_risco, "item_sigtap": a.item_sigtap,
+             "qtd": a.qtd} for a in regras(c) if a.efeito == "glosa_item"]
+    r = consolidar(c, decs)
+    assert r.glosa == pytest.approx(130.0) and r.aprovado == pytest.approx(1213.11)
