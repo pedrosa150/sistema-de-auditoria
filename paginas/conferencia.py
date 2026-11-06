@@ -52,13 +52,13 @@ if proximo:
     pac_p = P.pacotes[proximo["pacote_id"]]
     n_docs = len(P.documentos_do_pacote(pac_p.id))
     with st.container(key="gx_prox"):
-        c1, c2 = st.columns([4, 1.3], vertical_alignment="center")
+        c1, c2 = st.columns([3.4, 1.3], vertical_alignment="center")
         c1.markdown(
             f'<div class="gx-prox-t">{icone("bolt", 16)} {"Continuar de onde parou" if proximo["status"] == "em_conferencia" else "Próximo a conferir"}</div>'
             f'<div class="gx-prox-n">{proximo["ordem"]}. {html.escape(nome_de(proximo))}</div>'
             f'<div class="gx-lin-sub">{pac_p.nome} · chave {html.escape(proximo["chave_sisreg"] or "")} · cobrado '
             f'{brl(proximo["valor_cobrado"])} · {n_docs} documentos no checklist</div>', unsafe_allow_html=True)
-        rotulo = "Continuar conferência" if proximo["status"] == "em_conferencia" else "Começar conferência"
+        rotulo = "Continuar" if proximo["status"] == "em_conferencia" else "Começar"
         if c2.button(rotulo, type="primary", width="stretch", key="btn_prox", icon=":material/play_arrow:"):
             abrir(proximo["id"], [a["id"] for a in ats])
 else:
@@ -80,14 +80,15 @@ with st.container(border=True, key="gx_filtros"):
     c1, c2 = st.columns([3, 1.4], vertical_alignment="bottom")
     busca = c1.text_input("Buscar paciente", key="busca_pac", icon=":material/search:",
                           placeholder="Nome, chave SISREG ou nº da AIH")
-    so_pend = c2.toggle("Só com decisões pendentes", key="filtro_pend",
-                        help="Pacientes com apontamentos ainda sem decisão na etapa Validação")
+    so_pend = c2.toggle("Decisões pendentes", key="filtro_pend",
+                        help="Mostra só pacientes com apontamentos ainda sem decisão na etapa Validação")
     filtro_sit = st.segmented_control("Situação", list(SITUACOES), default="Todas", key="filtro_sit",
                                       format_func=lambda o: f"{o} · {cont_st[o]}")
     c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
     filtro_pac = c1.pills("Pacote", ["Todos"] + list(cont_pac), default="Todos", key="filtro_pac",
                           format_func=lambda o: f"{o} · {len(ats) if o == 'Todos' else cont_pac[o]}")
-    c2.button("Limpar filtros", icon=":material/filter_alt_off:", on_click=limpar_filtros, type="tertiary")
+    c2.button("Limpar", icon=":material/filter_alt_off:", on_click=limpar_filtros, type="tertiary",
+              help="Limpar busca e filtros")
 filtro_pac = filtro_pac or "Todos"
 filtro_sit = SITUACOES.get(filtro_sit or "Todas")
 
