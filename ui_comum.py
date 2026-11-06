@@ -254,10 +254,22 @@ def cartoes(itens: list[tuple]) -> None:
     st.markdown(f'<div class="gx-cards">{"".join(partes)}</div>', unsafe_allow_html=True)
 
 
+TAGS_PERMITIDAS = ("<b>", "</b>", "<br>")
+
+
+def _seguro(texto: str) -> str:
+    """Escapa tudo e devolve só as marcações que o próprio sistema usa (plano B5).
+    Nome, chave, AIH ou motivo digitado nunca viram HTML."""
+    out = html.escape(str(texto), quote=False)
+    for t in TAGS_PERMITIDAS:
+        out = out.replace(html.escape(t, quote=False), t)
+    return out
+
+
 def mensagem(texto: str, tipo: str = "info", itens: list[str] | None = None) -> None:
-    """Mensagem no padrão do DS. 'texto' aceita <b>; itens viram lista."""
+    """Mensagem no padrão do DS. 'texto' aceita só <b> e <br>; itens viram lista."""
     lista = f"<ul>{''.join(f'<li>{_e(i)}</li>' for i in itens)}</ul>" if itens else ""
-    st.markdown(f'<div class="gx-msg {tipo}">{texto}{lista}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="gx-msg {tipo}">{_seguro(texto)}{lista}</div>', unsafe_allow_html=True)
 
 
 def aviso_fechada(comp: dict) -> bool:

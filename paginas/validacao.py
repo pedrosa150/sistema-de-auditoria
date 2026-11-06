@@ -1,4 +1,5 @@
 """Tela 3 — Validação: regras e decisões do auditor (seção 7.3)."""
+import html
 import json
 
 import pandas as pd
@@ -204,7 +205,7 @@ for at_id in ids_pag:
                              f"{brl(a['valor_em_risco'])}{f' ({q_agora} un.)' if q_agora else ''}. Decida de novo.",
                              "alerta")
                     d = None
-                st.markdown(f"**{nome_regra(a['regra'])}** · {EFEITOS[a['efeito']]} — {a['mensagem']}  \n"
+                st.markdown(f"**{nome_regra(a['regra'])}** · {EFEITOS[a['efeito']]} — {html.escape(a['mensagem'])}  \n"
                             f"<span style='color:#555;font-size:0.82em'>{a['clausula']}"
                             f"{' · valor em risco ' + brl(a['valor_em_risco']) if a['valor_em_risco'] else ''}"
                             f"{' · decidido em ' + d['decidido_em'].replace('T', ' ') if d else ''}</span>",

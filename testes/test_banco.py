@@ -45,3 +45,27 @@ def test_backup_copia_com_o_banco_aberto(tmp_path):
     destino = banco.backup(conn, sufixo="_teste")
     assert sqlite3.connect(destino).execute("SELECT rotulo FROM competencia").fetchone()[0] == "08/2026"
     assert banco.backup(banco.conectar(":memory:")) is None
+
+
+import pytest
+
+
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO competencia (mes, ano, rotulo, status, criado_em) VALUES (8, 2026, 'x', 'arquivada', 'x')",
+    "UPDATE competencia SET status='qualquer'",
+])
+def test_status_invalido_e_recusado(sql):
+    conn = banco.conectar(":memory:")
+    conn.execute("INSERT INTO competencia (mes, ano, rotulo, status, criado_em) VALUES (8, 2026, '08/2026', 'aberta', 'x')")
+    with pytest.raises(sqlite3.IntegrityError, match="valor inválido"):
+        conn.execute(sql)
+
+
+def test_banco_antigo_com_dados_validos_recebe_os_gatilhos(tmp_path):
+    caminho = tmp_path / "v4.db"
+    c = sqlite3.connect(caminho); c.executescript(banco.ESQUEMA)
+    c.execute("INSERT INTO competencia (mes, ano, rotulo, status, criado_em) VALUES (8, 2026, '08/2026', 'em_analise', 'x')")
+    c.commit(); c.close()
+    conn = banco.conectar(caminho)
+    nomes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+    assert len(nomes) == 10

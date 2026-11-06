@@ -97,7 +97,7 @@ cab1, cab2 = st.columns([3, 2], vertical_alignment="center")
 cab1.markdown(
     f'<div class="gx-paciente-sub">{tag(servico.STATUS_ATEND[at["status"]], TAG_STATUS[at["status"]])}'
     f'{tag(pac.nome)} {iniciais(nome_ef)} · SIGTAP {pac.sigtap_principal} · chave '
-    f'{corr.get("chave_sisreg") or at["chave_sisreg"]} · cobrado {brl(caso.total_cobrado)}</div>'
+    f'{html.escape(corr.get("chave_sisreg") or at["chave_sisreg"] or "")} · cobrado {brl(caso.total_cobrado)}</div>'
     f'<div class="gx-paciente-sub">Paciente {idx + 1} de {len(ids)} na lista</div>',
     unsafe_allow_html=True)
 n1, n2 = cab2.columns(2)
@@ -449,7 +449,7 @@ secao("Apontamentos deste paciente")
 aps = servico.apontamentos(conn, at_id)
 decs = servico.decisoes(conn, at_id)
 COR_EFEITO = {"glosa_total": "var(--gx-vermelho)", "glosa_item": "var(--gx-vermelho)", "bloqueio": "var(--gx-vermelho)",
-              "alerta": "var(--gx-amarelo)", "observacao": "var(--gx-azul)", "sobrestar": "var(--gx-amarelo)"}
+              "alerta": "var(--gx-amarelo)", "observacao": "var(--gx-azul)"}
 SITUACAO = {"glosar": ("Glosado", "erro"), "aceitar": ("Aceito", "ok"), "sobrestar": ("Sobrestado", "alerta")}
 if aps:
     blocos = []

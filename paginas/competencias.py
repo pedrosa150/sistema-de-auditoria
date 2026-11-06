@@ -1,5 +1,4 @@
 """Tela 1 — Importação e competências (seção 7.1)."""
-import html
 from datetime import date
 from pathlib import Path
 
@@ -93,13 +92,13 @@ if leitura:
         mensagem(a, "alerta")
     contrato_errado = bool(cab.contrato) and cab.contrato != P.contrato["numero"]
     if contrato_errado:
-        mensagem(f"A planilha é do contrato <b>{html.escape(cab.contrato)}</b>, mas o sistema está configurado para "
+        mensagem(f"A planilha é do contrato <b>{cab.contrato}</b>, mas o sistema está configurado para "
                  f"<b>{P.contrato['numero']}</b>. A importação está bloqueada.", "erro")
     existentes = [c for c in comps if c["rotulo"] == cab.rotulo]
     data_ref = date(cab.ano, cab.mes, 1) if cab.ano and cab.mes else None
     if data_ref:
         for aviso in avisos_de_preco(P, data_ref):
-            mensagem(html.escape(aviso), "alerta")
+            mensagem(aviso, "alerta")
 
     def fmt_data(v):
         return v.strftime("%d/%m/%Y") if isinstance(v, date) else (v or "")
@@ -152,7 +151,7 @@ if leitura:
     secao("Confirmar importação")
     repetida_ok = True
     if existentes:
-        mensagem(f"Já existe uma competência <b>{html.escape(cab.rotulo)}</b>. Importar de novo cria outra "
+        mensagem(f"Já existe uma competência <b>{cab.rotulo}</b>. Importar de novo cria outra "
                  "competência com o mesmo mês; normalmente o certo é excluir a antiga antes.", "alerta")
         repetida_ok = st.checkbox(f"Importar mesmo assim uma segunda competência {cab.rotulo}", key="imp_repetida")
     with st.form("confirmar_import", border=False):

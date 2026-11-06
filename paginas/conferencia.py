@@ -56,7 +56,7 @@ if proximo:
         c1.markdown(
             f'<div class="gx-prox-t">{"Continuar de onde parou" if proximo["status"] == "em_conferencia" else "Próximo a conferir"}</div>'
             f'<div class="gx-prox-n">{proximo["ordem"]}. {html.escape(nome_de(proximo))}</div>'
-            f'<div class="gx-lin-sub">{pac_p.nome} · chave {proximo["chave_sisreg"]} · cobrado '
+            f'<div class="gx-lin-sub">{pac_p.nome} · chave {html.escape(proximo["chave_sisreg"] or "")} · cobrado '
             f'{brl(proximo["valor_cobrado"])} · {n_docs} documentos no checklist</div>', unsafe_allow_html=True)
         rotulo = "Continuar conferência" if proximo["status"] == "em_conferencia" else "Começar conferência"
         if c2.button(rotulo, type="primary", width="stretch", key="btn_prox"):
@@ -114,7 +114,7 @@ for situacao, titulo, cor, botao, primario in GRUPOS:
             c0.markdown(f'<span class="gx-lin-n">{a["ordem"]}</span>', unsafe_allow_html=True)
             n_pend = pend.get(a["id"], 0)
             c1.markdown(f'<div class="gx-lin-nome">{html.escape(nome_de(a))}</div>'
-                        f'<div class="gx-lin-sub">Chave {a["chave_sisreg"]} · AIH {a["aih_planilha"]}'
+                        f'<div class="gx-lin-sub">Chave {html.escape(a["chave_sisreg"] or "")} · AIH {html.escape(a["aih_planilha"] or "")}'
                         f'{f" · <b>{n_pend} sem decisão</b>" if n_pend else ""}</div>', unsafe_allow_html=True)
             c2.markdown(f'<span class="gx-lin-sub">{P.pacotes[a["pacote_id"]].nome}</span>', unsafe_allow_html=True)
             c3.markdown(f'<div class="num" style="text-align:right">{brl(a["valor_cobrado"])}</div>',

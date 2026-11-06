@@ -169,6 +169,25 @@ CREATE TABLE IF NOT EXISTS decisao (
 """
 
 
+# Valores aceitos em cada coluna de situação (migração 6). NULL em verificacao_documento.status = não conferido.
+VALORES_VALIDOS = {
+    ("atendimento", "status"): ("nao_iniciado", "em_conferencia", "conferido", "com_pendencia"),
+    ("competencia", "status"): ("aberta", "em_analise", "fechada"),
+    ("verificacao_documento", "status"): ("presente", "ausente", "irregular", "nao_se_aplica"),
+    ("apontamento", "efeito"): ("glosa_total", "glosa_item", "alerta", "observacao", "bloqueio"),
+    ("decisao", "decisao"): ("glosar", "aceitar", "sobrestar"),
+}
+
+
+def _gatilhos_de_valor(tabela: str, coluna: str, valores: tuple[str, ...]) -> list[str]:
+    lista = ", ".join(f"'{v}'" for v in valores)
+    cond = f"NEW.{coluna} IS NOT NULL AND NEW.{coluna} NOT IN ({lista})"
+    msg = f"valor inválido em {tabela}.{coluna}"
+    return [f"CREATE TRIGGER IF NOT EXISTS chk_{tabela}_{coluna}_{op.lower()} BEFORE {op} "
+            f"{'OF ' + coluna + ' ' if op == 'UPDATE' else ''}ON {tabela} WHEN {cond} "
+            f"BEGIN SELECT RAISE(ABORT, '{msg}'); END" for op in ("INSERT", "UPDATE")]
+
+
 # Migrações: cada uma roda uma única vez, em ordem, e grava a versão em PRAGMA user_version.
 # ESQUEMA acima é a versão 1 (como o banco nasceu); toda mudança nova entra AQUI, nunca no ESQUEMA,
 # para que bancos já existentes recebam a mesma alteração que os novos.
@@ -192,6 +211,10 @@ MIGRACOES: list[tuple[int, str, list[str]]] = [
     ]),
     (5, "Rascunho de referência do texto final editado à mão (M7)", [
         "ALTER TABLE atendimento ADD COLUMN observacao_base TEXT",
+    ]),
+    (6, "Só valores válidos em status, efeito e decisão (B3)", [
+        # Gatilhos fazem o papel de CHECK: o SQLite não acrescenta CHECK a tabela existente sem recriá-la.
+        sql for (tabela, coluna), valores in VALORES_VALIDOS.items() for sql in _gatilhos_de_valor(tabela, coluna, valores)
     ]),
 ]
 VERSAO_ATUAL = MIGRACOES[-1][0]

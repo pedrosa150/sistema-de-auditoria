@@ -15,7 +15,6 @@ from .parametros import Parametros, brl
 EFEITOS = {
     "glosa_total": "Glosa total",
     "glosa_item": "Glosa de item",
-    "sobrestar": "Sobrestar",
     "alerta": "Alerta",
     "observacao": "Só observação",
     "bloqueio": "Bloqueio",
@@ -59,7 +58,6 @@ def nome_regra(codigo: str) -> str:
 DECISAO_PROPOSTA = {
     "glosa_total": "glosar",
     "glosa_item": "glosar",
-    "sobrestar": "sobrestar",
     "alerta": "aceitar",
     "observacao": "aceitar",
 }

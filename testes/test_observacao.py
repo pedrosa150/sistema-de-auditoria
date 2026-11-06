@@ -72,3 +72,10 @@ def test_texto_final_manual_desatualizado():
     assert observacao.texto_final_desatualizado(at)
     at["observacao_final"] = None                     # usando o rascunho automático: nunca desatualiza
     assert not observacao.texto_final_desatualizado(at)
+
+
+def test_mensagem_escapa_texto_digitado_e_mantem_negrito():
+    import ui_comum
+    saida = ui_comum._seguro("<b>Chave</b> <script>alert(1)</script> <img src=x onerror=y>")
+    assert "<b>Chave</b>" in saida
+    assert "<script>" not in saida and "<img" not in saida and "&lt;script&gt;" in saida
