@@ -4,17 +4,23 @@ Rodar:  streamlit run app.py
 """
 import streamlit as st
 
-st.set_page_config(page_title="Fiscalização HUEB", page_icon="🩺", layout="wide")
+from ui_comum import aplicar_estilo, topo
+
+st.set_page_config(page_title="Fiscalização · Contrato 055041/2025", layout="wide")
+aplicar_estilo()
 
 paginas = [
-    st.Page("paginas/competencias.py", title="1. Competências", icon="📥", default=True),
-    st.Page("paginas/conferencia.py", title="2. Conferência", icon="🗂️"),
-    st.Page("paginas/validacao.py", title="3. Validação", icon="⚖️"),
-    st.Page("paginas/fechamento.py", title="4. Fechamento e saídas", icon="📤"),
+    st.Page("paginas/competencias.py", title="Competências", default=True),
+    st.Page("paginas/conferencia.py", title="Conferência"),
+    st.Page("paginas/validacao.py", title="Validação"),
+    st.Page("paginas/fechamento.py", title="Fechamento e saídas"),
 ]
 
-st.sidebar.markdown("### Fiscalização · Contrato 055041/2025")
-st.sidebar.caption("SES/DF × Hospital HUEB · v1 local")
-st.navigation(paginas).run()
-st.sidebar.divider()
-st.sidebar.caption("O sistema propõe, o auditor decide.")
+st.sidebar.markdown('<div class="gx-lateral-tit">Contrato</div>'
+                    '<div class="gx-lateral-txt">055041/2025 · SES/DF × Hospital HUEB<br>Urologia</div>',
+                    unsafe_allow_html=True)
+pagina = st.navigation(paginas)
+topo()
+pagina.run()
+st.sidebar.markdown('<div style="height:12px"></div><div class="gx-lateral-tit">Princípio</div>'
+                    '<div class="gx-lateral-txt">O sistema propõe; o auditor decide.</div>', unsafe_allow_html=True)

@@ -3,35 +3,38 @@ import pandas as pd
 import streamlit as st
 
 from nucleo import banco, saida_analise, saida_gacac, servico
-from ui_comum import brl, competencia_ativa, conexao, params
+from ui_comum import brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
 cid = comp["id"]
 
-st.title("📤 Fechamento e saídas")
-st.caption("Passo 5: com todos os apontamentos decididos, o sistema calcula o IMR e gera a saída 1 (análise) e a saída 2 (GACAC).")
+cabecalho(4, "Fechamento e saídas",
+          "Com todos os apontamentos decididos, o sistema calcula o IMR e gera a saída 1 (planilha de análise) "
+          "e a saída 2 (resumo por pacote da GACAC).")
 
 linhas = servico.analise(conn, cid, P)
 t = servico.totais(linhas, conn, cid)
 imr = servico.calcular_imr(conn, cid, P, linhas)
 blocos = saida_gacac.montar(linhas, P, servico.data_ref(comp))
 aprov_gacac = saida_gacac.total_aprovado(blocos)
+pct = f"{imr.percentual * 100:.1f}%".replace(".", ",")
 
 # ------------------------------------------------------------------ totais
-m = st.columns(3) + st.columns(3)
-m[0].metric("Cobrado", brl(t.cobrado))
-m[1].metric("Glosado", brl(t.glosado))
-m[2].metric("Sobrestado", brl(t.sobrestado))
-m[3].metric("Aprovado", brl(t.aprovado))
-m[4].metric(f"Desconto IMR ({imr.percentual * 100:.1f}%)".replace(".", ","), brl(imr.desconto))
-m[5].metric("A pagar", brl(imr.a_pagar))
+cartoes([
+    ("Cobrado", brl(t.cobrado), f"{t.n} pacientes", "neutro"),
+    ("Glosado", brl(t.glosado), "", "erro" if t.glosado else "ok"),
+    ("Sobrestado", brl(t.sobrestado), "aguardando documento", "alerta" if t.sobrestado else "neutro"),
+    ("Aprovado", brl(t.aprovado), "antes do IMR"),
+    (f"Desconto IMR ({pct})", brl(imr.desconto), "", "alerta" if imr.desconto else "ok"),
+    ("A pagar", brl(imr.a_pagar), "aprovado − desconto", "ok"),
+])
 
 # ------------------------------------------------------------------ pendências
 cruzada_ok = abs(aprov_gacac - t.aprovado) < 0.005
 problemas = []
 if not t.validada:
-    problemas.append("A competência ainda não foi validada (tela 3).")
+    problemas.append("A competência ainda não foi validada (etapa Validação).")
 if t.bloqueios:
     problemas.append(f"{t.bloqueios} bloqueio(s): paciente não conferido ou datas impossíveis.")
 if t.pendentes:
@@ -39,30 +42,31 @@ if t.pendentes:
 if t.orfas:
     problemas.append(f"{t.orfas} decisão(ões) órfã(s) para revisar.")
 if not cruzada_ok:
-    problemas.append(f"Conferência cruzada falhou: saída 1 = {brl(t.aprovado)} × GACAC = {brl(aprov_gacac)}. "
-                     "Geralmente é valor final editado à mão ou itens cobrados que não somam o valor cobrado (alerta R08).")
+    problemas.append(f"Conferência cruzada falhou: saída 1 = {brl(t.aprovado)} e GACAC = {brl(aprov_gacac)}. "
+                     "Em geral é valor final editado à mão ou itens cobrados que não somam o valor cobrado (alerta R08).")
 
 if problemas:
-    st.warning("**Exportação bloqueada:**\n\n" + "\n".join(f"- {p}" for p in problemas))
+    mensagem("<b>Exportação bloqueada.</b> Resolva os itens abaixo:", "alerta", problemas)
 else:
-    st.success(f"Tudo decidido. Conferência cruzada OK: saída 1 e GACAC aprovam {brl(t.aprovado)}.")
+    mensagem(f"<b>Tudo decidido.</b> Conferência cruzada OK: a saída 1 e a GACAC aprovam {brl(t.aprovado)}.",
+             "sucesso")
 
 # ------------------------------------------------------------------ IMR
-st.subheader("IMR — cl. 7.1.3")
+secao("IMR — Instrumento de Medição de Resultado (cl. 7.1.3)")
 st.dataframe(pd.DataFrame([{
-    "#": i.id, "Indicador": i.nome, "Resultado": f"{i.resultado:.2f} {i.unidade}".replace(".", ","),
-    "Meta": i.meta, "Conforme": "✅" if i.conforme else "❌", "Desconto": f"{i.desconto * 100:.0f}%",
+    "Nº": i.id, "Indicador": i.nome, "Resultado": f"{i.resultado:.2f} {i.unidade}".replace(".", ","),
+    "Meta": i.meta, "Conforme": "Sim" if i.conforme else "Não", "Desconto": f"{i.desconto * 100:.0f}%",
     "Memória de cálculo": i.memoria,
-} for i in imr.indicadores]), hide_index=True, use_container_width=True)
-st.caption(f"Desconto = aprovado × Σ percentuais não conformes = {brl(imr.aprovado)} × {imr.percentual * 100:.1f}% = "
-           f"{brl(imr.desconto)} · A pagar = round(aprovado, 2) − round(desconto, 2) = {brl(imr.a_pagar)}. "
-           f"Reclamações da ouvidoria vêm dos dados da competência (tela 1): {comp['reclamacoes_ouvidoria'] or 0}.")
+} for i in imr.indicadores]), hide_index=True, use_container_width=True,
+    column_config={"Nº": st.column_config.NumberColumn(width=40)})
+st.caption(f"Desconto = aprovado × soma dos percentuais não conformes = {brl(imr.aprovado)} × {pct} = "
+           f"{brl(imr.desconto)}. A pagar = round(aprovado, 2) − round(desconto, 2) = {brl(imr.a_pagar)}. "
+           f"Reclamações da ouvidoria informadas na etapa Competências: {comp['reclamacoes_ouvidoria'] or 0}.")
 
 # ------------------------------------------------------------------ GACAC
-st.subheader("Resumo por pacote (GACAC)")
+secao("Resumo por pacote (GACAC)")
 for b in blocos:
-    st.markdown(f"<div style='background:#fff3a0;color:#222;padding:4px 8px;font-weight:600'>{b.titulo}</div>",
-                unsafe_allow_html=True)
+    st.markdown(f'<div class="gx-faixa">{b.titulo}</div>', unsafe_allow_html=True)
     df = pd.DataFrame([{
         "SIGTAP": l.sigtap, "Especificação": l.descricao, "Valor apresentado": brl(l.valor_apresentado),
         "Qtd apresentada": l.qtd_apresentada, "Qtd glosada": l.qtd_glosada, "Valor glosado": brl(l.valor_glosado),
@@ -84,36 +88,39 @@ with st.expander("Prévia da saída 1 (planilha de análise)"):
     } for n, l in enumerate(linhas, start=1)]), hide_index=True, use_container_width=True, height=400)
 
 # ------------------------------------------------------------------ exportação
-st.subheader("Exportar")
+secao("Exportar e fechar")
 liberado = not problemas
 forcar = st.toggle("Gerar mesmo com pendências (rascunho, não é a versão oficial)", value=False, disabled=liberado)
 pode = liberado or forcar
 nome_base = f"HUEB_{comp['rotulo'].replace('/', '-')}"
+sufixo = "" if liberado else "_RASCUNHO"
+MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 c1, c2, c3 = st.columns(3)
 if pode:
-    c1.download_button("⬇️ Saída 1 — Análise (.xlsx)",
-                       saida_analise.exportar(linhas, comp, imr, P, conn),
-                       file_name=f"{nome_base}_analise{'_RASCUNHO' if not liberado else ''}.xlsx", type="primary",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    c2.download_button("⬇️ Saída 2 — GACAC (.xlsx)",
+    c1.download_button("Baixar saída 1 — Análise", saida_analise.exportar(linhas, comp, imr, P, conn),
+                       file_name=f"{nome_base}_analise{sufixo}.xlsx", type="primary", mime=MIME,
+                       use_container_width=True)
+    c2.download_button("Baixar saída 2 — GACAC",
                        saida_gacac.exportar(blocos, f"{P.contrato['hospital']} · {P.contrato['especialidade']} · "
                                                     f"Competência {comp['rotulo']}"),
-                       file_name=f"{nome_base}_GACAC{'_RASCUNHO' if not liberado else ''}.xlsx", type="primary",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                       file_name=f"{nome_base}_GACAC{sufixo}.xlsx", type="primary", mime=MIME,
+                       use_container_width=True)
 else:
-    c1.button("⬇️ Saída 1 — Análise", disabled=True)
-    c2.button("⬇️ Saída 2 — GACAC", disabled=True)
+    c1.button("Baixar saída 1 — Análise", disabled=True, use_container_width=True)
+    c2.button("Baixar saída 2 — GACAC", disabled=True, use_container_width=True)
 
 if comp["status"] != "fechada":
-    if c3.button("🔒 Fechar competência", disabled=not liberado, help="Marca como fechada e faz cópia do banco"):
+    if c3.button("Fechar competência", disabled=not liberado, use_container_width=True,
+                 help="Marca como fechada e faz cópia do banco"):
         with conn:
             conn.execute("UPDATE competencia SET status='fechada' WHERE id=?", (cid,))
         destino = banco.backup(sufixo=f"_{comp['rotulo'].replace('/', '-')}")
-        st.success(f"Competência fechada. Cópia do banco em `{destino}`.")
+        st.session_state["_aviso_fech"] = f"Competência fechada. Cópia do banco em {destino.name}."
         st.rerun()
 else:
-    c3.success("Competência fechada.")
-    if c3.button("Reabrir"):
+    if c3.button("Reabrir competência", use_container_width=True):
         with conn:
             conn.execute("UPDATE competencia SET status='em_analise' WHERE id=?", (cid,))
         st.rerun()
+if msg := st.session_state.pop("_aviso_fech", None):
+    mensagem(msg, "sucesso")
