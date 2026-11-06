@@ -27,7 +27,7 @@ if comps:
         "A pagar (após IMR)": brl(c["a_pagar"]), "Processo SEI": c["processo_sei"] or "",
         "Arquivo importado": c["arquivo_importado"],
     } for c in comps])
-    st.dataframe(df, hide_index=True, use_container_width=True)
+    st.dataframe(df, hide_index=True, width="stretch")
 
     with st.expander("Dados da competência que não vêm da planilha (SEI, recebimento, ouvidoria)"):
         ids = [c["id"] for c in comps]
@@ -43,7 +43,7 @@ if comps:
                                 format="DD/MM/YYYY")
             recl = c3.number_input("Reclamações na ouvidoria (IMR 2)", 0, 10000, int(c["reclamacoes_ouvidoria"] or 0))
             b1, b2, _ = st.columns([1, 1, 3])
-            if b1.form_submit_button("Salvar dados", type="primary", use_container_width=True):
+            if b1.form_submit_button("Salvar dados", type="primary", width="stretch"):
                 with conn:
                     conn.execute("UPDATE competencia SET processo_sei=?, data_recebimento=?, reclamacoes_ouvidoria=?"
                                  " WHERE id=?", (sei, rec.isoformat() if rec else None, recl, cid))
@@ -64,7 +64,7 @@ else:
 secao("Importar planilha de entrada")
 col_a, col_b = st.columns([3, 1], vertical_alignment="bottom")
 arq = col_a.file_uploader("Planilha de faturamento (.xlsx)", type=["xlsx"])
-usar_exemplo = col_b.button("Usar planilha de exemplo", disabled=not EXEMPLO.exists(), use_container_width=True,
+usar_exemplo = col_b.button("Usar planilha de exemplo", disabled=not EXEMPLO.exists(), width="stretch",
                             help="83 pacientes fictícios no formato da entrada 08/2026")
 
 if arq is not None and st.session_state.get("imp_nome") != arq.name:
@@ -104,7 +104,7 @@ if leitura:
     } for l in leitura.linhas])
 
     st.caption("Prévia linha a linha. Corrija direto na tabela; os problemas são recalculados a cada edição.")
-    editado = st.data_editor(base, key=f"prev_{leitura.arquivo}", hide_index=True, use_container_width=True,
+    editado = st.data_editor(base, key=f"prev_{leitura.arquivo}", hide_index=True, width="stretch",
                              num_rows="dynamic", height=320,
                              column_config={"Valor": st.column_config.NumberColumn(format="%.2f")})
     linhas = [{
@@ -131,7 +131,7 @@ if leitura:
     if n_err or n_al:
         tab = pd.DataFrame([{"Linha": i + 1, "Nome": linhas[i]["nome"], "Nível": "Erro" if n == "erro" else "Alerta",
                              "Problema": m} for i, pr in enumerate(problemas) for n, m in pr])
-        st.dataframe(tab, hide_index=True, use_container_width=True)
+        st.dataframe(tab, hide_index=True, width="stretch")
 
     por_pac = {}
     for l in linhas:
@@ -147,7 +147,7 @@ if leitura:
         rec = c2.date_input("Data de recebimento", value=None, format="DD/MM/YYYY")
         recl = c3.number_input("Reclamações na ouvidoria (IMR 2)", 0, 10000, 0)
         b1, _ = st.columns([1, 3])
-        confirmar = b1.form_submit_button("Confirmar importação", type="primary", use_container_width=True,
+        confirmar = b1.form_submit_button("Confirmar importação", type="primary", width="stretch",
                                           disabled=n_err > 0 or not cab.rotulo)
         if n_err:
             st.caption("Corrija os erros na prévia para liberar a importação.")

@@ -103,6 +103,13 @@ html, body, [class*="st-"], .stMarkdown, button, input, textarea, select {{
 .gx-paciente {{ font-size:1.25rem; font-weight:600; color:{AZUL_ESCURO}; margin:0; }}
 .gx-paciente-sub {{ font-size:.85rem; color:#555; margin-top:4px; }}
 
+/* ---------- linhas do checklist (formulário, não planilha) ---------- */
+.gx-col {{ font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:#666; font-weight:600; }}
+.gx-doc {{ font-size:.92rem; font-weight:500; color:{TEXTO}; line-height:1.3; }}
+.gx-doc-sub {{ font-size:.78rem; color:#666; margin-top:1px; }}
+.gx-div {{ height:1px; background:#EDEDED; margin:2px 0 6px 0; }}
+.gx-grupo {{ font-size:.95rem; font-weight:600; color:{AZUL_ESCURO}; margin:6px 0 10px 0; }}
+
 /* ---------- botões (DS: pílula, 40px) ---------- */
 .stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button,
 [data-testid^="stBaseButton-primary"], [data-testid^="stBaseButton-secondary"] {{

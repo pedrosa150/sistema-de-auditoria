@@ -57,7 +57,7 @@ st.dataframe(pd.DataFrame([{
     "Nº": i.id, "Indicador": i.nome, "Resultado": f"{i.resultado:.2f} {i.unidade}".replace(".", ","),
     "Meta": i.meta, "Conforme": "Sim" if i.conforme else "Não", "Desconto": f"{i.desconto * 100:.0f}%",
     "Memória de cálculo": i.memoria,
-} for i in imr.indicadores]), hide_index=True, use_container_width=True,
+} for i in imr.indicadores]), hide_index=True, width="stretch",
     column_config={"Nº": st.column_config.NumberColumn(width=40)})
 st.caption(f"Desconto = aprovado × soma dos percentuais não conformes = {brl(imr.aprovado)} × {pct} = "
            f"{brl(imr.desconto)}. A pagar = round(aprovado, 2) − round(desconto, 2) = {brl(imr.a_pagar)}. "
@@ -77,7 +77,7 @@ for b in blocos:
         "Valor glosado": brl(b.total("valor_glosado")), "Qtd aprovada": int(b.total("qtd_aprovada")),
         "Valor aprovado": brl(b.total("valor_aprovado")),
     }])
-    st.dataframe(df, hide_index=True, use_container_width=True)
+    st.dataframe(df, hide_index=True, width="stretch")
 
 # ------------------------------------------------------------------ prévia da saída 1
 with st.expander("Prévia da saída 1 (planilha de análise)"):
@@ -85,7 +85,7 @@ with st.expander("Prévia da saída 1 (planilha de análise)"):
         "Nº": n, "Nome": l.caso.at["nome"], "Pacote": l.caso.pacote.nome, "Itens": f"{l.realizados}/{l.previstos}",
         "Valor empresa": brl(l.resultado.total_cobrado), "Glosa": brl(l.resultado.glosa),
         "Aprovado": brl(l.resultado.aprovado), "Observações": l.observacao,
-    } for n, l in enumerate(linhas, start=1)]), hide_index=True, use_container_width=True, height=400)
+    } for n, l in enumerate(linhas, start=1)]), hide_index=True, width="stretch", height=400)
 
 # ------------------------------------------------------------------ exportação
 secao("Exportar e fechar")
@@ -99,18 +99,18 @@ c1, c2, c3 = st.columns(3)
 if pode:
     c1.download_button("Baixar saída 1 — Análise", saida_analise.exportar(linhas, comp, imr, P, conn),
                        file_name=f"{nome_base}_analise{sufixo}.xlsx", type="primary", mime=MIME,
-                       use_container_width=True)
+                       width="stretch")
     c2.download_button("Baixar saída 2 — GACAC",
                        saida_gacac.exportar(blocos, f"{P.contrato['hospital']} · {P.contrato['especialidade']} · "
                                                     f"Competência {comp['rotulo']}"),
                        file_name=f"{nome_base}_GACAC{sufixo}.xlsx", type="primary", mime=MIME,
-                       use_container_width=True)
+                       width="stretch")
 else:
-    c1.button("Baixar saída 1 — Análise", disabled=True, use_container_width=True)
-    c2.button("Baixar saída 2 — GACAC", disabled=True, use_container_width=True)
+    c1.button("Baixar saída 1 — Análise", disabled=True, width="stretch")
+    c2.button("Baixar saída 2 — GACAC", disabled=True, width="stretch")
 
 if comp["status"] != "fechada":
-    if c3.button("Fechar competência", disabled=not liberado, use_container_width=True,
+    if c3.button("Fechar competência", disabled=not liberado, width="stretch",
                  help="Marca como fechada e faz cópia do banco"):
         with conn:
             conn.execute("UPDATE competencia SET status='fechada' WHERE id=?", (cid,))
@@ -118,7 +118,7 @@ if comp["status"] != "fechada":
         st.session_state["_aviso_fech"] = f"Competência fechada. Cópia do banco em {destino.name}."
         st.rerun()
 else:
-    if c3.button("Reabrir competência", use_container_width=True):
+    if c3.button("Reabrir competência", width="stretch"):
         with conn:
             conn.execute("UPDATE competencia SET status='em_analise' WHERE id=?", (cid,))
         st.rerun()

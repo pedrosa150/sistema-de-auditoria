@@ -18,7 +18,7 @@ cabecalho(3, "Validação",
           "Você glosa, aceita ou sobrestá. Decidir diferente do proposto exige justificativa.")
 
 b1, _ = st.columns([1, 3])
-if b1.button("Validar competência", type="primary", use_container_width=True,
+if b1.button("Validar competência", type="primary", width="stretch",
              help="Roda as regras em todos os pacientes"):
     with st.spinner("Aplicando regras..."):
         n = servico.validar_competencia(conn, cid, P)
@@ -68,7 +68,7 @@ with st.expander("Resumo por regra"):
     st.dataframe(pd.DataFrame([{"Regra": k, "Efeito proposto": EFEITOS.get(v["efeito"]), "Apontamentos": v["n"],
                                 "Sem decisão": v["pend"], "Valor em risco": brl(v["valor"])}
                                for k, v in sorted(por_regra.items())]),
-                 hide_index=True, use_container_width=True)
+                 hide_index=True, width="stretch")
 
 # ------------------------------------------------------------------ ação em lote
 with st.expander("Ação em lote (ex.: espermograma ausente em todas as vasectomias)"):
@@ -111,7 +111,7 @@ if orfas:
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
             c1.markdown(f"**{at['ordem']}. {at['nome']}** · {d['regra']} · {d['decisao']} {brl(d['valor_final'])} · "
                         f"_{d['justificativa'] or 'sem justificativa'}_")
-            if c2.button("Descartar", key=f"orf_{d['id']}", use_container_width=True):
+            if c2.button("Descartar", key=f"orf_{d['id']}", width="stretch"):
                 servico.desfazer_decisao(conn, d["atendimento_id"], d["chave_apontamento"], P)
                 st.rerun()
 
