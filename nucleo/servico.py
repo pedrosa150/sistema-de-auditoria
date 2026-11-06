@@ -307,6 +307,23 @@ def atualizar_rascunho(conn, at_id: int, p: Parametros) -> str:
     return texto
 
 
+def decisoes_propostas(aps: list[dict]) -> list[dict]:
+    """Cada apontamento decidido pelo efeito proposto (o que o sistema sugere, antes do auditor)."""
+    out = []
+    for a in aps:
+        dec = DECISAO_PROPOSTA.get(a["efeito"])
+        if dec is None:
+            continue   # bloqueio
+        out.append({"regra": a["regra"], "decisao": dec, "item_sigtap": a["item_sigtap"], "qtd": a["qtd"],
+                    "valor_final": 0.0 if dec == "aceitar" else float(a["valor_em_risco"] or 0)})
+    return out
+
+
+def resultado_proposto(conn, at_id: int, p: Parametros) -> Resultado:
+    """Glosa e aprovado propostos para o paciente, pela mesma conta do fechamento (plano A6)."""
+    return consolidar(carregar_caso(conn, at_id, p), decisoes_propostas(apontamentos(conn, at_id)))
+
+
 # ------------------------------------------------------------------ resumo
 
 @dataclass

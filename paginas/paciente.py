@@ -305,7 +305,8 @@ with st.container(border=True):
             f'{"− " + brl(soma - soma_aprov) if soma - soma_aprov > 0.005 else brl(0)}</span></div>'
             f'<div class="gx-tot f"><span>Aprovado pelos itens</span><span>{brl(soma_aprov)}</span></div></div>',
             unsafe_allow_html=True)
-        if abs(round(soma, 2) - caso.valor_cobrado) > 0.005:
+        referencia = min(caso.valor_cobrado, pac.valor_contratual(caso.data_ref))   # mesmo critério da R08
+        if abs(round(soma, 2) - referencia) > 0.005:
             mensagem(f"Os itens cobrados somam <b>{brl(soma)}</b>, mas a planilha cobra "
                      f"<b>{brl(caso.valor_cobrado)}</b> por este paciente. Ajuste a coluna Cobrado.", "alerta")
 
@@ -389,7 +390,7 @@ if aviso:
 # ------------------------------------------------------------------ painel de cálculo
 # Formato de extrato: um item por linha, com o fechamento embaixo (proposta D).
 secao("Cálculo do pacote")
-itens, aprovado, glosa = calculo_base(caso)
+itens, _, _ = calculo_base(caso)
 linhas_ext, n_falta = [], 0
 for i in itens:
     if i.cobrada == 0:
@@ -406,12 +407,24 @@ for i in itens:
         f'<div class="q">cobrado <b>{i.cobrada}</b> &nbsp;·&nbsp; comprovado <b>{min(i.presentes, i.prevista)}</b></div>'
         f'<div class="v"><div class="num">{brl(i.valor_aprovado)}</div>'
         f'{f"<div class=gx-glosa-p>glosa {brl(glosa_item)}</div>" if glosa_item else ""}</div></div>')
-txt_glosa = f"Glosa proposta ({n_falta} item{'ns' if n_falta != 1 else ''} sem comprovação)" if n_falta else "Glosa proposta"
+# Totais pelos apontamentos (mesma conta do fechamento): inclui glosa total, valor acima do contrato etc.
+prop = servico.resultado_proposto(conn, at_id, P)
+aps_glosa = [a for a in servico.apontamentos(conn, at_id) if a["efeito"] in ("glosa_item", "glosa_total")]
+if prop.glosa_total:
+    motivo = next((nome_regra(a["regra"]) for a in aps_glosa if a["efeito"] == "glosa_total"), "")
+    txt_glosa = f"Glosa total proposta ({motivo.lower()})"
+elif aps_glosa:
+    txt_glosa = f"Glosa proposta ({len(aps_glosa)} apontamento{'s' if len(aps_glosa) != 1 else ''})"
+else:
+    txt_glosa = "Glosa proposta"
+extras_txt = (f'<div class="gx-tot"><span>Itens extras cobrados</span>'
+              f'<span class="num">{brl(caso.valor_extras)}</span></div>') if caso.extras else ""
 st.markdown(
     '<div class="gx-ext">' + "".join(linhas_ext) +
-    f'<div class="gx-tots"><div class="gx-tot"><span>Valor cobrado</span><span class="num">{brl(caso.valor_cobrado)}</span></div>'
-    f'<div class="gx-tot"><span>{txt_glosa}</span><span class="gx-glosa">{"− " + brl(glosa) if glosa else brl(0)}</span></div>'
-    f'<div class="gx-tot f"><span>Aprovado proposto</span><span>{brl(aprovado)}</span></div></div></div>',
+    f'<div class="gx-tots"><div class="gx-tot"><span>Valor cobrado (pacote)</span><span class="num">{brl(caso.valor_cobrado)}</span></div>'
+    f'{extras_txt}'
+    f'<div class="gx-tot"><span>{txt_glosa}</span><span class="gx-glosa">{"− " + brl(prop.glosa) if prop.glosa else brl(0)}</span></div>'
+    f'<div class="gx-tot f"><span>Aprovado proposto</span><span>{brl(prop.aprovado)}</span></div></div></div>',
     unsafe_allow_html=True)
 st.caption("Proposta do sistema antes da decisão do auditor. A glosa que vale é a decidida na etapa Validação.")
 

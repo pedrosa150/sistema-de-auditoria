@@ -169,3 +169,15 @@ def test_a1_gacac_bate_com_valor_editado_alerta_glosado_e_extra_sobrestado():
     assert saida_gacac.total_aprovado(blocos) == pytest.approx(t.aprovado)
     assert sum(b.total("valor_glosado") for b in blocos) == pytest.approx(t.glosado)
     assert sum(b.total("valor_sobrestado") for b in blocos) == pytest.approx(t.sobrestado)
+
+
+# ---- A6: glosa proposta da tela do paciente usa os apontamentos (plano 3.4)
+def test_a6_glosa_proposta_inclui_glosa_total_e_excesso():
+    conn, cid = competencia(linha("VAS", VASECTOMIA, 1343.11, "1", "11"), linha("VA2", VASECTOMIA, 1213.11, "2", "22"))
+    vas, va2 = atendimento(conn, cid, "VAS"), atendimento(conn, cid, "VA2")
+    conferir(conn, vas)                                    # cobrado acima do pacote, sem item que explique
+    conferir(conn, va2, ausentes=("doc_foto",))            # glosa total
+    servico.validar_competencia(conn, cid, P, hoje=HOJE)
+    assert servico.resultado_proposto(conn, vas["id"], P).glosa == pytest.approx(130.0)
+    r = servico.resultado_proposto(conn, va2["id"], P)
+    assert r.glosa_total and r.aprovado == 0
