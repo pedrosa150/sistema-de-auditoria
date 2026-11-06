@@ -110,6 +110,44 @@ html, body, [class*="st-"], .stMarkdown, button, input, textarea, select {{
 .gx-div {{ height:1px; background:#EDEDED; margin:2px 0 6px 0; }}
 .gx-grupo {{ font-size:.95rem; font-weight:600; color:{AZUL_ESCURO}; margin:6px 0 10px 0; }}
 
+:root {{ --gx-vermelho:{VERMELHO}; --gx-amarelo:{AMARELO}; --gx-verde:{VERDE}; --gx-azul:{AZUL}; }}
+.num {{ font-weight:600; color:{AZUL_ESCURO}; }}
+
+/* ---------- cálculo do paciente como extrato ---------- */
+.gx-ext {{ border:1px solid #E0E0E0; border-radius:4px; padding:4px 22px 16px; background:#fff; }}
+.gx-it {{ display:grid; grid-template-columns:26px 1fr 210px 140px; gap:14px; align-items:center;
+          padding:12px 0; border-bottom:1px solid #EFEFEF; }}
+.gx-it .d {{ font-weight:500; font-size:.92rem; }}
+.gx-it .s {{ font-size:.78rem; color:#666; margin-top:2px; }}
+.gx-it .q {{ font-size:.82rem; color:#666; }}
+.gx-it .q b {{ color:{TEXTO}; }}
+.gx-it .v {{ text-align:right; }}
+.gx-glosa {{ color:{VERMELHO}; font-weight:600; }}
+.gx-glosa-p {{ color:{VERMELHO}; font-weight:600; font-size:.78rem; }}
+.gx-tots {{ margin-top:10px; }}
+.gx-tot {{ display:flex; justify-content:space-between; padding:6px 0; font-size:.92rem; }}
+.gx-tot.f {{ border-top:2px solid {AZUL_ESCURO}; margin-top:8px; padding-top:12px; font-size:1.08rem;
+             font-weight:700; color:{AZUL_ESCURO}; }}
+.gx-ap {{ display:grid; grid-template-columns:auto 1fr auto auto; gap:14px; align-items:center;
+          border-left:5px solid var(--c); background:#FAFAFA; padding:11px 16px; border-radius:4px; margin-top:8px;
+          font-size:.9rem; }}
+.gx-ap .cl {{ font-size:.76rem; color:#666; margin-top:2px; }}
+.gx-rg {{ font-weight:700; font-size:.75rem; background:{AZUL_ESCURO}; color:#fff; border-radius:4px; padding:3px 8px; }}
+
+/* ---------- lista de pacientes agrupada ---------- */
+.st-key-gx_prox {{ border:1px solid #9DB6E0; background:#F3F7FD; border-radius:4px; padding:16px 22px; }}
+.gx-prox-t {{ font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:{AZUL}; font-weight:700; }}
+.gx-prox-n {{ font-size:1.2rem; font-weight:600; color:{AZUL_ESCURO}; margin:2px 0; }}
+.gx-grp {{ display:flex; align-items:center; gap:10px; margin:22px 0 2px; font-weight:600; color:{AZUL_ESCURO};
+           font-size:1rem; }}
+.gx-grp .bol {{ width:10px; height:10px; border-radius:50%; }}
+.gx-grp .ct {{ font-size:.75rem; background:#EDEDED; border-radius:100em; padding:1px 9px; color:#555; font-weight:600; }}
+div[class*="st-key-lin_"] {{ border-bottom:1px solid #EDEDED; padding:4px 0 6px 0; }}
+.gx-lin-n {{ color:#888; font-size:.85rem; }}
+.gx-lin-nome {{ font-weight:500; font-size:.95rem; color:{TEXTO}; }}
+.gx-lin-sub {{ font-size:.8rem; color:#666; }}
+.gx-lin-sub b {{ color:#8B6B00; }}
+
 /* ---------- botões (DS: pílula, 40px) ---------- */
 .stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button,
 [data-testid^="stBaseButton-primary"], [data-testid^="stBaseButton-secondary"] {{

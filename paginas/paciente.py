@@ -4,16 +4,16 @@ Abre a partir da lista (paginas/conferencia.py). O checklist é um formulário:
 caixa de marcar para o que é sim/não, campo de data com calendário e campo
 numérico para quantidades. Nada é gravado até o auditor clicar em Salvar.
 """
+import html
 import json
 from datetime import date
 
-import pandas as pd
 import streamlit as st
 
 from nucleo import servico
 from nucleo.calculo import CAMPOS_CORRIGIVEIS, calculo_base, iniciais, para_data
 from nucleo.regras import EFEITOS
-from ui_comum import brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao, tag
+from ui_comum import brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -28,6 +28,14 @@ EFEITO_TXT = {"glosa_total": "Se faltar: glosa total do paciente", "observacao":
               "alerta": "Se faltar: alerta para o auditor"}
 COLS_DOC = [0.7, 3.4, 1.5, 0.9]   # Recebido | Documento | Data | Irregular
 SIG_OCI = "09.02.01.001-8"
+ICONE_OK = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="comprovado"><circle cx="12" cy="12" r="11" '
+            'fill="#E3F5E1"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#168821" stroke-width="2.4" '
+            'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+ICONE_NAO = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="sem comprovação"><circle cx="12" cy="12" '
+             'r="11" fill="#FDE0DB"/><path d="M8 8l8 8M16 8l-8 8" stroke="#E52207" stroke-width="2.4" '
+             'stroke-linecap="round"/></svg>')
+ICONE_NEUTRO = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="não cobrado"><circle cx="12" cy="12" '
+                'r="11" fill="#EDEDED"/><path d="M8 12h8" stroke="#888" stroke-width="2.4" stroke-linecap="round"/></svg>')
 
 
 def iso(v) -> str | None:
@@ -341,27 +349,56 @@ if aviso:
     mensagem(aviso[1], aviso[0])
 
 # ------------------------------------------------------------------ painel de cálculo
-secao("Cálculo base e apontamentos deste paciente")
+# Formato de extrato: um item por linha, com o fechamento embaixo (proposta D).
+secao("Cálculo do pacote")
 itens, aprovado, glosa = calculo_base(caso)
-cartoes([
-    ("Cobrado (pacote)", brl(caso.valor_cobrado)),
-    ("Aprovado proposto", brl(aprovado), "", "ok"),
-    ("Glosa proposta", brl(glosa), "antes da decisão do auditor", "erro" if glosa else "ok"),
-])
-st.dataframe(pd.DataFrame([{
-    "SIGTAP": i.sigtap, "Item": i.descricao, "Prevista": i.prevista, "Cobrada": i.cobrada,
-    "Comprovada": i.presentes, "Aprovada": i.aprovada, "Valor unit.": brl(i.valor_unitario),
-    "Aprovado": brl(i.valor_aprovado),
-} for i in itens]), hide_index=True, width="stretch")
+linhas_ext, n_falta = [], 0
+for i in itens:
+    if i.cobrada == 0:
+        icone, glosa_item = ICONE_NEUTRO, 0.0
+    elif i.aprovada >= i.cobrada:
+        icone, glosa_item = ICONE_OK, 0.0
+    else:
+        icone, glosa_item = ICONE_NAO, round((i.cobrada - i.aprovada) * i.valor_unitario, 2)
+        n_falta += 1
+    linhas_ext.append(
+        f'<div class="gx-it">{icone}<div><div class="d">{html.escape(i.descricao)}</div>'
+        f'<div class="s">SIGTAP {i.sigtap} · {brl(i.valor_unitario)}{" cada" if i.prevista > 1 else ""}'
+        f' · previsto {i.prevista}</div></div>'
+        f'<div class="q">cobrado <b>{i.cobrada}</b> &nbsp;·&nbsp; comprovado <b>{min(i.presentes, i.prevista)}</b></div>'
+        f'<div class="v"><div class="num">{brl(i.valor_aprovado)}</div>'
+        f'{f"<div class=gx-glosa-p>glosa {brl(glosa_item)}</div>" if glosa_item else ""}</div></div>')
+txt_glosa = f"Glosa proposta ({n_falta} item{'ns' if n_falta != 1 else ''} sem comprovação)" if n_falta else "Glosa proposta"
+st.markdown(
+    '<div class="gx-ext">' + "".join(linhas_ext) +
+    f'<div class="gx-tots"><div class="gx-tot"><span>Valor cobrado</span><span class="num">{brl(caso.valor_cobrado)}</span></div>'
+    f'<div class="gx-tot"><span>{txt_glosa}</span><span class="gx-glosa">{"− " + brl(glosa) if glosa else brl(0)}</span></div>'
+    f'<div class="gx-tot f"><span>Aprovado proposto</span><span>{brl(aprovado)}</span></div></div></div>',
+    unsafe_allow_html=True)
+st.caption("Proposta do sistema antes da decisão do auditor. A glosa que vale é a decidida na etapa Validação.")
+
+secao("Apontamentos deste paciente")
 aps = servico.apontamentos(conn, at_id)
 decs = servico.decisoes(conn, at_id)
+COR_EFEITO = {"glosa_total": "var(--gx-vermelho)", "glosa_item": "var(--gx-vermelho)", "bloqueio": "var(--gx-vermelho)",
+              "alerta": "var(--gx-amarelo)", "observacao": "var(--gx-azul)", "sobrestar": "var(--gx-amarelo)"}
+SITUACAO = {"glosar": ("Glosado", "erro"), "aceitar": ("Aceito", "ok"), "sobrestar": ("Sobrestado", "alerta")}
 if aps:
-    st.dataframe(pd.DataFrame([{
-        "Regra": a["regra"], "Efeito proposto": EFEITOS.get(a["efeito"], a["efeito"]), "Mensagem": a["mensagem"],
-        "Valor em risco": brl(a["valor_em_risco"]) if a["valor_em_risco"] else "", "Cláusula": a["clausula"],
-        "Decisão": {"glosar": "Glosado", "aceitar": "Aceito", "sobrestar": "Sobrestado"}.get(
-            (decs.get(a["chave"]) or {}).get("decisao"), "Pendente"),
-    } for a in aps]), hide_index=True, width="stretch")
+    blocos = []
+    for a in aps:
+        d = decs.get(a["chave"])
+        if a["efeito"] == "bloqueio":
+            sit = tag("Corrigir dado", "erro")
+        elif d and not d["orfa"]:
+            sit = tag(*SITUACAO[d["decisao"]])
+        else:
+            sit = tag("Pendente", "alerta")
+        valor = f'<span class="gx-glosa">{brl(a["valor_em_risco"])}</span>' if a["valor_em_risco"] else "<span></span>"
+        blocos.append(
+            f'<div class="gx-ap" style="--c:{COR_EFEITO.get(a["efeito"], "#888")}"><span class="gx-rg">{a["regra"]}</span>'
+            f'<div><b>{EFEITOS.get(a["efeito"], a["efeito"])}</b> · {html.escape(a["mensagem"])}'
+            f'<div class="cl">{html.escape(a["clausula"] or "")}</div></div>{valor}{sit}</div>')
+    st.markdown("".join(blocos), unsafe_allow_html=True)
     st.caption("As decisões são tomadas na etapa Validação.")
 else:
-    st.caption("Sem apontamentos (ou paciente ainda não validado).")
+    st.caption("Sem apontamentos (ou paciente ainda não salvo).")
