@@ -107,6 +107,13 @@ def _doc_nome(ctx: Contexto, doc_id: str) -> str:
     return d.nome if d else doc_id
 
 
+def _nao_marcado(regra: str, nome_doc: str, doc_id: str, detalhe: str = "") -> Apontamento:
+    """Documento sem marcação num paciente já conferido (ex.: documento incluído no YAML depois da
+    conferência). Bloqueia em vez de propor glosa: o auditor precisa reconferir (plano A5)."""
+    return Apontamento(regra, "bloqueio", f"{nome_doc}: documento não conferido. Reconferir o paciente.",
+                       "fluxo (passo 2)", detalhe=detalhe or doc_id, docs=[doc_id])
+
+
 # ---------------------------------------------------------------- regras
 
 def r00_nao_conferido(caso: Caso, ctx: Contexto):
@@ -122,8 +129,10 @@ def r01_sisreg(caso: Caso, ctx: Contexto):
         out.append(Apontamento("R01", "glosa_total", "Chave SISREG ausente na cobrança.",
                                "cl. 4.3.3.1, 4.3.5.2, 7.3.1.1 II; Ap. I 5",
                                valor_em_risco=caso.total_cobrado, detalhe="chave"))
-    elif caso.conferido and caso.status("sisreg") in (None, "ausente", "irregular"):
-        st = caso.status("sisreg") or "não marcada"
+    elif caso.conferido and caso.status("sisreg") is None:
+        out.append(_nao_marcado("R01", "Folha de rosto SISREG", "sisreg", "folha"))
+    elif caso.conferido and caso.status("sisreg") in ("ausente", "irregular"):
+        st = caso.status("sisreg")
         out.append(Apontamento("R01", "glosa_total", f"Folha de rosto SISREG {st}.",
                                "cl. 7.3.1.1 II; Ap. I 5", valor_em_risco=caso.total_cobrado,
                                detalhe="folha", docs=["sisreg"]))
@@ -407,10 +416,11 @@ def r21_documentos_gerais(caso: Caso, ctx: Contexto):
         if d.id == "declaracao_obito" and not caso.at.get("houve_obito"):
             continue
         st = caso.status(d.id)
-        if st in (None, "ausente", "irregular"):
+        if st is None:
+            out.append(_nao_marcado("R21", d.nome, d.id))
+        elif st in ("ausente", "irregular"):
             motivo = (caso.docs.get(d.id) or {}).get("motivo_irregularidade")
-            txt = {"ausente": "ausente", "irregular": f"irregular{f' ({motivo})' if motivo else ''}",
-                   None: "não marcado"}[st]
+            txt = {"ausente": "ausente", "irregular": f"irregular{f' ({motivo})' if motivo else ''}"}[st]
             out.append(Apontamento("R21", d.efeito or "alerta", f"{d.nome}: {txt}.", d.clausula,
                                    detalhe=d.id, docs=[d.id]))
     return out
@@ -435,9 +445,11 @@ def r22_datas_impossiveis(caso: Caso, ctx: Contexto):
 
 
 def r23_aih(caso: Caso, ctx: Contexto):
-    if caso.conferido and caso.status("aih") in (None, "ausente", "irregular"):
+    if caso.conferido and caso.status("aih") is None:
+        return [_nao_marcado("R23", "Espelho da AIH", "aih")]
+    if caso.conferido and caso.status("aih") in ("ausente", "irregular"):
         st = caso.status("aih")
-        txt = {"ausente": "não encaminhado", "irregular": "de outro paciente ou irregular", None: "não marcado"}[st]
+        txt = {"ausente": "não encaminhado", "irregular": "de outro paciente ou irregular"}[st]
         return [Apontamento("R23", "glosa_total", f"Espelho da AIH {txt}.", "cl. 7.3.1.1 III + prática Agosto/26",
                             valor_em_risco=caso.total_cobrado, docs=["aih"])]
     return []
@@ -453,8 +465,10 @@ def r24_documento_glosa_total(caso: Caso, ctx: Contexto):
         if d.efeito != "glosa_total" or d.id in ("sisreg", "aih"):
             continue
         st = caso.status(d.id)
-        if st in (None, "ausente", "irregular"):
-            txt = {"ausente": "não encaminhado", "irregular": "irregular", None: "não marcado"}[st]
+        if st is None:
+            out.append(_nao_marcado("R24", d.nome, d.id))
+        elif st in ("ausente", "irregular"):
+            txt = {"ausente": "não encaminhado", "irregular": "irregular"}[st]
             out.append(Apontamento("R24", "glosa_total", f"{d.nome}: {txt}.", d.clausula,
                                    valor_em_risco=caso.total_cobrado, detalhe=d.id, docs=[d.id]))
     return out

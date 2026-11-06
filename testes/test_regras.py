@@ -257,3 +257,11 @@ def test_c3_consolidar_glosa_so_a_oci():
              "qtd": a.qtd} for a in regras(c) if a.efeito == "glosa_item"]
     r = consolidar(c, decs)
     assert r.glosa == pytest.approx(130.0) and r.aprovado == pytest.approx(1213.11)
+
+
+# ---- A5: documento sem marcação num paciente já conferido bloqueia em vez de glosar (plano 1.5)
+@pytest.mark.parametrize("doc,regra", [("doc_foto", "R24"), ("aih", "R23"), ("sisreg", "R01"), ("tcle", "R21")])
+def test_a5_documento_nao_marcado_vira_bloqueio(doc, regra):
+    aps = [a for a in regras(caso(3, docs={doc: {"status": None}})) if a.regra == regra]
+    assert len(aps) == 1 and aps[0].efeito == "bloqueio" and aps[0].valor_em_risco == 0
+    assert "reconferir" in aps[0].mensagem.lower()
