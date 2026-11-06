@@ -35,6 +35,10 @@ if comps:
                            format_func=lambda i: next(f"{c['rotulo']} (#{i})" for c in comps if c["id"] == i),
                            index=ids.index(st.session_state["comp_id"]) if st.session_state.get("comp_id") in ids else 0)
         c = servico.competencia(conn, cid)
+        fechada = servico.esta_fechada(c)
+        if fechada:
+            mensagem(f"A competência <b>{c['rotulo']}</b> está fechada. Reabra-a na etapa Fechamento para alterar.",
+                     "alerta")
         with st.form(f"form_comp_{cid}", border=False):
             c1, c2, c3 = st.columns(3)
             sei = c1.text_input("Nº do processo SEI", c["processo_sei"] or "")
@@ -43,17 +47,19 @@ if comps:
                                 format="DD/MM/YYYY")
             recl = c3.number_input("Reclamações na ouvidoria (IMR 2)", 0, 10000, int(c["reclamacoes_ouvidoria"] or 0))
             b1, b2, _ = st.columns([1, 1, 3])
-            if b1.form_submit_button("Salvar dados", type="primary", width="stretch"):
-                with conn:
-                    conn.execute("UPDATE competencia SET processo_sei=?, data_recebimento=?, reclamacoes_ouvidoria=?"
-                                 " WHERE id=?", (sei, rec.isoformat() if rec else None, recl, cid))
+            if b1.form_submit_button("Salvar dados", type="primary", width="stretch", disabled=fechada):
+                servico.salvar_dados_competencia(conn, cid, sei, rec.isoformat() if rec else None, recl)
                 st.session_state["_aviso_comp"] = "Dados da competência salvos."
                 st.rerun()
-        with st.popover("Excluir competência"):
-            st.markdown("Apaga a competência, os pacientes, a conferência e as decisões. **Não tem volta.**")
+        with st.popover("Excluir competência", disabled=fechada,
+                        help="Competência fechada não pode ser excluída" if fechada else None):
+            st.markdown("Apaga a competência, os pacientes, a conferência e as decisões. "
+                        "Antes, o sistema guarda uma cópia do banco em dados/backups.")
             if st.button("Confirmar exclusão", type="primary", key=f"del_{cid}"):
-                servico.excluir_competencia(conn, cid)
+                destino = servico.excluir_competencia(conn, cid)
                 st.session_state.pop("comp_id", None)
+                st.session_state["_aviso_comp"] = ("Competência excluída." +
+                                                   (f" Cópia anterior em {destino.name}." if destino else ""))
                 st.rerun()
     if msg := st.session_state.pop("_aviso_comp", None):
         mensagem(msg, "sucesso")

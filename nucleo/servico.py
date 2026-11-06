@@ -11,6 +11,7 @@ from datetime import date
 
 from . import imr as imr_mod
 from . import observacao
+from . import banco
 from .banco import agora, linha, linhas
 from .calculo import Caso, Resultado, consolidar, itens_realizados, montar_caso
 from .parametros import Parametros
@@ -83,9 +84,64 @@ def _ap_de_linha(r: dict) -> Apontamento:
                        detalhe=det, docs=json.loads(r["docs"] or "[]"))
 
 
+# ------------------------------------------------------------------ trava de competência fechada
+
+class CompetenciaFechada(ValueError):
+    """Tentativa de alterar uma competência fechada (plano C4)."""
+
+
+def exigir_aberta(conn, comp_id: int) -> None:
+    c = competencia(conn, comp_id)
+    if c and c["status"] == "fechada":
+        raise CompetenciaFechada(f"A competência {c['rotulo']} está fechada. Reabra-a para alterar.")
+
+
+def _exigir_aberta_do_atendimento(conn, at_id: int) -> None:
+    r = linha(conn, "SELECT competencia_id FROM atendimento WHERE id=?", (at_id,))
+    if r:
+        exigir_aberta(conn, r["competencia_id"])
+
+
+def esta_fechada(comp: dict | None) -> bool:
+    return bool(comp) and comp["status"] == "fechada"
+
+
+def eventos_competencia(conn, comp_id: int) -> list[dict]:
+    return linhas(conn, "SELECT * FROM evento_competencia WHERE competencia_id=? ORDER BY id", (comp_id,))
+
+
+def fechar_competencia(conn, comp_id: int):
+    """Fecha a competência, registra o evento e faz backup. Devolve o caminho do backup (ou None)."""
+    exigir_aberta(conn, comp_id)
+    with conn:
+        conn.execute("UPDATE competencia SET status='fechada' WHERE id=?", (comp_id,))
+        conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em) VALUES (?,?,?,?)",
+                     (comp_id, "fechamento", None, agora()))
+    c = competencia(conn, comp_id)
+    return banco.backup(conn, sufixo=f"_{c['rotulo'].replace('/', '-')}_fechada")
+
+
+def reabrir_competencia(conn, comp_id: int, justificativa: str) -> None:
+    if not (justificativa or "").strip():
+        raise ValueError("Informe por que a competência está sendo reaberta.")
+    with conn:
+        conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='fechada'", (comp_id,))
+        conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em) VALUES (?,?,?,?)",
+                     (comp_id, "reabertura", justificativa.strip(), agora()))
+
+
+def salvar_dados_competencia(conn, comp_id: int, processo_sei: str | None, data_recebimento: str | None,
+                             reclamacoes: int) -> None:
+    exigir_aberta(conn, comp_id)
+    with conn:
+        conn.execute("UPDATE competencia SET processo_sei=?, data_recebimento=?, reclamacoes_ouvidoria=? WHERE id=?",
+                     (processo_sei, data_recebimento, int(reclamacoes or 0), comp_id))
+
+
 # ------------------------------------------------------------------ escrita
 
 def salvar_atendimento(conn, at_id: int, campos: dict) -> None:
+    _exigir_aberta_do_atendimento(conn, at_id)
     if not campos:
         return
     sets = ", ".join(f"{k}=?" for k in campos)
@@ -94,6 +150,7 @@ def salvar_atendimento(conn, at_id: int, campos: dict) -> None:
 
 
 def salvar_documentos(conn, at_id: int, docs: dict[str, dict]) -> None:
+    _exigir_aberta_do_atendimento(conn, at_id)
     with conn:
         for doc_id, d in docs.items():
             conn.execute(
@@ -108,6 +165,7 @@ def salvar_documentos(conn, at_id: int, docs: dict[str, dict]) -> None:
 
 
 def salvar_cobrados(conn, at_id: int, cobrados: dict[str, int], valores: dict[str, float]) -> None:
+    _exigir_aberta_do_atendimento(conn, at_id)
     with conn:
         conn.execute("DELETE FROM item_cobrado WHERE atendimento_id=?", (at_id,))
         for sig, q in cobrados.items():
@@ -123,6 +181,7 @@ def salvar_extras(conn, at_id: int, extras: list[dict]) -> None:
     o id e deixava órfãs as decisões a cada "Salvar". Agora: extra com id
     conhecido é atualizado, sem id é inserido, e só os que saíram da lista são apagados.
     """
+    _exigir_aberta_do_atendimento(conn, at_id)
     existentes = {r["id"] for r in linhas(conn, "SELECT id FROM item_extra WHERE atendimento_id=?", (at_id,))}
     mantidos = set()
     with conn:
@@ -146,6 +205,7 @@ def salvar_extras(conn, at_id: int, extras: list[dict]) -> None:
 def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None = None,
                         hoje: date | None = None) -> list[Apontamento]:
     """Roda as regras, recria os apontamentos e marca decisões órfãs."""
+    _exigir_aberta_do_atendimento(conn, at_id)
     caso = carregar_caso(conn, at_id, p)
     ctx = Contexto(p=p, hoje=hoje or date.today(), historico=hist if hist is not None else _historico_efetivo(conn))
     aps = aplicar_regras(caso, ctx)
@@ -182,6 +242,7 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 
 
 def validar_competencia(conn, comp_id: int, p: Parametros, hoje: date | None = None) -> int:
+    exigir_aberta(conn, comp_id)
     hist = _historico_efetivo(conn)
     total = 0
     for a in atendimentos(conn, comp_id):
@@ -202,6 +263,7 @@ def precisa_justificativa(efeito: str, decisao: str) -> bool:
 
 def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None = None,
             justificativa: str | None = None, p: Parametros | None = None) -> None:
+    _exigir_aberta_do_atendimento(conn, at_id)
     if ap["efeito"] == "bloqueio":
         raise ValueError("Bloqueios não são decididos: corrija o dado.")
     if precisa_justificativa(ap["efeito"], decisao) and not (justificativa or "").strip():
@@ -229,6 +291,7 @@ def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None 
 
 
 def desfazer_decisao(conn, at_id: int, chave: str, p: Parametros | None = None) -> None:
+    _exigir_aberta_do_atendimento(conn, at_id)
     with conn:
         conn.execute("DELETE FROM decisao WHERE atendimento_id=? AND chave_apontamento=?", (at_id, chave))
     if p is not None:
@@ -328,6 +391,11 @@ def lista_competencias(conn, p: Parametros) -> list[dict]:
     return out
 
 
-def excluir_competencia(conn, comp_id: int) -> None:
+def excluir_competencia(conn, comp_id: int):
+    """Exclui a competência (só aberta) depois de um backup automático. Devolve o caminho do backup."""
+    exigir_aberta(conn, comp_id)
+    c = competencia(conn, comp_id)
+    destino = banco.backup(conn, sufixo=f"_{c['rotulo'].replace('/', '-')}_antes_de_excluir") if c else None
     with conn:
         conn.execute("DELETE FROM competencia WHERE id=?", (comp_id,))
+    return destino

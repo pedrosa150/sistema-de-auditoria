@@ -1,7 +1,8 @@
 [server]
 headless = true
 port = 8501
-address = "0.0.0.0"
+# Só este computador acessa (dados de saúde, LGPD). Acesso em rede exige login: fora da v1.
+address = "127.0.0.1"
 
 [browser]
 gatherUsageStats = false

@@ -260,6 +260,15 @@ def mensagem(texto: str, tipo: str = "info", itens: list[str] | None = None) -> 
     st.markdown(f'<div class="gx-msg {tipo}">{texto}{lista}</div>', unsafe_allow_html=True)
 
 
+def aviso_fechada(comp: dict) -> bool:
+    """Mostra o aviso de competência fechada. Devolve True se estiver fechada (para travar os botões)."""
+    if comp and comp.get("status") == "fechada":
+        mensagem(f"<b>Competência {_e(comp['rotulo'])} fechada.</b> Só consulta: para alterar, reabra-a na etapa "
+                 "Fechamento (a reabertura pede justificativa).", "alerta")
+        return True
+    return False
+
+
 def secao(titulo: str) -> None:
     st.markdown(f'<div class="gx-secao">{_e(titulo)}</div>', unsafe_allow_html=True)
 
@@ -268,16 +277,35 @@ def tag(texto: str, tipo: str = "") -> str:
     return f'<span class="gx-tag {tipo}">{_e(texto)}</span>'
 
 
-@st.cache_resource
+CHAVE_CONEXAO = "_conexao_banco"
+
+
 def conexao():
-    conn = banco.conectar()
-    banco.sincronizar_parametros(conn, params())
+    """Uma conexão por sessão do navegador (plano M9).
+
+    Antes era uma só para todas as sessões (cache_resource), dividida entre threads.
+    Se o código mudou de versão de esquema enquanto a sessão estava aberta, aplica a migração.
+    """
+    conn = st.session_state.get(CHAVE_CONEXAO)
+    if conn is None:
+        params()   # garante os parâmetros sincronizados no banco
+        conn = banco.conectar()
+        st.session_state[CHAVE_CONEXAO] = conn
+    elif conn.execute("PRAGMA user_version").fetchone()[0] < banco.VERSAO_ATUAL:
+        banco.migrar(conn)
     return conn
 
 
 @st.cache_resource
 def params():
-    return carregar()
+    """Lê os YAML e espelha no banco uma vez por processo (conexão própria, fechada em seguida)."""
+    p = carregar()
+    conn = banco.conectar()
+    try:
+        banco.sincronizar_parametros(conn, p)
+    finally:
+        conn.close()
+    return p
 
 
 def competencia_ativa(obrigatoria: bool = True) -> dict | None:
@@ -300,5 +328,5 @@ def competencia_ativa(obrigatoria: bool = True) -> dict | None:
     return servico.competencia(conn, escolha)
 
 
-__all__ = ["conexao", "params", "competencia_ativa", "brl", "aplicar_estilo", "topo", "cabecalho", "cartoes",
+__all__ = ["aviso_fechada", "conexao", "params", "competencia_ativa", "brl", "aplicar_estilo", "topo", "cabecalho", "cartoes",
            "mensagem", "secao", "tag"]

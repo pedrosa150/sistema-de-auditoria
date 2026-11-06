@@ -11,7 +11,7 @@ import streamlit as st
 
 from nucleo import servico
 from nucleo.banco import linhas as q
-from ui_comum import brl, cabecalho, competencia_ativa, conexao, mensagem, params
+from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -22,6 +22,8 @@ PACIENTE = "paginas/paciente.py"
 feitos = sum(1 for a in ats if a["status"] in ("conferido", "com_pendencia"))
 cabecalho(2, "Conferência", "Escolha um paciente para conferir os documentos com o prontuário ao lado. "
                             f"{feitos} de {len(ats)} conferidos.")
+
+aviso_fechada(comp)
 
 # Apontamentos sem decisão por paciente (uma consulta só)
 pend = {r["atendimento_id"]: r["n"] for r in q(conn, """

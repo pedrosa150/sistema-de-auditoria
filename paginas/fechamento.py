@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from nucleo import banco, saida_analise, saida_gacac, servico
+from nucleo import saida_analise, saida_gacac, servico
 from ui_comum import brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
@@ -111,16 +111,23 @@ else:
 
 if comp["status"] != "fechada":
     if c3.button("Fechar competência", disabled=not liberado, width="stretch",
-                 help="Marca como fechada e faz cópia do banco"):
-        with conn:
-            conn.execute("UPDATE competencia SET status='fechada' WHERE id=?", (cid,))
-        destino = banco.backup(sufixo=f"_{comp['rotulo'].replace('/', '-')}")
-        st.session_state["_aviso_fech"] = f"Competência fechada. Cópia do banco em {destino.name}."
+                 help="Trava a competência contra alterações e faz cópia do banco"):
+        destino = servico.fechar_competencia(conn, cid)
+        st.session_state["_aviso_fech"] = ("Competência fechada." +
+                                           (f" Cópia do banco em {destino.name}." if destino else ""))
         st.rerun()
 else:
-    if c3.button("Reabrir competência", width="stretch"):
-        with conn:
-            conn.execute("UPDATE competencia SET status='em_analise' WHERE id=?", (cid,))
-        st.rerun()
+    with c3.popover("Reabrir competência", width="stretch"):
+        st.markdown("A reabertura fica registrada com a justificativa.")
+        motivo = st.text_input("Por que reabrir?", key="motivo_reabrir", placeholder="Ex.: hospital reenviou o laudo")
+        if st.button("Confirmar reabertura", type="primary", disabled=not motivo.strip()):
+            servico.reabrir_competencia(conn, cid, motivo)
+            st.session_state["_aviso_fech"] = "Competência reaberta."
+            st.rerun()
+eventos = servico.eventos_competencia(conn, cid)
+if eventos:
+    st.caption("Histórico: " + " · ".join(
+        f"{'fechada' if e['tipo'] == 'fechamento' else 'reaberta'} em {e['em'].replace('T', ' ')[:16]}"
+        f"{' (' + e['justificativa'] + ')' if e['justificativa'] else ''}" for e in eventos))
 if msg := st.session_state.pop("_aviso_fech", None):
     mensagem(msg, "sucesso")

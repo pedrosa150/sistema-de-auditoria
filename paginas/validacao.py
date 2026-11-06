@@ -7,7 +7,7 @@ import streamlit as st
 from nucleo import servico
 from nucleo.banco import linhas as q
 from nucleo.regras import DECISAO_PROPOSTA, EFEITOS, nome_regra
-from ui_comum import brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
+from ui_comum import aviso_fechada, brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -17,8 +17,9 @@ cabecalho(3, "Validação",
           "O sistema aplica as regras do contrato e propõe um efeito para cada apontamento. "
           "Você glosa, aceita ou sobrestá. Decidir diferente do proposto exige justificativa.")
 
+fechada = aviso_fechada(comp)
 b1, _ = st.columns([1, 3])
-if b1.button("Validar competência", type="primary", width="stretch",
+if b1.button("Validar competência", type="primary", width="stretch", disabled=fechada,
              help="Roda as regras em todos os pacientes"):
     with st.spinner("Aplicando regras..."):
         n = servico.validar_competencia(conn, cid, P)
@@ -93,7 +94,7 @@ with st.expander("Ação em lote (ex.: espermograma ausente em todas as vasectom
             c1, c2 = st.columns(2)
             dec = c1.radio("Decisão", ["Efeito proposto", "Glosar", "Aceitar", "Sobrestar"], horizontal=True)
             just = c2.text_input("Justificativa (obrigatória se contrariar o proposto)")
-            if st.form_submit_button("Aplicar decisão em lote", type="primary"):
+            if st.form_submit_button("Aplicar decisão em lote", type="primary", disabled=fechada):
                 ok, erro = 0, None
                 for a in alvo:
                     if filtro_msg != "(todas)" and not a["mensagem"].startswith(filtro_msg):
@@ -119,7 +120,7 @@ if orfas:
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
             c1.markdown(f"**{at['ordem']}. {at['nome']}** · {nome_regra(d['regra'])} · {d['decisao']} {brl(d['valor_final'])} · "
                         f"_{d['justificativa'] or 'sem justificativa'}_")
-            if c2.button("Descartar", key=f"orf_{d['id']}", width="stretch"):
+            if c2.button("Descartar", key=f"orf_{d['id']}", width="stretch", disabled=fechada):
                 servico.desfazer_decisao(conn, d["atendimento_id"], d["chave_apontamento"], P)
                 st.rerun()
 
@@ -215,7 +216,7 @@ for at_id in ids_pag:
                                      placeholder="Obrigatória se contrariar o proposto",
                                      label_visibility="collapsed")
                 entradas.append((a, escolha, valor, just))
-            if st.form_submit_button("Salvar decisões deste paciente", type="primary"):
+            if st.form_submit_button("Salvar decisões deste paciente", type="primary", disabled=fechada):
                 erros = []
                 for a, escolha, valor, just in entradas:
                     try:

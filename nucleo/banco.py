@@ -8,7 +8,7 @@ Grupos:
 from __future__ import annotations
 
 import json
-import shutil
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +17,13 @@ from .parametros import Parametros
 
 PASTA_DADOS = Path(__file__).resolve().parent.parent / "dados"
 CAMINHO_PADRAO = PASTA_DADOS / "fiscalizacao.db"
+VARIAVEL_BANCO = "FISCALIZACAO_DB"   # testes e outras instalações apontam o banco por aqui
+
+
+def caminho_padrao() -> Path:
+    """Banco usado quando nenhum caminho é passado: FISCALIZACAO_DB, se definida, senão dados/fiscalizacao.db.
+    Lida a cada chamada (a variável sobrevive à recarga automática dos módulos)."""
+    return Path(os.environ[VARIAVEL_BANCO]) if os.environ.get(VARIAVEL_BANCO) else CAMINHO_PADRAO
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS pacote (
@@ -205,7 +212,7 @@ def migrar(conn: sqlite3.Connection) -> list[int]:
 
 
 def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
-    caminho = Path(caminho) if caminho else CAMINHO_PADRAO
+    caminho = Path(caminho) if caminho else caminho_padrao()
     if str(caminho) != ":memory:":
         caminho.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(caminho), check_same_thread=False)
@@ -261,10 +268,28 @@ def linha(conn, sql, params=()) -> dict | None:
     return dict(r) if r else None
 
 
-def backup(caminho: Path | None = None, sufixo: str = "") -> Path:
-    """Cópia do .db (feita ao fechar cada competência)."""
-    caminho = caminho or CAMINHO_PADRAO
-    destino = caminho.parent / "backups" / f"{caminho.stem}_{datetime.now():%Y%m%d_%H%M%S}{sufixo}.db"
+def caminho_do_banco(conn: sqlite3.Connection) -> Path | None:
+    """Arquivo da conexão (None para banco em memória)."""
+    arquivo = next((r[2] for r in conn.execute("PRAGMA database_list") if r[1] == "main"), "")
+    return Path(arquivo) if arquivo else None
+
+
+def backup(conn: sqlite3.Connection | None = None, sufixo: str = "") -> Path | None:
+    """Cópia consistente do banco (ao fechar ou excluir competência).
+
+    Usa a API de backup do SQLite, que copia com segurança mesmo com o banco aberto
+    (copiar o arquivo com shutil podia pegar uma escrita pela metade).
+    """
+    if conn is None:
+        conn = sqlite3.connect(str(caminho_padrao()))
+    caminho = caminho_do_banco(conn)
+    if caminho is None:
+        return None
+    destino = caminho.parent / "backups" / f"{caminho.stem}_{datetime.now():%Y%m%d_%H%M%S_%f}{sufixo}.db"
     destino.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(caminho, destino)
+    alvo = sqlite3.connect(str(destino))
+    try:
+        conn.backup(alvo)
+    finally:
+        alvo.close()
     return destino

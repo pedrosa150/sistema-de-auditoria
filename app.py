@@ -23,7 +23,14 @@ def recarregar_se_mudou() -> None:
         return
     for nome in [m for m in sys.modules if m == "ui_comum" or m == "nucleo" or m.startswith("nucleo.")]:
         del sys.modules[nome]
-    st.cache_resource.clear()   # conexão e parâmetros são recriados com o código novo
+    # fecha a conexão desta sessão antes de descartar o cache (plano M9); a próxima é aberta pelo código novo
+    conn = st.session_state.pop("_conexao_banco", None)
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+    st.cache_resource.clear()   # parâmetros são relidos com o código novo
     sys._fiscalizacao_assinatura = assinatura
 
 

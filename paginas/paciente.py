@@ -13,7 +13,7 @@ import streamlit as st
 from nucleo import servico
 from nucleo.calculo import CAMPOS_CORRIGIVEIS, calculo_base, iniciais, para_data
 from nucleo.regras import EFEITOS, nome_regra
-from ui_comum import brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
+from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -108,6 +108,8 @@ if n2.button("Próximo", disabled=idx == len(ids) - 1, width="stretch"):
     st.session_state["at_id"] = ids[idx + 1]
     st.rerun()
 
+fechada = aviso_fechada(comp)
+
 if at["itens_declarados"]:
     mensagem(f"<b>O hospital declara:</b> {at['itens_declarados']}")
 
@@ -116,7 +118,7 @@ with st.container(border=True):
 
     # ---------------- checklist
     with aba_chk:
-        st.button("Marcar todos como recebidos", type="tertiary",
+        st.button("Marcar todos como recebidos", type="tertiary", disabled=fechada,
                   on_click=marcar_todos, args=(at_id, [d.id for d in docs_pac if d.id != "declaracao_obito"]),
                   help="Marca todos os documentos; depois desmarque só o que faltar")
 
@@ -325,11 +327,11 @@ with st.container(border=True):
                 dexa = c3.date_input("Exame feito em", para_data(e.get("data_exame")), format="DD/MM/YYYY",
                                      key=k(f"ex_dexa_{u}", at_id))
                 c4.button("Remover", key=k(f"ex_rm_{u}", at_id), type="tertiary",
-                          on_click=remover_extra, args=(at_id, u))
+                          on_click=remover_extra, args=(at_id, u), disabled=fechada)
             extras_novos.append({"id": e.get("id"), "tipo": tipo, "sigtap": sig.strip() or None, "qtd": int(qtd),
                                  "valor_cobrado": float(val), "tem_justificativa": jus,
                                  "data_exame_previo": iso(dprev), "data_exame": iso(dexa)})
-        st.button("Adicionar item extra", on_click=adicionar_extra, args=(at_id,))
+        st.button("Adicionar item extra", on_click=adicionar_extra, args=(at_id,), disabled=fechada)
 
     # ---------------- observação
     with aba_obs:
@@ -343,9 +345,9 @@ with st.container(border=True):
                              key=k("texto", at_id))
 
     s1, s2, _ = st.columns([1, 1.3, 3])
-    salvar = s1.button("Salvar", width="stretch", key=k("salvar", at_id))
+    salvar = s1.button("Salvar", width="stretch", key=k("salvar", at_id), disabled=fechada)
     salvar_prox = s2.button("Salvar e avançar", type="primary", width="stretch",
-                            key=k("salvar_prox", at_id))
+                            key=k("salvar_prox", at_id), disabled=fechada)
 
 if salvar or salvar_prox:
     servico.salvar_documentos(conn, at_id, docs_novos)
