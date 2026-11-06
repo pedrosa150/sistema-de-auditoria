@@ -130,3 +130,14 @@ def test_a1_saida1_e_gacac_aprovam_o_mesmo_valor():
     gacac = saida_gacac.total_aprovado(saida_gacac.montar(linhas_, P, REF))
     assert t.aprovado == pytest.approx(1213.11)
     assert gacac == pytest.approx(t.aprovado)
+
+
+def test_c2_extras_removido_e_novo():
+    conn, cid = competencia(linha("VAS", VASECTOMIA, 1213.11, "1", "11"))
+    at = atendimento(conn, cid, "VAS")
+    servico.salvar_extras(conn, at["id"], [{"tipo": "usg", "valor_cobrado": 50}, {"tipo": "tc", "valor_cobrado": 80}])
+    a, b = banco.linhas(conn, "SELECT * FROM item_extra WHERE atendimento_id=? ORDER BY id", (at["id"],))
+    servico.salvar_extras(conn, at["id"], [{**b, "valor_cobrado": 90}, {"tipo": "uti", "valor_cobrado": 900}])
+    depois = banco.linhas(conn, "SELECT * FROM item_extra WHERE atendimento_id=? ORDER BY id", (at["id"],))
+    assert [d["id"] for d in depois][0] == b["id"] and depois[0]["valor_cobrado"] == 90
+    assert a["id"] not in [d["id"] for d in depois] and depois[1]["tipo"] == "uti"

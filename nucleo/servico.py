@@ -117,17 +117,30 @@ def salvar_cobrados(conn, at_id: int, cobrados: dict[str, int], valores: dict[st
 
 
 def salvar_extras(conn, at_id: int, extras: list[dict]) -> None:
+    """Grava os extras mantendo o id de cada um (plano C2).
+
+    O id entra na chave dos apontamentos dos extras; apagar e reinserir trocava
+    o id e deixava órfãs as decisões a cada "Salvar". Agora: extra com id
+    conhecido é atualizado, sem id é inserido, e só os que saíram da lista são apagados.
+    """
+    existentes = {r["id"] for r in linhas(conn, "SELECT id FROM item_extra WHERE atendimento_id=?", (at_id,))}
+    mantidos = set()
     with conn:
-        conn.execute("DELETE FROM item_extra WHERE atendimento_id=?", (at_id,))
         for e in extras:
             if not e.get("tipo"):
                 continue
-            conn.execute(
-                "INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa,"
-                " data_exame_previo, data_exame) VALUES (?,?,?,?,?,?,?,?)",
-                (at_id, e["tipo"], e.get("sigtap"), int(e.get("qtd") or 1), float(e.get("valor_cobrado") or 0),
-                 int(bool(e.get("tem_justificativa"))), e.get("data_exame_previo"), e.get("data_exame")),
-            )
+            valores = (e["tipo"], e.get("sigtap"), int(e.get("qtd") or 1), float(e.get("valor_cobrado") or 0),
+                       int(bool(e.get("tem_justificativa"))), e.get("data_exame_previo"), e.get("data_exame"))
+            if e.get("id") in existentes:
+                conn.execute("UPDATE item_extra SET tipo=?, sigtap=?, qtd=?, valor_cobrado=?, tem_justificativa=?,"
+                             " data_exame_previo=?, data_exame=? WHERE id=?", (*valores, e["id"]))
+                mantidos.add(e["id"])
+            else:
+                conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado,"
+                             " tem_justificativa, data_exame_previo, data_exame) VALUES (?,?,?,?,?,?,?,?)",
+                             (at_id, *valores))
+        for removido in existentes - mantidos:
+            conn.execute("DELETE FROM item_extra WHERE id=?", (removido,))
 
 
 def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None = None,

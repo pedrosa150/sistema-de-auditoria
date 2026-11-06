@@ -326,7 +326,7 @@ with st.container(border=True):
                                      key=k(f"ex_dexa_{u}", at_id))
                 c4.button("Remover", key=k(f"ex_rm_{u}", at_id), type="tertiary",
                           on_click=remover_extra, args=(at_id, u))
-            extras_novos.append({"tipo": tipo, "sigtap": sig.strip() or None, "qtd": int(qtd),
+            extras_novos.append({"id": e.get("id"), "tipo": tipo, "sigtap": sig.strip() or None, "qtd": int(qtd),
                                  "valor_cobrado": float(val), "tem_justificativa": jus,
                                  "data_exame_previo": iso(dprev), "data_exame": iso(dexa)})
         st.button("Adicionar item extra", on_click=adicionar_extra, args=(at_id,))
