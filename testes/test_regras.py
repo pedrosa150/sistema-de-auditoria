@@ -21,7 +21,7 @@ def caso(pid=3, docs=None, cobrados=None, extras=None, **campos):
     at = {"id": 1, "nome": "FULANO DE TAL", "chave_sisreg": "123", "aih_planilha": "999",
           "valor_cobrado": pac.valor_total, "data_consulta_pre": "2026-08-01", "data_admissao": "2026-08-10",
           "data_alta": "2026-08-12" if pid != 3 else "2026-08-10", "risco_cardiologista": 1,
-          "status": "em_conferencia"}
+          "status": "conferido"}
     at.update(campos)
     d = todos_presentes(pid)
     d.update(docs or {})
@@ -296,3 +296,16 @@ def test_a3_correcao_do_auditor_vence_o_checklist():
 def test_a3_segunda_consulta_pos_vai_para_a_saida():
     docs = {"consulta_pos_2": {"status": "presente", "data_documento": "2026-08-30"}}
     assert caso(2, docs=docs).at["data_consulta_pos_2"] == date(2026, 8, 30)
+
+
+# ---- M1: "Salvar" deixa em conferência; só "Concluir" libera o fechamento (plano 3.5)
+def test_m1_em_conferencia_bloqueia_mas_ja_mostra_as_regras():
+    aps = regras(caso(3, docs={"espermograma": {"status": "ausente"}}, status="em_conferencia"))
+    r00 = [a for a in aps if a.regra == "R00"]
+    assert len(r00) == 1 and r00[0].efeito == "bloqueio" and "concluir" in r00[0].mensagem.lower()
+    assert "R05" in ids(aps)            # as glosas já aparecem enquanto confere
+
+
+def test_m1_conferido_e_com_pendencia_nao_bloqueiam():
+    for status in ("conferido", "com_pendencia"):
+        assert "R00" not in ids(regras(caso(3, status=status)))

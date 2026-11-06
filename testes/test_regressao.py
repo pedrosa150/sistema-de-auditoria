@@ -181,3 +181,22 @@ def test_a6_glosa_proposta_inclui_glosa_total_e_excesso():
     assert servico.resultado_proposto(conn, vas["id"], P).glosa == pytest.approx(130.0)
     r = servico.resultado_proposto(conn, va2["id"], P)
     assert r.glosa_total and r.aprovado == 0
+
+
+# ---- M5: corrigir a chave de um paciente atualiza o alerta de duplicidade do outro (plano 4.4)
+def test_m5_duplicidade_revalida_os_dois_lados():
+    conn, cid = competencia(linha("AAA", VASECTOMIA, 1213.11, "777", "11"), linha("BBB", VASECTOMIA, 1213.11, "888", "22"))
+    a, b = atendimento(conn, cid, "AAA"), atendimento(conn, cid, "BBB")
+    conferir(conn, a); conferir(conn, b)
+    servico.validar_competencia(conn, cid, P, hoje=HOJE)
+    tem_r04 = lambda x: any(ap["regra"] == "R04" for ap in servico.apontamentos(conn, x["id"]))
+    assert not tem_r04(a) and not tem_r04(b)
+    antes = {"888", "22"}
+    servico.salvar_atendimento(conn, b["id"], {"correcoes": '{"chave_sisreg": "777"}'})   # B passa a ter a chave de A
+    servico.validar_atendimento(conn, b["id"], P, hoje=HOJE)
+    servico.revalidar_duplicados(conn, b["id"], antes, P, hoje=HOJE)
+    assert tem_r04(a) and tem_r04(b)
+    servico.salvar_atendimento(conn, b["id"], {"correcoes": "{}"})                         # desfaz
+    servico.validar_atendimento(conn, b["id"], P, hoje=HOJE)
+    servico.revalidar_duplicados(conn, b["id"], {"777", "22"}, P, hoje=HOJE)
+    assert not tem_r04(a) and not tem_r04(b)

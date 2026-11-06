@@ -354,16 +354,21 @@ with st.container(border=True):
                              else (at["observacao_rascunho"] or ""), height=160, disabled=usar_rasc,
                              key=k("texto", at_id))
 
-    s1, s2, _ = st.columns([1, 1.3, 3])
-    salvar = s1.button("Salvar", width="stretch", key=k("salvar", at_id), disabled=fechada)
-    salvar_prox = s2.button("Salvar e avançar", type="primary", width="stretch",
-                            key=k("salvar_prox", at_id), disabled=fechada)
+    s1, s2, s3, _ = st.columns([1, 1.5, 1.5, 1.6])
+    salvar = s1.button("Salvar", width="stretch", key=k("salvar", at_id), disabled=fechada,
+                       help="Grava e mantém o paciente em conferência")
+    concluir = s2.button("Concluir conferência", type="primary", width="stretch", key=k("concluir", at_id),
+                         disabled=fechada, help="Grava e marca como conferido")
+    concluir_prox = s3.button("Concluir e avançar", type="primary", width="stretch",
+                              key=k("concluir_prox", at_id), disabled=fechada)
+    st.caption("Salvar mantém o paciente em conferência; o fechamento só libera depois de concluir.")
 
-if salvar or salvar_prox:
+if salvar or concluir or concluir_prox:
+    chaves_antes = {caso.at.get("chave_sisreg"), caso.at.get("aih_planilha")}
     servico.salvar_documentos(conn, at_id, docs_novos)
     servico.salvar_cobrados(conn, at_id, cob_novos, valores)
     servico.salvar_extras(conn, at_id, extras_novos)
-    status = "com_pendencia" if pendencia else "conferido"
+    status = "com_pendencia" if pendencia else ("em_conferencia" if salvar else "conferido")
     servico.salvar_atendimento(conn, at_id, {
         "risco_cardiologista": int(cardio), "risco_indicou_uti": int(uti), "houve_complicacao": int(compl),
         "houve_obito": int(obito), "status": status, "justificativa_alta_precoce": (just or "").strip() or None,
@@ -372,14 +377,16 @@ if salvar or salvar_prox:
         "observacao_final": None if usar_rasc else texto,
     })
     aps = servico.validar_atendimento(conn, at_id, P)
-    bloq = [a for a in aps if a.efeito == "bloqueio"]
+    # duplicidade: revalida quem tinha ou passou a ter a mesma chave SISREG ou AIH (plano M5)
+    servico.revalidar_duplicados(conn, at_id, chaves_antes, P)
+    bloq = [a for a in aps if a.efeito == "bloqueio" and a.detalhe != "em_conferencia"]
     if bloq:
         st.session_state["_aviso"] = ("erro", "<b>Salvo, mas há bloqueio:</b> " + " ".join(a.mensagem for a in bloq))
     else:
         st.session_state["_aviso"] = ("sucesso", f"<b>{nome_ef}</b> salvo "
                                                  f"({servico.STATUS_ATEND[status].lower()}).")
     limpar_estado(at_id)
-    if salvar_prox and idx < len(ids) - 1:
+    if concluir_prox and idx < len(ids) - 1:
         st.session_state["at_id"] = ids[idx + 1]
     st.rerun()
 

@@ -117,9 +117,14 @@ def _nao_marcado(regra: str, nome_doc: str, doc_id: str, detalhe: str = "") -> A
 # ---------------------------------------------------------------- regras
 
 def r00_nao_conferido(caso: Caso, ctx: Contexto):
+    """Conferência não iniciada ou não concluída bloqueia o fechamento (plano M1).
+    Em conferência as demais regras já rodam, para o auditor ver as glosas enquanto confere."""
     if not caso.conferido:
         return [Apontamento("R00", "bloqueio", "Paciente ainda não conferido (passo 2): abra a conferência e marque o checklist.",
                             "fluxo (passo 2)")]
+    if caso.at.get("status") == "em_conferencia":
+        return [Apontamento("R00", "bloqueio", "Conferência em andamento: clique em Concluir conferência quando terminar.",
+                            "fluxo (passo 2)", detalhe="em_conferencia")]
     return []
 
 

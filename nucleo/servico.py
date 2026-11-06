@@ -257,6 +257,26 @@ def decisao_vigente(d: dict | None) -> bool:
     return bool(d) and not d.get("orfa") and not d.get("desatualizada")
 
 
+def revalidar_duplicados(conn, at_id: int, valores_antes: set, p: Parametros, hoje: date | None = None) -> list[int]:
+    """Revalida os outros pacientes com a mesma chave SISREG ou AIH deste, antes ou depois da correção
+    (plano M5), para o alerta de duplicidade aparecer ou sumir dos dois lados. Competências fechadas ficam como estão."""
+    hist = _historico_efetivo(conn)
+    atual = next((h for h in hist if h["id"] == at_id), None)
+    valores = {v for v in valores_antes if v}
+    if atual:
+        valores |= {v for v in (atual["chave_sisreg"], atual["aih_planilha"]) if v}
+    revalidados = []
+    for h in hist:
+        if h["id"] == at_id or not ({h["chave_sisreg"], h["aih_planilha"]} & valores):
+            continue
+        try:
+            validar_atendimento(conn, h["id"], p, hist, hoje)
+            revalidados.append(h["id"])
+        except CompetenciaFechada:
+            pass
+    return revalidados
+
+
 def precisa_justificativa(efeito: str, decisao: str) -> bool:
     return DECISAO_PROPOSTA.get(efeito) != decisao
 
