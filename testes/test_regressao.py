@@ -220,3 +220,14 @@ def test_m2_valor_da_decisao_limitado():
     total = next(a for a in servico.apontamentos(conn, vas["id"]) if a["regra"] == "R23")
     servico.decidir(conn, vas["id"], total, "glosar", valor_final=10.0)                   # glosa total: trava
     assert servico.decisoes(conn, vas["id"])[total["chave"]]["valor_final"] == pytest.approx(1213.11)
+
+
+# ---- M8: competência sem nenhum apontamento também fica validada (plano 4.7)
+def test_m8_competencia_limpa_fica_validada():
+    conn, cid = competencia(linha("VAS", VASECTOMIA, 1213.11, "1", "11"))
+    conferir(conn, atendimento(conn, cid, "VAS"))
+    assert not servico.totais(servico.analise(conn, cid, P), conn, cid).validada
+    servico.validar_competencia(conn, cid, P, hoje=HOJE)
+    assert servico.apontamentos(conn, atendimento(conn, cid, "VAS")["id"]) == []
+    assert servico.totais(servico.analise(conn, cid, P), conn, cid).validada
+    assert servico.competencia(conn, cid)["validada_em"]

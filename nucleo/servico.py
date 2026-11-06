@@ -249,6 +249,7 @@ def validar_competencia(conn, comp_id: int, p: Parametros, hoje: date | None = N
         total += len(validar_atendimento(conn, a["id"], p, hist, hoje))
     with conn:
         conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='aberta'", (comp_id,))
+        conn.execute("UPDATE competencia SET validada_em=? WHERE id=?", (agora(), comp_id))   # plano M8
     return total
 
 
@@ -410,9 +411,7 @@ class Totais:
 def totais(linhas_: list[LinhaAnalise], conn=None, comp_id=None) -> Totais:
     validada = True
     if conn is not None and comp_id is not None:
-        n_aps = linha(conn, "SELECT COUNT(*) n FROM apontamento ap JOIN atendimento a ON a.id=ap.atendimento_id"
-                            " WHERE a.competencia_id=?", (comp_id,))["n"]
-        validada = n_aps > 0
+        validada = bool((competencia(conn, comp_id) or {}).get("validada_em"))   # plano M8
     return Totais(
         n=len(linhas_),
         cobrado=round(sum(l.resultado.total_cobrado for l in linhas_), 2),
