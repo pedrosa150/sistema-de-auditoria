@@ -104,17 +104,18 @@ html, body, [class*="st-"], .stMarkdown, button, input, textarea, select {{
 .gx-paciente-sub {{ font-size:.85rem; color:#555; margin-top:4px; }}
 
 /* ---------- botões (DS: pílula, 40px) ---------- */
-.stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button {{
+.stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button,
+[data-testid^="stBaseButton-primary"], [data-testid^="stBaseButton-secondary"] {{
     border-radius:100em !important; min-height:40px; padding:0 22px; font-weight:600;
     font-size:.92rem; transition: background .15s, box-shadow .15s;
 }}
-button[kind="primary"], button[kind="primaryFormSubmit"] {{
+button[kind="primary"], button[kind="primaryFormSubmit"], [data-testid^="stBaseButton-primary"] {{
     background:{AZUL} !important; border:1px solid {AZUL} !important; color:#fff !important;
 }}
 button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover {{
     background:#0C326F !important; border-color:#0C326F !important;
 }}
-button[kind="secondary"], button[kind="secondaryFormSubmit"] {{
+button[kind="secondary"], button[kind="secondaryFormSubmit"], [data-testid^="stBaseButton-secondary"] {{
     background:#fff !important; border:1px solid {AZUL} !important; color:{AZUL} !important;
 }}
 button[kind="secondary"]:hover, button[kind="secondaryFormSubmit"]:hover {{
