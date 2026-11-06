@@ -214,3 +214,18 @@ def test_r24_documento_com_foto_gera_glosa_total():
 
 def test_email_crdf_saiu_do_checklist():
     assert "email_crdf" not in P.documentos
+
+
+def test_r12_usa_datas_do_checklist():
+    docs = {"anatomopatologico": {"status": "presente", "data_documento": "2026-08-25"},
+            "consulta_pos_2": {"status": "presente", "data_documento": "2026-08-20"}}
+    assert "R12" in ids(regras(caso(2, docs=docs)))
+    docs["consulta_pos_2"]["data_documento"] = "2026-08-30"
+    assert "R12" not in ids(regras(caso(2, docs=docs)))
+
+
+def test_toda_regra_tem_nome():
+    from nucleo.regras import NOMES_REGRAS, REGRAS
+    import inspect, re
+    codigos = set(re.findall(r'"(R\d\d)"', "".join(inspect.getsource(r) for r in REGRAS)))
+    assert codigos <= set(NOMES_REGRAS), codigos - set(NOMES_REGRAS)

@@ -6,7 +6,7 @@ import streamlit as st
 
 from nucleo import servico
 from nucleo.banco import linhas as q
-from nucleo.regras import DECISAO_PROPOSTA, EFEITOS
+from nucleo.regras import DECISAO_PROPOSTA, EFEITOS, nome_regra
 from ui_comum import brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
@@ -65,7 +65,7 @@ for a in todos:
     if a in pend:
         r["pend"] += 1
 with st.expander("Resumo por regra"):
-    st.dataframe(pd.DataFrame([{"Regra": k, "Efeito proposto": EFEITOS.get(v["efeito"]), "Apontamentos": v["n"],
+    st.dataframe(pd.DataFrame([{"Regra": nome_regra(k), "Efeito proposto": EFEITOS.get(v["efeito"]), "Apontamentos": v["n"],
                                 "Sem decisão": v["pend"], "Valor em risco": brl(v["valor"])}
                                for k, v in sorted(por_regra.items())]),
                  hide_index=True, width="stretch")
@@ -78,7 +78,7 @@ with st.expander("Ação em lote (ex.: espermograma ausente em todas as vasectom
     else:
         with st.form("lote", border=False):
             c1, c2 = st.columns(2)
-            regra = c1.selectbox("Regra", regras_pend, format_func=lambda r: f"{r} — {por_regra[r]['pend']} pendentes")
+            regra = c1.selectbox("Regra", regras_pend, format_func=lambda r: f"{nome_regra(r)} — {por_regra[r]['pend']} pendentes")
             alvo = [a for a in pend if a["regra"] == regra]
             msgs = sorted({a["mensagem"].split(":")[0] for a in alvo})
             filtro_msg = c2.selectbox("Filtrar pela mensagem", ["(todas)"] + msgs)
@@ -109,7 +109,7 @@ if orfas:
         for d in orfas:
             at = ats_por_id.get(d["atendimento_id"])
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
-            c1.markdown(f"**{at['ordem']}. {at['nome']}** · {d['regra']} · {d['decisao']} {brl(d['valor_final'])} · "
+            c1.markdown(f"**{at['ordem']}. {at['nome']}** · {nome_regra(d['regra'])} · {d['decisao']} {brl(d['valor_final'])} · "
                         f"_{d['justificativa'] or 'sem justificativa'}_")
             if c2.button("Descartar", key=f"orf_{d['id']}", width="stretch"):
                 servico.desfazer_decisao(conn, d["atendimento_id"], d["chave_apontamento"], P)
@@ -119,7 +119,8 @@ if orfas:
 secao("Apontamentos por paciente")
 c1, c2, c3 = st.columns([1.5, 1.5, 1])
 mostrar = c1.radio("Mostrar", ["Sem decisão", "Todos", "Bloqueios", "Decididos"], horizontal=True)
-regras_sel = c2.multiselect("Regras", sorted(por_regra), placeholder="Todas as regras")
+regras_sel = c2.multiselect("Regras", sorted(por_regra, key=nome_regra), format_func=nome_regra,
+                            placeholder="Todas as regras")
 pac_sel = c3.selectbox("Pacote", ["Todos"] + [p.nome for p in P.pacotes.values()])
 
 
@@ -172,7 +173,7 @@ for at_id in ids_pag:
         decidiveis = [a for a in aps if a["efeito"] != "bloqueio"]
         for a in aps:
             if a["efeito"] == "bloqueio":
-                mensagem(f"<b>{a['regra']}</b> · {a['mensagem']} Corrija na etapa Conferência.", "erro")
+                mensagem(f"<b>{nome_regra(a['regra'])}</b> · {a['mensagem']} Corrija na etapa Conferência.", "erro")
         if not decidiveis:
             continue
         with st.form(f"dec_{at_id}", border=False):
@@ -180,7 +181,7 @@ for at_id in ids_pag:
             for a in decidiveis:
                 d = decisao_de(a)
                 proposto = DECISAO_PROPOSTA[a["efeito"]]
-                st.markdown(f"**{a['regra']} · {EFEITOS[a['efeito']]}** — {a['mensagem']}  \n"
+                st.markdown(f"**{nome_regra(a['regra'])}** · {EFEITOS[a['efeito']]} — {a['mensagem']}  \n"
                             f"<span style='color:#555;font-size:0.82em'>{a['clausula']}"
                             f"{' · valor em risco ' + brl(a['valor_em_risco']) if a['valor_em_risco'] else ''}"
                             f"{' · decidido em ' + d['decidido_em'].replace('T', ' ') if d else ''}</span>",
@@ -203,7 +204,7 @@ for at_id in ids_pag:
                     try:
                         servico.decidir(conn, at_id, a, escolha, valor, just, P)
                     except ValueError as e:
-                        erros.append(f"{a['regra']}: {e}")
+                        erros.append(f"{nome_regra(a['regra'])}: {e}")
                 if erros:
                     mensagem("<b>Decisões não salvas.</b>", "erro", erros)
                 else:

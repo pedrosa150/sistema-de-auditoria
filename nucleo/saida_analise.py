@@ -16,6 +16,7 @@ from .banco import linhas as q_linhas
 from .calculo import iniciais
 from .imr import ResultadoIMR
 from .parametros import Parametros
+from .regras import EFEITOS, nome_regra
 from .servico import LinhaAnalise
 
 MESES = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO",
@@ -172,7 +173,7 @@ def exportar(linhas_: list[LinhaAnalise], comp: dict, imr: ResultadoIMR, p: Para
             for a in aps:
                 d = decs.get(a["chave"], {})
                 vistos.add(a["chave"])
-                for i, v in enumerate([n, l.caso.at["nome"], l.caso.at.get("chave_sisreg"), a["regra"], a["efeito"],
+                for i, v in enumerate([n, l.caso.at["nome"], l.caso.at.get("chave_sisreg"), nome_regra(a["regra"]), EFEITOS.get(a["efeito"], a["efeito"]),
                                        a["mensagem"], a["clausula"], d.get("decisao", "PENDENTE"),
                                        d.get("valor_final"), d.get("justificativa"), d.get("decidido_em"), ""],
                                       start=1):
@@ -181,12 +182,12 @@ def exportar(linhas_: list[LinhaAnalise], comp: dict, imr: ResultadoIMR, p: Para
                 rr += 1
             for chave, d in decs.items():
                 if chave not in vistos:
-                    for i, v in enumerate([n, l.caso.at["nome"], l.caso.at.get("chave_sisreg"), d["regra"], "",
+                    for i, v in enumerate([n, l.caso.at["nome"], l.caso.at.get("chave_sisreg"), nome_regra(d["regra"]), "",
                                            f"(apontamento não existe mais: {chave})", "", d["decisao"],
                                            d["valor_final"], d["justificativa"], d["decidido_em"], "Sim"], start=1):
                         ap.cell(rr, i, v).border = BORDA
                     rr += 1
-    for col, w in zip("ABCDEFGHIJKL", [5, 34, 16, 7, 13, 70, 26, 11, 13, 40, 19, 6]):
+    for col, w in zip("ABCDEFGHIJKL", [5, 34, 16, 34, 15, 70, 26, 11, 13, 40, 19, 6]):
         ap.column_dimensions[col].width = w
 
     buf = io.BytesIO()

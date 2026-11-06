@@ -6,12 +6,13 @@ numérico para quantidades. Nada é gravado até o auditor clicar em Salvar.
 """
 import html
 import json
+from datetime import date
 
 import streamlit as st
 
 from nucleo import servico
-from nucleo.calculo import calculo_base, iniciais, para_data
-from nucleo.regras import EFEITOS
+from nucleo.calculo import CAMPOS_CORRIGIVEIS, calculo_base, iniciais, para_data
+from nucleo.regras import EFEITOS, nome_regra
 from ui_comum import brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
 
 conn, P = conexao(), params()
@@ -173,6 +174,60 @@ with st.container(border=True):
                 continue
             docs_novos[d.id] = linha_doc(d)
 
+        # ---- datas que a planilha não traz e conferência dos dados com o prontuário
+        st.markdown('<div class="gx-grupo" style="margin-top:18px">Datas e conferência dos dados</div>',
+                    unsafe_allow_html=True)
+        cols = st.columns(COLS_DOC)
+        for c, t in zip(cols, ["", "Informação", "Data", ""]):
+            c.markdown(f'<div class="gx-col">{t}</div>', unsafe_allow_html=True)
+
+        def linha_data(titulo, usada_em, campo, minimo=None):
+            c1, c2, c3, _ = st.columns(COLS_DOC, vertical_alignment="center")
+            c2.markdown(f'<div class="gx-doc">{titulo}</div><div class="gx-doc-sub">Usada em: {usada_em}</div>',
+                        unsafe_allow_html=True)
+            extra = {"min_value": minimo} if minimo else {}
+            v = c3.date_input(titulo, para_data(at[campo]), format="DD/MM/YYYY", key=k(campo, at_id),
+                              label_visibility="collapsed", **extra)
+            st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
+            return v
+
+        d_aut = linha_data("Data da autorização no SISREG",
+                           f"{nome_regra('R02')} (mais de 90 dias até a cirurgia) e {nome_regra('R22')}",
+                           "data_autorizacao")
+        d_nasc = linha_data("Data de nascimento do paciente", nome_regra("R03"), "data_nascimento",
+                            minimo=date(1900, 1, 1))
+        d_enc = linha_data("Data do encaminhamento",
+                           f"{nome_regra('R15')} (1ª consulta em até 15 dias)", "data_encaminhamento")
+
+        c1, c2, _, _ = st.columns(COLS_DOC, vertical_alignment="center")
+        confere = c1.checkbox("Dados conferem", value=not corr, key=k("confere", at_id),
+                              label_visibility="collapsed")
+        c2.markdown('<div class="gx-doc">Dados da planilha conferem com o prontuário</div>'
+                    '<div class="gx-doc-sub">Nome, chave, AIH e datas. Desmarque se algo for diferente e '
+                    f'informe o correto ({nome_regra("R17")}).</div>', unsafe_allow_html=True)
+        novos_corr = {}
+        if not confere:
+            campos = st.multiselect("Quais dados estão diferentes no prontuário?", list(CAMPOS_CORRIGIVEIS),
+                                    default=[c for c in corr if c in CAMPOS_CORRIGIVEIS],
+                                    format_func=CAMPOS_CORRIGIVEIS.get, key=k("campos_div", at_id))
+            for campo in campos:
+                rotulo = CAMPOS_CORRIGIVEIS[campo]
+                c1, c2 = st.columns([1, 1])
+                if campo.startswith("data_"):
+                    orig = para_data(at[campo])
+                    v = c2.date_input(f"{rotulo}: correto no prontuário", para_data(corr.get(campo)),
+                                      format="DD/MM/YYYY", key=k(f"c_{campo}", at_id))
+                    c1.markdown(f'<div class="gx-doc-sub" style="padding-top:34px">Na planilha: '
+                                f'{orig.strftime("%d/%m/%Y") if orig else "vazio"}</div>', unsafe_allow_html=True)
+                    novos_corr[campo] = iso(v)
+                else:
+                    v = c2.text_input(f"{rotulo}: correto no prontuário", corr.get(campo) or "",
+                                      key=k(f"c_{campo}", at_id))
+                    c1.markdown(f'<div class="gx-doc-sub" style="padding-top:34px">Na planilha: '
+                                f'{html.escape(str(at[campo] or "vazio"))}</div>', unsafe_allow_html=True)
+                    novos_corr[campo] = v.strip() or None
+        st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
+
         st.markdown('<div class="gx-grupo" style="margin-top:18px">Informações do atendimento</div>',
                     unsafe_allow_html=True)
         c1, c2 = st.columns(2)
@@ -300,6 +355,8 @@ if salvar or salvar_prox:
     servico.salvar_atendimento(conn, at_id, {
         "risco_cardiologista": int(cardio), "risco_indicou_uti": int(uti), "houve_complicacao": int(compl),
         "houve_obito": int(obito), "status": status,
+        "data_autorizacao": iso(d_aut), "data_nascimento": iso(d_nasc), "data_encaminhamento": iso(d_enc),
+        "correcoes": json.dumps({c: v for c, v in novos_corr.items() if v}),
         "observacao_final": None if usar_rasc else texto,
     })
     aps = servico.validar_atendimento(conn, at_id, P)
@@ -365,8 +422,9 @@ if aps:
             sit = tag("Pendente", "alerta")
         valor = f'<span class="gx-glosa">{brl(a["valor_em_risco"])}</span>' if a["valor_em_risco"] else "<span></span>"
         blocos.append(
-            f'<div class="gx-ap" style="--c:{COR_EFEITO.get(a["efeito"], "#888")}"><span class="gx-rg">{a["regra"]}</span>'
-            f'<div><b>{EFEITOS.get(a["efeito"], a["efeito"])}</b> · {html.escape(a["mensagem"])}'
+            f'<div class="gx-ap" style="--c:{COR_EFEITO.get(a["efeito"], "#888")}">'
+            f'<div><b>{nome_regra(a["regra"])}</b> <span class="gx-ef">{EFEITOS.get(a["efeito"], a["efeito"])}</span>'
+            f'<div class="msg">{html.escape(a["mensagem"])}</div>'
             f'<div class="cl">{html.escape(a["clausula"] or "")}</div></div>{valor}{sit}</div>')
     st.markdown("".join(blocos), unsafe_allow_html=True)
     st.caption("As decisões são tomadas na etapa Validação.")

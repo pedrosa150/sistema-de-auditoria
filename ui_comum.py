@@ -128,9 +128,11 @@ html, body, [class*="st-"], .stMarkdown, button, input, textarea, select {{
 .gx-tot {{ display:flex; justify-content:space-between; padding:6px 0; font-size:.92rem; }}
 .gx-tot.f {{ border-top:2px solid {AZUL_ESCURO}; margin-top:8px; padding-top:12px; font-size:1.08rem;
              font-weight:700; color:{AZUL_ESCURO}; }}
-.gx-ap {{ display:grid; grid-template-columns:auto 1fr auto auto; gap:14px; align-items:center;
+.gx-ap {{ display:grid; grid-template-columns:1fr auto auto; gap:14px; align-items:center;
           border-left:5px solid var(--c); background:#FAFAFA; padding:11px 16px; border-radius:4px; margin-top:8px;
           font-size:.9rem; }}
+.gx-ap .msg {{ margin-top:2px; }}
+.gx-ef {{ font-size:.75rem; color:#666; margin-left:6px; }}
 .gx-ap .cl {{ font-size:.76rem; color:#666; margin-top:2px; }}
 .gx-rg {{ font-weight:700; font-size:.75rem; background:{AZUL_ESCURO}; color:#fff; border-radius:4px; padding:3px 8px; }}
 

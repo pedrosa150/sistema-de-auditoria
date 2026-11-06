@@ -21,6 +21,40 @@ EFEITOS = {
     "bloqueio": "Bloqueio",
 }
 
+# Nome de cada regra como o auditor vê na tela e nas planilhas (o código fica só por dentro).
+NOMES_REGRAS = {
+    "R00": "Paciente não conferido",
+    "R01": "SISREG ausente",
+    "R02": "Autorização vencida",
+    "R03": "Paciente menor de idade",
+    "R04": "Possível cobrança duplicada",
+    "R05": "Item sem comprovação",
+    "R06": "Documento irregular",
+    "R07": "Quantidade acima da prevista",
+    "R08": "Valor acima do contrato",
+    "R09": "OCI cobrada na vasectomia",
+    "R10": "Risco cirúrgico sem cardiologista",
+    "R11": "Retirada do duplo J não descrita",
+    "R12": "2ª consulta pós antes do anatomopatológico",
+    "R13": "Consulta pós após 15 dias",
+    "R14": "Consulta pré depois da cirurgia",
+    "R15": "Prazo de atendimento excedido",
+    "R16": "Internação abaixo de 48h",
+    "R17": "Divergência planilha × prontuário",
+    "R18": "Item extra sem justificativa",
+    "R19": "Exame extra com exame prévio recente",
+    "R20": "Risco cirúrgico indicou UTI",
+    "R21": "Documento geral ausente",
+    "R22": "Datas impossíveis",
+    "R23": "Espelho da AIH ausente",
+    "R24": "Documento com foto ausente",
+}
+
+
+def nome_regra(codigo: str) -> str:
+    return NOMES_REGRAS.get(codigo, codigo)
+
+
 # Decisão "natural" de cada efeito. Decidir diferente exige justificativa.
 DECISAO_PROPOSTA = {
     "glosa_total": "glosar",
@@ -237,7 +271,8 @@ def r12_segunda_pos_antes_ap(caso: Caso, ctx: Contexto):
     sig = "03.01.01.007-2"
     pos2 = caso.at.get("data_consulta_pos_2") or (caso.docs.get("consulta_pos_2") or {}).get("data_documento")
     from .calculo import para_data
-    pos2, ap = para_data(pos2), caso.at.get("data_resultado_ap")
+    ap = caso.at.get("data_resultado_ap") or (caso.docs.get("anatomopatologico") or {}).get("data_documento")
+    pos2, ap = para_data(pos2), para_data(ap)
     if pos2 and ap and pos2 < ap:
         return [Apontamento("R12", "glosa_item",
                             f"2ª consulta pós ({pos2:%d/%m/%Y}) anterior ao resultado do AP ({ap:%d/%m/%Y}).",
