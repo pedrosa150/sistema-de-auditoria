@@ -68,3 +68,11 @@ def test_gravar(leitura):
     ats = servico.atendimentos(conn, cid)
     assert len(ats) == 83
     assert [a["nome"] for a in ats] == sorted(a["nome"] for a in ats)
+
+
+def test_aih_repetida_no_arquivo_e_erro():
+    base = {"nome": "A", "sigtap": "04.09.04.024-0", "aih": "999", "data_consulta_pre": date(2026, 8, 1),
+            "data_admissao": date(2026, 8, 5), "data_alta": date(2026, 8, 5), "valor": 1213.11}
+    prob = validar_linhas([{**base, "chave_sisreg": "1"}, {**base, "nome": "B", "chave_sisreg": "2"}], P,
+                          hoje=date(2026, 11, 6))
+    assert not prob[0] and any("AIH repetida (linha 1)" in m for n, m in prob[1] if n == "erro")

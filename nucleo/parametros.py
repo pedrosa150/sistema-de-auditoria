@@ -45,10 +45,18 @@ class Item:
         data_ref = data_ref or date.today()
         vigentes = [p for p in self.precos
                     if p.inicio <= data_ref and (p.fim is None or data_ref <= p.fim)]
-        if not vigentes:
-            # Sem preço vigente: usa o mais antigo (competência anterior ao 1º preço).
-            return sorted(self.precos, key=lambda p: p.inicio)[0].valor
-        return sorted(vigentes, key=lambda p: p.inicio)[-1].valor
+        if vigentes:
+            return sorted(vigentes, key=lambda p: p.inicio)[-1].valor
+        # Sem preço vigente (buraco entre vigências): o mais recente que já começou (plano M4).
+        # A importação avisa quando isso acontece (Pacote.itens_sem_preco_vigente).
+        iniciados = [p for p in self.precos if p.inicio <= data_ref]
+        if iniciados:
+            return sorted(iniciados, key=lambda p: p.inicio)[-1].valor
+        # Competência anterior ao primeiro preço: o primeiro.
+        return sorted(self.precos, key=lambda p: p.inicio)[0].valor
+
+    def tem_preco_vigente(self, data_ref: date) -> bool:
+        return any(p.inicio <= data_ref and (p.fim is None or data_ref <= p.fim) for p in self.precos)
 
 
 @dataclass(frozen=True)
@@ -75,6 +83,9 @@ class Pacote:
 
     def item_do_documento(self, doc_id: str) -> Item | None:
         return next((i for i in self.itens if doc_id in i.documentos), None)
+
+    def itens_sem_preco_vigente(self, data_ref: date) -> list[Item]:
+        return [i for i in self.itens if not i.tem_preco_vigente(data_ref)]
 
     def valor_contratual(self, data_ref: date | None = None) -> float:
         return round(sum(i.qtd_prevista * i.valor(data_ref) for i in self.itens), 2)

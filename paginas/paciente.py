@@ -244,6 +244,15 @@ with st.container(border=True):
         pendencia = c1.checkbox("Com pendência: aguardando documento (cl. 7.3.7)",
                                 value=at["status"] == "com_pendencia", key=k("pend", at_id))
 
+        # internação abaixo do mínimo do pacote: justificativa do prontuário (alimenta a regra "Internação abaixo de 48h")
+        just = at["justificativa_alta_precoce"]
+        adm, alta = caso.at.get("data_admissao"), caso.at.get("data_alta")
+        if pac.internacao_minima_h and adm and alta and (alta - adm).days * 24 < pac.internacao_minima_h:
+            just = st.text_input(
+                f"Justificativa da alta com {(alta - adm).days} dia(s), abaixo de {pac.internacao_minima_h}h "
+                "(conforme prontuário)", at["justificativa_alta_precoce"] or "", key=k("just", at_id),
+                placeholder="Ex.: boa evolução clínica, alta a pedido. Deixe vazio se não houver justificativa.")
+
     # ---------------- itens cobrados e extras
     with aba_itens:
         st.markdown('<div class="gx-grupo">Itens do pacote</div>', unsafe_allow_html=True)
@@ -356,7 +365,7 @@ if salvar or salvar_prox:
     status = "com_pendencia" if pendencia else "conferido"
     servico.salvar_atendimento(conn, at_id, {
         "risco_cardiologista": int(cardio), "risco_indicou_uti": int(uti), "houve_complicacao": int(compl),
-        "houve_obito": int(obito), "status": status,
+        "houve_obito": int(obito), "status": status, "justificativa_alta_precoce": (just or "").strip() or None,
         "data_autorizacao": iso(d_aut), "data_nascimento": iso(d_nasc), "data_encaminhamento": iso(d_enc),
         "correcoes": json.dumps({c: v for c, v in novos_corr.items() if v}),
         "observacao_final": None if usar_rasc else texto,

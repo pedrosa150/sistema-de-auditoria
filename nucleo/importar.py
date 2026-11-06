@@ -223,10 +223,12 @@ def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote
     return decl or cheio
 
 
-def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None) -> list[list[tuple[str, str]]]:
+def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
+                   data_ref: date | None = None) -> list[list[tuple[str, str]]]:
     """Para cada linha, lista de (nível, mensagem). Nível 'erro' impede gravar."""
     hoje = hoje or date.today()
     chaves: dict[str, int] = {}
+    aihs: dict[str, int] = {}
     resultado = []
     for i, l in enumerate(linhas):
         prob: list[tuple[str, str]] = []
@@ -242,8 +244,13 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None) 
             prob.append(("erro", f"Chave SISREG repetida (linha {chaves[chave] + 1})"))
         else:
             chaves[chave] = i
-        if not str(l.get("aih") or "").strip():
+        aih = str(l.get("aih") or "").strip()
+        if not aih:
             prob.append(("erro", "Nº da AIH obrigatório"))
+        elif aih in aihs:
+            prob.append(("erro", f"AIH repetida (linha {aihs[aih] + 1})"))
+        else:
+            aihs[aih] = i
         datas = {}
         for c, nome in (("data_consulta_pre", "consulta pré"), ("data_admissao", "admissão"),
                         ("data_alta", "alta"), ("data_consulta_pos_1", "consulta pós")):
@@ -270,13 +277,23 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None) 
         valor = l.get("valor")
         if not isinstance(valor, (int, float)):
             prob.append(("erro", f"Valor inválido: {valor}"))
-        elif pac and abs(valor - pac.valor_total) > 0.005:
-            prob.append(("alerta", f"Valor diferente do pacote ({pac.valor_total:.2f}) — R08"))
+        elif pac and abs(valor - pac.valor_contratual(data_ref or hoje)) > 0.005:
+            prob.append(("alerta", f"Valor diferente do pacote ({pac.valor_contratual(data_ref or hoje):.2f}) — R08"))
         proc = normalizar(l.get("procedimento"))
         if pac and proc and pac.palavra_chave_procedimento not in proc:
             prob.append(("alerta", f"Procedimento '{l.get('procedimento')}' não corresponde ao SIGTAP"))
         resultado.append(prob)
     return resultado
+
+
+def avisos_de_preco(p: Parametros, data_ref: date) -> list[str]:
+    """Itens sem preço vigente na competência (plano M4): o cálculo usa o último preço já iniciado."""
+    out = []
+    for pac in p.pacotes.values():
+        for it in pac.itens_sem_preco_vigente(data_ref):
+            out.append(f"{pac.nome}: {it.descricao} sem preço vigente em {data_ref:%m/%Y}; "
+                       f"será usado R$ {it.valor(data_ref):.2f}. Confira parametros/pacotes.yaml.")
+    return out
 
 
 def conferir_total(linhas: list[dict], total_declarado: float | None) -> tuple[float, bool]:

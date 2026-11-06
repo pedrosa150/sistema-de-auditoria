@@ -1,4 +1,5 @@
 """Tela 1 — Importação e competências (seção 7.1)."""
+import html
 from datetime import date
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from nucleo import servico
-from nucleo.importar import conferir_total, gravar, ler_planilha, validar_linhas
+from nucleo.importar import avisos_de_preco, conferir_total, gravar, ler_planilha, validar_linhas
 from ui_comum import brl, cabecalho, cartoes, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
@@ -90,13 +91,15 @@ if leitura:
                 f"**Competência:** {cab.rotulo or '—'}  ·  **Linhas:** {len(leitura.linhas)}")
     for a in leitura.avisos:
         mensagem(a, "alerta")
-    if cab.contrato and cab.contrato != P.contrato["numero"]:
-        mensagem(f"A planilha é do contrato <b>{cab.contrato}</b>, mas o sistema está configurado para "
-                 f"<b>{P.contrato['numero']}</b>.", "erro")
+    contrato_errado = bool(cab.contrato) and cab.contrato != P.contrato["numero"]
+    if contrato_errado:
+        mensagem(f"A planilha é do contrato <b>{html.escape(cab.contrato)}</b>, mas o sistema está configurado para "
+                 f"<b>{P.contrato['numero']}</b>. A importação está bloqueada.", "erro")
     existentes = [c for c in comps if c["rotulo"] == cab.rotulo]
-    if existentes:
-        mensagem(f"Já existe uma competência <b>{cab.rotulo}</b>. Importar de novo cria outra; "
-                 "exclua a antiga se for o caso.", "alerta")
+    data_ref = date(cab.ano, cab.mes, 1) if cab.ano and cab.mes else None
+    if data_ref:
+        for aviso in avisos_de_preco(P, data_ref):
+            mensagem(html.escape(aviso), "alerta")
 
     def fmt_data(v):
         return v.strftime("%d/%m/%Y") if isinstance(v, date) else (v or "")
@@ -119,7 +122,7 @@ if leitura:
         "data_consulta_pos_1": r["Consulta pós"], "procedimento": r["Procedimento"],
         "valor": float(r["Valor"]) if pd.notna(r["Valor"]) else None, "observacao": r["Observação"],
     } for _, r in editado.iterrows()]
-    problemas = validar_linhas(linhas, P)
+    problemas = validar_linhas(linhas, P, data_ref=data_ref)
     n_err = sum(1 for pr in problemas for n, _ in pr if n == "erro")
     n_al = sum(1 for pr in problemas for n, _ in pr if n == "alerta")
     soma, ok_total = conferir_total(linhas, leitura.total_declarado)
@@ -147,6 +150,11 @@ if leitura:
     st.caption("  ·  ".join(f"{k}: {v}" for k, v in por_pac.items()))
 
     secao("Confirmar importação")
+    repetida_ok = True
+    if existentes:
+        mensagem(f"Já existe uma competência <b>{html.escape(cab.rotulo)}</b>. Importar de novo cria outra "
+                 "competência com o mesmo mês; normalmente o certo é excluir a antiga antes.", "alerta")
+        repetida_ok = st.checkbox(f"Importar mesmo assim uma segunda competência {cab.rotulo}", key="imp_repetida")
     with st.form("confirmar_import", border=False):
         c1, c2, c3 = st.columns(3)
         sei = c1.text_input("Nº do processo SEI")
@@ -154,9 +162,11 @@ if leitura:
         recl = c3.number_input("Reclamações na ouvidoria (IMR 2)", 0, 10000, 0)
         b1, _ = st.columns([1, 3])
         confirmar = b1.form_submit_button("Confirmar importação", type="primary", width="stretch",
-                                          disabled=n_err > 0 or not cab.rotulo)
+                                          disabled=n_err > 0 or not cab.rotulo or contrato_errado or not repetida_ok)
         if n_err:
             st.caption("Corrija os erros na prévia para liberar a importação.")
+        elif not repetida_ok:
+            st.caption("Marque a confirmação acima para importar a competência repetida.")
         if confirmar:
             cid = gravar(conn, cab, linhas, P, leitura.arquivo, leitura.total_declarado, sei or None,
                          rec.isoformat() if rec else None, int(recl))
