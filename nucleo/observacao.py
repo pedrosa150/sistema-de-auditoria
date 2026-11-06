@@ -32,14 +32,14 @@ def _juntar(partes: list[str]) -> str:
 
 def _decisao_efetiva(ap: Apontamento, decisoes: dict[str, dict]) -> str | None:
     d = decisoes.get(ap.chave)
-    if d and not d.get("orfa"):
+    if d and not d.get("orfa") and not d.get("desatualizada"):
         return d["decisao"]
     return DECISAO_PROPOSTA.get(ap.efeito)
 
 
 def _valor(ap: Apontamento, decisoes: dict[str, dict]) -> float:
     d = decisoes.get(ap.chave)
-    if d and d.get("decisao") in ("glosar", "sobrestar"):
+    if d and not d.get("orfa") and not d.get("desatualizada") and d.get("decisao") in ("glosar", "sobrestar"):
         return float(d.get("valor_final") or 0)
     return ap.valor_em_risco
 

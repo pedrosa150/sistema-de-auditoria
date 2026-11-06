@@ -39,18 +39,26 @@ if not todos:
 
 
 def decisao_de(ap):
+    """Decisão que vale para o apontamento (órfã ou desatualizada não vale)."""
     d = decs.get((ap["atendimento_id"], ap["chave"]))
-    return d if d and not d["orfa"] else None
+    return d if servico.decisao_vigente(d) else None
+
+
+def desatualizada_de(ap):
+    d = decs.get((ap["atendimento_id"], ap["chave"]))
+    return d if d and not d["orfa"] and d["desatualizada"] else None
 
 
 pend = [a for a in todos if a["efeito"] != "bloqueio" and not decisao_de(a)]
 bloq = [a for a in todos if a["efeito"] == "bloqueio"]
 orfas = [d for d in decs.values() if d["orfa"]]
 glosa_dec = sum(d["valor_final"] or 0 for d in decs.values() if d["decisao"] == "glosar" and not d["orfa"])
+n_desat = sum(1 for d in decs.values() if not d["orfa"] and d["desatualizada"])
 
 cartoes([
     ("Apontamentos", len(todos), "", "neutro"),
-    ("Sem decisão", len(pend), "pendentes" if pend else "tudo decidido", "alerta" if pend else "ok"),
+    ("Sem decisão", len(pend), (f"{n_desat} desatualizada(s)" if n_desat else "pendentes") if pend
+     else "tudo decidido", "alerta" if pend else "ok"),
     ("Bloqueios", len(bloq), "corrigir na conferência", "erro" if bloq else "ok"),
     ("Decisões órfãs", len(orfas), "revisar" if orfas else "nenhuma", "alerta" if orfas else "ok"),
     ("Glosa decidida", brl(glosa_dec), "soma bruta das decisões"),
@@ -180,21 +188,30 @@ for at_id in ids_pag:
             entradas = []
             for a in decidiveis:
                 d = decisao_de(a)
+                velha = desatualizada_de(a)
                 proposto = DECISAO_PROPOSTA[a["efeito"]]
+                if velha:
+                    q_antes, q_agora = velha["qtd_proposta"] or 0, a["qtd"] or 0
+                    mensagem(f"<b>Decisão desatualizada.</b> Antes: {ROT[velha['decisao']].lower()} "
+                             f"{brl(velha['valor_final'])} sobre {brl(velha['valor_proposto'])}"
+                             f"{f' ({q_antes} un.)' if q_antes else ''}. Agora o apontamento é de "
+                             f"{brl(a['valor_em_risco'])}{f' ({q_agora} un.)' if q_agora else ''}. Decida de novo.",
+                             "alerta")
+                    d = None
                 st.markdown(f"**{nome_regra(a['regra'])}** · {EFEITOS[a['efeito']]} — {a['mensagem']}  \n"
                             f"<span style='color:#555;font-size:0.82em'>{a['clausula']}"
                             f"{' · valor em risco ' + brl(a['valor_em_risco']) if a['valor_em_risco'] else ''}"
                             f"{' · decidido em ' + d['decidido_em'].replace('T', ' ') if d else ''}</span>",
                             unsafe_allow_html=True)
                 c1, c2, c3 = st.columns([1.6, 1, 2.4])
-                atual = d["decisao"] if d else proposto
+                atual = d["decisao"] if d else (velha["decisao"] if velha else proposto)
                 escolha = c1.radio("Decisão", OPC, index=OPC.index(atual), format_func=ROT.get, horizontal=True,
                                    key=f"r_{at_id}_{a['id']}", label_visibility="collapsed")
                 valor = c2.number_input("Valor", 0.0, value=float(d["valor_final"] if d and d["decisao"] != "aceitar"
                                                                    else a["valor_em_risco"] or 0),
                                         format="%.2f", key=f"v_{at_id}_{a['id']}", label_visibility="collapsed",
                                         help="Valor a glosar ou sobrestar (ignorado em 'Aceitar')")
-                just = c3.text_input("Justificativa", d["justificativa"] if d else "", key=f"j_{at_id}_{a['id']}",
+                just = c3.text_input("Justificativa", (d or velha or {}).get("justificativa") or "", key=f"j_{at_id}_{a['id']}",
                                      placeholder="Obrigatória se contrariar o proposto",
                                      label_visibility="collapsed")
                 entradas.append((a, escolha, valor, just))

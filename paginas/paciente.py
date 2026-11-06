@@ -416,6 +416,8 @@ if aps:
         d = decs.get(a["chave"])
         if a["efeito"] == "bloqueio":
             sit = tag("Corrigir dado", "erro")
+        elif d and not d["orfa"] and d["desatualizada"]:
+            sit = tag("Decidir de novo", "alerta")
         elif d and not d["orfa"]:
             sit = tag(*SITUACAO[d["decisao"]])
         else:

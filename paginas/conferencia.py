@@ -28,6 +28,7 @@ pend = {r["atendimento_id"]: r["n"] for r in q(conn, """
     SELECT ap.atendimento_id, COUNT(*) n FROM apontamento ap
     JOIN atendimento a ON a.id = ap.atendimento_id
     LEFT JOIN decisao d ON d.atendimento_id = ap.atendimento_id AND d.chave_apontamento = ap.chave AND d.orfa = 0
+                         AND d.desatualizada = 0
     WHERE a.competencia_id = ? AND ap.efeito <> 'bloqueio' AND d.id IS NULL
     GROUP BY ap.atendimento_id""", (cid,))}
 

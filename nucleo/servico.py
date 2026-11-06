@@ -146,9 +146,22 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
                 (at_id, a.chave, a.regra, a.efeito, a.item_sigtap, a.qtd, a.valor_em_risco, a.mensagem,
                  a.clausula, json.dumps(a.docs), agora()),
             )
-        # Decisões nunca são apagadas em silêncio: as que perderam o apontamento viram "órfãs".
-        for d in linhas(conn, "SELECT id, chave_apontamento FROM decisao WHERE atendimento_id=?", (at_id,)):
-            conn.execute("UPDATE decisao SET orfa=? WHERE id=?", (0 if d["chave_apontamento"] in chaves else 1, d["id"]))
+        # Decisões nunca são apagadas em silêncio: as que perderam o apontamento viram "órfãs",
+        # e as cujo apontamento mudou de valor ou quantidade viram "desatualizadas" (voltam a ser pendentes).
+        por_chave = {a.chave: a for a in aps}
+        for d in linhas(conn, "SELECT id, chave_apontamento, valor_proposto, qtd_proposta FROM decisao"
+                              " WHERE atendimento_id=?", (at_id,)):
+            a = por_chave.get(d["chave_apontamento"])
+            if a is None:
+                conn.execute("UPDATE decisao SET orfa=1 WHERE id=?", (d["id"],))
+            elif d["valor_proposto"] is None:
+                # decisão anterior à migração: adota o valor atual como referência
+                conn.execute("UPDATE decisao SET orfa=0, desatualizada=0, valor_proposto=?, qtd_proposta=?"
+                             " WHERE id=?", (a.valor_em_risco, a.qtd, d["id"]))
+            else:
+                mudou = abs(float(d["valor_proposto"]) - float(a.valor_em_risco or 0)) > 0.005 \
+                    or int(d["qtd_proposta"] or 0) != int(a.qtd or 0)
+                conn.execute("UPDATE decisao SET orfa=0, desatualizada=? WHERE id=?", (int(mudou), d["id"]))
         decs = decisoes(conn, at_id)
         rascunho = observacao.gerar(caso, aps, decs, p)
         conn.execute("UPDATE atendimento SET observacao_rascunho=? WHERE id=?", (rascunho, at_id))
@@ -163,6 +176,11 @@ def validar_competencia(conn, comp_id: int, p: Parametros, hoje: date | None = N
     with conn:
         conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='aberta'", (comp_id,))
     return total
+
+
+def decisao_vigente(d: dict | None) -> bool:
+    """Decisão que resolve o apontamento: existe, não é órfã e não ficou desatualizada."""
+    return bool(d) and not d.get("orfa") and not d.get("desatualizada")
 
 
 def precisa_justificativa(efeito: str, decisao: str) -> bool:
@@ -182,13 +200,16 @@ def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None 
     with conn:
         conn.execute(
             "INSERT INTO decisao (atendimento_id, chave_apontamento, regra, decisao, item_sigtap, qtd, valor_final,"
-            " justificativa, decidido_em, orfa) VALUES (?,?,?,?,?,?,?,?,?,0)"
+            " justificativa, decidido_em, orfa, valor_proposto, qtd_proposta, desatualizada)"
+            " VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0)"
             " ON CONFLICT(atendimento_id, chave_apontamento) DO UPDATE SET decisao=excluded.decisao,"
             " regra=excluded.regra, item_sigtap=excluded.item_sigtap, qtd=excluded.qtd,"
             " valor_final=excluded.valor_final, justificativa=excluded.justificativa,"
-            " decidido_em=excluded.decidido_em, orfa=0",
+            " decidido_em=excluded.decidido_em, orfa=0, valor_proposto=excluded.valor_proposto,"
+            " qtd_proposta=excluded.qtd_proposta, desatualizada=0",
             (at_id, ap["chave"], ap["regra"], decisao, ap["item_sigtap"],
-             ap["qtd"] if decisao != "aceitar" else 0, valor_final, justificativa, agora()),
+             ap["qtd"] if decisao != "aceitar" else 0, valor_final, justificativa, agora(),
+             ap["valor_em_risco"], ap["qtd"]),
         )
     if p is not None:
         atualizar_rascunho(conn, at_id, p)
@@ -232,7 +253,7 @@ def analise(conn, comp_id: int, p: Parametros) -> list[LinhaAnalise]:
         caso = carregar_caso(conn, at["id"], p, at, comp)
         decs = list(decisoes(conn, at["id"]).values())
         aps = apontamentos(conn, at["id"])
-        chaves_dec = {d["chave_apontamento"] for d in decs if not d["orfa"]}
+        chaves_dec = {d["chave_apontamento"] for d in decs if decisao_vigente(d)}
         pend = sum(1 for a in aps if a["efeito"] != "bloqueio" and a["chave"] not in chaves_dec)
         bloq = sum(1 for a in aps if a["efeito"] == "bloqueio")
         out.append(LinhaAnalise(
