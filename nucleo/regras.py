@@ -358,17 +358,24 @@ def r16_internacao_curta(caso: Caso, ctx: Contexto):
 
 
 def r17_divergencia(caso: Caso, ctx: Contexto):
+    """Dado da planilha diferente do prontuário: correção do auditor ou data informada no checklist (plano A3)."""
+    from .calculo import DATA_DO_DOCUMENTO
+
+    def fmt(v):
+        return v.strftime("%d/%m/%Y") if isinstance(v, date) else (v or "-")
+
+    campos = list(CAMPOS_CORRIGIVEIS) + [c for c in DATA_DO_DOCUMENTO.values() if c not in CAMPOS_CORRIGIVEIS]
     out = []
-    for campo, valor in (caso.at.get("correcoes") or {}).items():
-        if valor in (None, ""):
-            continue
-        original = caso.importado.get(campo)
-        if str(original or "") != str(valor):
+    for campo in campos:
+        original, atual = caso.importado.get(campo), caso.at.get(campo)
+        if original in (None, "") or atual in (None, ""):
+            continue          # a planilha não traz o dado: não há o que comparar
+        if str(original) != str(atual):
+            rotulo = CAMPOS_CORRIGIVEIS.get(campo, campo.replace("data_", "data ").replace("_", " "))
             out.append(Apontamento("R17", "observacao",
-                                   f"{CAMPOS_CORRIGIVEIS.get(campo, campo)}: planilha '{original or '-'}' × prontuário '{valor}'.",
+                                   f"{rotulo}: planilha '{fmt(original)}' × prontuário '{fmt(atual)}'.",
                                    "prática Agosto/26", detalhe=campo))
     return out
-
 
 def _extra_nome(e: dict) -> str:
     return {"tc": "Tomografia de abdome total", "usg": "USG de próstata", "complicacao": "Complicação/intercorrência",

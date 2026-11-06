@@ -265,3 +265,34 @@ def test_a5_documento_nao_marcado_vira_bloqueio(doc, regra):
     aps = [a for a in regras(caso(3, docs={doc: {"status": None}})) if a.regra == regra]
     assert len(aps) == 1 and aps[0].efeito == "bloqueio" and aps[0].valor_em_risco == 0
     assert "reconferir" in aps[0].mensagem.lower()
+
+
+# ---- A3: a data do documento no checklist prevalece sobre a da planilha (plano 3.1)
+def test_a3_data_do_checklist_prevalece_e_gera_divergencia():
+    docs = {"anamnese_pre": {"status": "presente", "data_documento": "2026-08-05"}}
+    c = caso(3, docs=docs)                                  # planilha: consulta pré em 01/08
+    assert c.at["data_consulta_pre"] == date(2026, 8, 5)
+    r17 = [a for a in regras(c) if a.regra == "R17"]
+    assert [a.detalhe for a in r17] == ["data_consulta_pre"] and r17[0].efeito == "observacao"
+    assert "01/08/2026" in r17[0].mensagem and "05/08/2026" in r17[0].mensagem
+
+
+def test_a3_data_do_checklist_alimenta_as_regras_de_prazo():
+    docs = {"anamnese_pre": {"status": "presente", "data_documento": "2026-08-12"}}   # depois da cirurgia (10/08)
+    assert "R14" in ids(regras(caso(3, docs=docs)))
+
+
+def test_a3_mesma_data_nao_gera_divergencia():
+    docs = {"anamnese_pre": {"status": "presente", "data_documento": "2026-08-01"}}
+    assert "R17" not in ids(regras(caso(3, docs=docs)))
+
+
+def test_a3_correcao_do_auditor_vence_o_checklist():
+    docs = {"anamnese_pre": {"status": "presente", "data_documento": "2026-08-05"}}
+    c = caso(3, docs=docs, correcoes={"data_consulta_pre": "2026-08-03"})
+    assert c.at["data_consulta_pre"] == date(2026, 8, 3)
+
+
+def test_a3_segunda_consulta_pos_vai_para_a_saida():
+    docs = {"consulta_pos_2": {"status": "presente", "data_documento": "2026-08-30"}}
+    assert caso(2, docs=docs).at["data_consulta_pos_2"] == date(2026, 8, 30)

@@ -30,6 +30,15 @@ CAMPOS_DATA = [
     "data_admissao", "data_alta", "data_resultado_ap", "data_consulta_pos_1", "data_consulta_pos_2",
 ]
 
+# Documento do checklist -> campo de data que ele informa (plano A3).
+# Precedência: correção do auditor > data do documento no checklist > data da planilha.
+DATA_DO_DOCUMENTO = {
+    "anamnese_pre": "data_consulta_pre",
+    "consulta_pos_1": "data_consulta_pos_1",
+    "consulta_pos_2": "data_consulta_pos_2",
+    "anatomopatologico": "data_resultado_ap",
+}
+
 REGRAS_GLOSA_TOTAL = {"R01", "R03", "R23", "R24"}
 
 
@@ -97,7 +106,14 @@ def montar_caso(at_row: dict, pacote: Pacote, docs: list[dict] | dict, cobrados:
     correcoes = importado.get("correcoes") or {}
     if isinstance(correcoes, str):
         correcoes = json.loads(correcoes or "{}")
+    if isinstance(docs, list):
+        docs = {d["documento_id"]: d for d in docs}
+
     efetivo = dict(importado)
+    for doc_id, campo in DATA_DO_DOCUMENTO.items():
+        data_doc = para_data((docs.get(doc_id) or {}).get("data_documento"))
+        if data_doc:
+            efetivo[campo] = data_doc
     for campo, valor in correcoes.items():
         if valor not in (None, ""):
             efetivo[campo] = valor
@@ -105,9 +121,6 @@ def montar_caso(at_row: dict, pacote: Pacote, docs: list[dict] | dict, cobrados:
         efetivo[c] = para_data(efetivo.get(c))
         importado[c] = para_data(importado.get(c))
     efetivo["correcoes"] = correcoes
-
-    if isinstance(docs, list):
-        docs = {d["documento_id"]: d for d in docs}
     if isinstance(cobrados, list):
         cobrados = {c["sigtap"]: int(c["qtd_cobrada"]) for c in cobrados}
 
