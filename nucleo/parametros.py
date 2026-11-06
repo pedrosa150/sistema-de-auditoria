@@ -73,6 +73,11 @@ class Pacote:
     clausula_internacao: str
     tem_oci: bool
     itens: tuple[Item, ...]
+    nome_curto: str = ""          # usado em filtros e etiquetas (sem ele, o nome)
+
+    @property
+    def curto(self) -> str:
+        return self.nome_curto or self.nome
 
     @property
     def qtd_itens(self) -> int:
@@ -172,6 +177,7 @@ def carregar(pasta: Path | None = None) -> Parametros:
             sigtap_principal=p["sigtap_principal"], valor_total=float(p["valor_total"]),
             qtd_anual=int(p["qtd_anual"]), internacao_minima_h=int(p["internacao_minima_h"]),
             clausula_internacao=p["clausula_internacao"], tem_oci=bool(p["tem_oci"]), itens=itens,
+            nome_curto=p.get("nome_curto", ""),
         )
 
     documentos = {}

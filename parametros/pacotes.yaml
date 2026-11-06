@@ -6,6 +6,7 @@
 pacotes:
   - id: 1
     nome: Ureterolitotripsia + extração
+    nome_curto: Ureterolitotripsia          # filtros e etiquetas da tela
     procedimento: URETEROLITOTRIPSIA TRANSURETEROSCÓPICA + EXTRAÇÃO ENDOSCÓPICA
     titulo_gacac: CIRURGIA DE URETEROLITOTRIPSIA TRANSURETEROSCÓPICA + EXTRAÇÃO ENDOSCÓPICA DE CORPO ESTRANHO/CÁLCULO DE URETER
     palavra_chave_procedimento: URETERO
@@ -43,6 +44,7 @@ pacotes:
 
   - id: 2
     nome: Ressecção endoscópica de próstata
+    nome_curto: Próstata (RTU)          # filtros e etiquetas da tela
     procedimento: RESSECÇÃO ENDOSCÓPICA DE PRÓSTATA
     titulo_gacac: PACOTE - CIRURGIA DE RESSECÇÃO ENDOSCÓPICA DE PRÓSTATA
     palavra_chave_procedimento: PROSTATA
@@ -80,6 +82,7 @@ pacotes:
 
   - id: 3
     nome: Vasectomia
+    nome_curto: Vasectomia          # filtros e etiquetas da tela
     procedimento: VASECTOMIA
     titulo_gacac: PACOTE - CIRURGIA DE VASECTOMIA
     palavra_chave_procedimento: VASECTOMIA

@@ -10,14 +10,14 @@ gatherUsageStats = false
 [client]
 toolbarMode = "viewer"
 
-# Paleta do Padrão Digital de Governo (Design System gov.br)
+# Branco e roxo (o restante do visual está em ui_comum.py)
 [theme]
 base = "light"
-primaryColor = "#1351B4"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F8F8F8"
-textColor = "#333333"
-linkColor = "#1351B4"
-borderColor = "#CCCCCC"
-baseRadius = "4px"
+primaryColor = "#7C3AED"
+backgroundColor = "#FBFAFF"
+secondaryBackgroundColor = "#F3EFFF"
+textColor = "#1F1B2E"
+linkColor = "#6D28D9"
+borderColor = "#E4DCFF"
+baseRadius = "12px"
 font = "sans-serif"

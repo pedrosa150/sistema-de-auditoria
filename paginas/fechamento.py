@@ -21,26 +21,33 @@ aprov_gacac = saida_gacac.total_aprovado(blocos)
 pct = f"{imr.percentual * 100:.1f}%".replace(".", ",")
 
 # ------------------------------------------------------------------ totais
+st.markdown('<style>.gx-cards{grid-template-columns:repeat(3,1fr) !important}</style>', unsafe_allow_html=True)
 cartoes([
-    ("Cobrado", brl(t.cobrado), f"{t.n} pacientes", "neutro"),
-    ("Glosado", brl(t.glosado), "", "erro" if t.glosado else "ok"),
-    ("Sobrestado", brl(t.sobrestado), "aguardando documento", "alerta" if t.sobrestado else "neutro"),
-    ("Aprovado", brl(t.aprovado), "antes do IMR"),
-    (f"Desconto IMR ({pct})", brl(imr.desconto), "", "alerta" if imr.desconto else "ok"),
-    ("A pagar", brl(imr.a_pagar), "aprovado − desconto", "ok"),
+    ("Cobrado", brl(t.cobrado), f"{t.n} pacientes", "neutro", "receipt_long"),
+    ("Glosado", brl(t.glosado), "decidido pelo auditor", "erro" if t.glosado else "ok", "content_cut"),
+    ("Sobrestado", brl(t.sobrestado), "aguardando documento", "alerta" if t.sobrestado else "neutro", "pause_circle"),
+    ("Aprovado", brl(t.aprovado), "antes do IMR", "", "verified"),
+    (f"Desconto IMR ({pct})", brl(imr.desconto), "indicadores fora da meta" if imr.desconto else "metas cumpridas",
+     "alerta" if imr.desconto else "ok", "percent"),
+    ("A pagar", brl(imr.a_pagar), "aprovado − desconto", "ok", "payments"),
 ])
 
 # ------------------------------------------------------------------ pendências
 cruzada_ok = abs(aprov_gacac - t.aprovado) < 0.005
 problemas = []
+atalhos = []   # (rótulo, página, ícone) para resolver cada pendência
 if not t.validada:
-    problemas.append("A competência ainda não foi validada (etapa Validação).")
+    problemas.append("A competência ainda não foi validada.")
+    atalhos.append(("Validar agora", "paginas/validacao.py", "gavel"))
 if t.bloqueios:
-    problemas.append(f"{t.bloqueios} bloqueio(s): paciente não conferido ou datas impossíveis.")
+    problemas.append(f"{t.bloqueios} bloqueio(s): paciente com conferência não concluída ou dado a corrigir.")
+    atalhos.append(("Ver pacientes na Conferência", "paginas/conferencia.py", "fact_check"))
 if t.pendentes:
     problemas.append(f"{t.pendentes} apontamento(s) sem decisão.")
+    atalhos.append(("Decidir na Validação", "paginas/validacao.py", "gavel"))
 if t.orfas:
     problemas.append(f"{t.orfas} decisão(ões) órfã(s) para revisar.")
+    atalhos.append(("Revisar órfãs na Validação", "paginas/validacao.py", "link_off"))
 if not cruzada_ok:
     problemas.append(f"Conferência cruzada falhou: saída 1 = {brl(t.aprovado)} e GACAC = {brl(aprov_gacac)}. "
                      "Em geral é valor final editado à mão ou itens cobrados que não somam o valor cobrado (alerta R08).")
@@ -51,12 +58,64 @@ if n_texto_velho:
              "Revise a aba Observação desses pacientes (não bloqueia a exportação).", "alerta")
 if problemas:
     mensagem("<b>Exportação bloqueada.</b> Resolva os itens abaixo:", "alerta", problemas)
+    vistos = []
+    cols = st.columns(3)
+    for (rot, pag, ic) in atalhos:
+        if pag in vistos:
+            continue
+        cols[len(vistos)].page_link(pag, label=rot, icon=f":material/{ic}:")
+        vistos.append(pag)
 else:
     mensagem(f"<b>Tudo decidido.</b> Conferência cruzada OK: a saída 1 e a GACAC aprovam {brl(t.aprovado)}.",
              "sucesso")
 
+# ------------------------------------------------------------------ exportar e fechar (logo no topo)
+secao("Exportar e fechar", "ios_share")
+liberado = not problemas
+forcar = st.toggle("Gerar mesmo com pendências (rascunho, não é a versão oficial)", value=False, disabled=liberado)
+pode = liberado or forcar
+nome_base = f"HUEB_{comp['rotulo'].replace('/', '-')}"
+sufixo = "" if liberado else "_RASCUNHO"
+MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+c1, c2, c3 = st.columns(3)
+if pode:
+    c1.download_button("Baixar saída 1 — Análise", saida_analise.exportar(linhas, comp, imr, P, conn),
+                       file_name=f"{nome_base}_analise{sufixo}.xlsx", type="primary", mime=MIME, icon=":material/download:",
+                       width="stretch")
+    c2.download_button("Baixar saída 2 — GACAC",
+                       saida_gacac.exportar(blocos, f"{P.contrato['hospital']} · {P.contrato['especialidade']} · "
+                                                    f"Competência {comp['rotulo']}"),
+                       file_name=f"{nome_base}_GACAC{sufixo}.xlsx", type="primary", mime=MIME, icon=":material/download:",
+                       width="stretch")
+else:
+    c1.button("Baixar saída 1 — Análise", disabled=True, width="stretch", icon=":material/download:")
+    c2.button("Baixar saída 2 — GACAC", disabled=True, width="stretch", icon=":material/download:")
+
+if comp["status"] != "fechada":
+    if c3.button("Fechar competência", disabled=not liberado, width="stretch", icon=":material/lock:",
+                 help="Trava a competência contra alterações e faz cópia do banco"):
+        destino = servico.fechar_competencia(conn, cid)
+        st.session_state["_aviso_fech"] = ("Competência fechada." +
+                                           (f" Cópia do banco em {destino.name}." if destino else ""))
+        st.rerun()
+else:
+    with c3.popover("Reabrir competência", width="stretch", icon=":material/lock_open:"):
+        st.markdown("A reabertura fica registrada com a justificativa.")
+        motivo = st.text_input("Por que reabrir?", key="motivo_reabrir", placeholder="Ex.: hospital reenviou o laudo")
+        if st.button("Confirmar reabertura", type="primary", disabled=not motivo.strip(), icon=":material/lock_open:"):
+            servico.reabrir_competencia(conn, cid, motivo)
+            st.session_state["_aviso_fech"] = "Competência reaberta."
+            st.rerun()
+eventos = servico.eventos_competencia(conn, cid)
+if eventos:
+    st.caption("Histórico: " + " · ".join(
+        f"{'fechada' if e['tipo'] == 'fechamento' else 'reaberta'} em {e['em'].replace('T', ' ')[:16]}"
+        f"{' (' + e['justificativa'] + ')' if e['justificativa'] else ''}" for e in eventos))
+if msg := st.session_state.pop("_aviso_fech", None):
+    mensagem(msg, "sucesso")
+
 # ------------------------------------------------------------------ IMR
-secao("IMR — Instrumento de Medição de Resultado (cl. 7.1.3)")
+secao("IMR — Instrumento de Medição de Resultado (cl. 7.1.3)", "speed")
 st.dataframe(pd.DataFrame([{
     "Nº": i.id, "Indicador": i.nome, "Resultado": f"{i.resultado:.2f} {i.unidade}".replace(".", ","),
     "Meta": i.meta, "Conforme": "Sim" if i.conforme else "Não", "Desconto": f"{i.desconto * 100:.0f}%",
@@ -68,7 +127,7 @@ st.caption(f"Desconto = aprovado × soma dos percentuais não conformes = {brl(i
            f"Reclamações da ouvidoria informadas na etapa Competências: {comp['reclamacoes_ouvidoria'] or 0}.")
 
 # ------------------------------------------------------------------ GACAC
-secao("Resumo por pacote (GACAC)")
+secao("Resumo por pacote (GACAC)", "table_chart")
 for b in blocos:
     st.markdown(f'<div class="gx-faixa">{b.titulo}</div>', unsafe_allow_html=True)
     df = pd.DataFrame([{
@@ -90,48 +149,3 @@ with st.expander("Prévia da saída 1 (planilha de análise)"):
         "Valor empresa": brl(l.resultado.total_cobrado), "Glosa": brl(l.resultado.glosa),
         "Aprovado": brl(l.resultado.aprovado), "Observações": l.observacao,
     } for n, l in enumerate(linhas, start=1)]), hide_index=True, width="stretch", height=400)
-
-# ------------------------------------------------------------------ exportação
-secao("Exportar e fechar")
-liberado = not problemas
-forcar = st.toggle("Gerar mesmo com pendências (rascunho, não é a versão oficial)", value=False, disabled=liberado)
-pode = liberado or forcar
-nome_base = f"HUEB_{comp['rotulo'].replace('/', '-')}"
-sufixo = "" if liberado else "_RASCUNHO"
-MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-c1, c2, c3 = st.columns(3)
-if pode:
-    c1.download_button("Baixar saída 1 — Análise", saida_analise.exportar(linhas, comp, imr, P, conn),
-                       file_name=f"{nome_base}_analise{sufixo}.xlsx", type="primary", mime=MIME,
-                       width="stretch")
-    c2.download_button("Baixar saída 2 — GACAC",
-                       saida_gacac.exportar(blocos, f"{P.contrato['hospital']} · {P.contrato['especialidade']} · "
-                                                    f"Competência {comp['rotulo']}"),
-                       file_name=f"{nome_base}_GACAC{sufixo}.xlsx", type="primary", mime=MIME,
-                       width="stretch")
-else:
-    c1.button("Baixar saída 1 — Análise", disabled=True, width="stretch")
-    c2.button("Baixar saída 2 — GACAC", disabled=True, width="stretch")
-
-if comp["status"] != "fechada":
-    if c3.button("Fechar competência", disabled=not liberado, width="stretch",
-                 help="Trava a competência contra alterações e faz cópia do banco"):
-        destino = servico.fechar_competencia(conn, cid)
-        st.session_state["_aviso_fech"] = ("Competência fechada." +
-                                           (f" Cópia do banco em {destino.name}." if destino else ""))
-        st.rerun()
-else:
-    with c3.popover("Reabrir competência", width="stretch"):
-        st.markdown("A reabertura fica registrada com a justificativa.")
-        motivo = st.text_input("Por que reabrir?", key="motivo_reabrir", placeholder="Ex.: hospital reenviou o laudo")
-        if st.button("Confirmar reabertura", type="primary", disabled=not motivo.strip()):
-            servico.reabrir_competencia(conn, cid, motivo)
-            st.session_state["_aviso_fech"] = "Competência reaberta."
-            st.rerun()
-eventos = servico.eventos_competencia(conn, cid)
-if eventos:
-    st.caption("Histórico: " + " · ".join(
-        f"{'fechada' if e['tipo'] == 'fechamento' else 'reaberta'} em {e['em'].replace('T', ' ')[:16]}"
-        f"{' (' + e['justificativa'] + ')' if e['justificativa'] else ''}" for e in eventos))
-if msg := st.session_state.pop("_aviso_fech", None):
-    mensagem(msg, "sucesso")

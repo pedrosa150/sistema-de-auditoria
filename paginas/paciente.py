@@ -89,36 +89,41 @@ docs_pac = P.documentos_do_pacote(pac.id)
 
 
 nome_ef = corr.get("nome") or at["nome"]
-if st.button("Voltar para a lista de pacientes", type="tertiary"):
-    st.switch_page(LISTA)
-cabecalho(2, f"{at['ordem']}. {nome_ef}", trilha=["Conferência", nome_ef])
+nav = cabecalho(2, f"{at['ordem']}. {nome_ef}", trilha=["Conferência", f"paciente {idx + 1} de {len(ids)}"],
+                voltar=("Lista de pacientes", LISTA), icone_titulo="person")
 
-cab1, cab2 = st.columns([3, 2], vertical_alignment="center")
-cab1.markdown(
+st.markdown(
     f'<div class="gx-paciente-sub">{tag(servico.STATUS_ATEND[at["status"]], TAG_STATUS[at["status"]])}'
-    f'{tag(pac.nome)} {iniciais(nome_ef)} · SIGTAP {pac.sigtap_principal} · chave '
-    f'{html.escape(corr.get("chave_sisreg") or at["chave_sisreg"] or "")} · cobrado {brl(caso.total_cobrado)}</div>'
-    f'<div class="gx-paciente-sub">Paciente {idx + 1} de {len(ids)} na lista</div>',
-    unsafe_allow_html=True)
-n1, n2 = cab2.columns(2)
-if n1.button("Anterior", disabled=idx == 0, width="stretch"):
+    f'{tag(pac.nome)} <span>{iniciais(nome_ef)}</span> · <span>SIGTAP {pac.sigtap_principal}</span> · '
+    f'<span>chave {html.escape(corr.get("chave_sisreg") or at["chave_sisreg"] or "")}</span> · '
+    f'<span>cobrado <b>{brl(caso.total_cobrado)}</b></span></div>', unsafe_allow_html=True)
+n1, n2 = nav.columns(2)
+if n1.button("Anterior", disabled=idx == 0, width="stretch", icon=":material/chevron_left:",
+             help="Paciente anterior (sem salvar)"):
     st.session_state["at_id"] = ids[idx - 1]
     st.rerun()
-if n2.button("Próximo", disabled=idx == len(ids) - 1, width="stretch"):
+if n2.button("Próximo", disabled=idx == len(ids) - 1, width="stretch", icon=":material/chevron_right:",
+             icon_position="right", help="Próximo paciente (sem salvar)"):
     st.session_state["at_id"] = ids[idx + 1]
     st.rerun()
 
 fechada = aviso_fechada(comp)
 
+if toast := st.session_state.pop("_toast", None):
+    st.toast(toast[0], icon=f":material/{toast[1]}:")
+if aviso := st.session_state.pop("_aviso", None):   # resultado do último salvamento, logo no topo
+    mensagem(aviso[1], aviso[0])
+
 if at["itens_declarados"]:
     mensagem(f"<b>O hospital declara:</b> {at['itens_declarados']}")
 
 with st.container(border=True):
-    aba_chk, aba_itens, aba_obs = st.tabs(["Checklist", "Itens cobrados e extras", "Observação"])
+    aba_chk, aba_itens, aba_obs = st.tabs([":material/checklist: Checklist", ":material/receipt_long: Itens cobrados e extras",
+                                           ":material/edit_note: Observação"])
 
     # ---------------- checklist
     with aba_chk:
-        st.button("Marcar todos como recebidos", type="tertiary", disabled=fechada,
+        st.button("Marcar todos como recebidos", type="secondary", disabled=fechada, icon=":material/done_all:",
                   on_click=marcar_todos, args=(at_id, [d.id for d in docs_pac if d.id != "declaracao_obito"]),
                   help="Marca todos os documentos; depois desmarque só o que faltar")
 
@@ -336,12 +341,13 @@ with st.container(border=True):
                                       format="DD/MM/YYYY", key=k(f"ex_dprev_{u}", at_id), help="R19")
                 dexa = c3.date_input("Exame feito em", para_data(e.get("data_exame")), format="DD/MM/YYYY",
                                      key=k(f"ex_dexa_{u}", at_id))
-                c4.button("Remover", key=k(f"ex_rm_{u}", at_id), type="tertiary",
+                c4.button("Remover", key=k(f"ex_rm_{u}", at_id), type="tertiary", icon=":material/delete:",
                           on_click=remover_extra, args=(at_id, u), disabled=fechada)
             extras_novos.append({"id": e.get("id"), "tipo": tipo, "sigtap": sig.strip() or None, "qtd": int(qtd),
                                  "valor_cobrado": float(val), "tem_justificativa": jus,
                                  "data_exame_previo": iso(dprev), "data_exame": iso(dexa)})
-        st.button("Adicionar item extra", on_click=adicionar_extra, args=(at_id,), disabled=fechada)
+        st.button("Adicionar item extra", on_click=adicionar_extra, args=(at_id,), disabled=fechada,
+                  icon=":material/add_circle:")
 
     # ---------------- observação
     with aba_obs:
@@ -360,14 +366,17 @@ with st.container(border=True):
                              else (at["observacao_rascunho"] or ""), height=160, disabled=usar_rasc,
                              key=k("texto", at_id))
 
-    s1, s2, s3, _ = st.columns([1, 1.5, 1.5, 1.6])
-    salvar = s1.button("Salvar", width="stretch", key=k("salvar", at_id), disabled=fechada,
-                       help="Grava e mantém o paciente em conferência")
-    concluir = s2.button("Concluir conferência", type="primary", width="stretch", key=k("concluir", at_id),
-                         disabled=fechada, help="Grava e marca como conferido")
-    concluir_prox = s3.button("Concluir e avançar", type="primary", width="stretch",
-                              key=k("concluir_prox", at_id), disabled=fechada)
-    st.caption("Salvar mantém o paciente em conferência; o fechamento só libera depois de concluir.")
+    # barra fixa: acompanha a rolagem do formulário, então salvar nunca fica "lá embaixo"
+    with st.container(key="gx_acoes"):
+        s0, s1, s2, s3 = st.columns([1.35, 0.95, 1.1, 1.65], vertical_alignment="center")
+        s0.caption("Concluir libera o paciente para o fechamento.")
+        salvar = s1.button("Salvar", width="stretch", key=k("salvar", at_id), disabled=fechada,
+                           icon=":material/save:", help="Grava e mantém o paciente em conferência")
+        concluir = s2.button("Concluir", type="primary", width="stretch", key=k("concluir", at_id),
+                             disabled=fechada, icon=":material/check_circle:", help="Grava e marca como conferido")
+        concluir_prox = s3.button("Concluir e próximo", type="primary", width="stretch", key=k("concluir_prox", at_id),
+                                  disabled=fechada or idx == len(ids) - 1, icon=":material/arrow_forward:",
+                                  icon_position="right", help="Grava, marca como conferido e abre o próximo da lista")
 
 if salvar or concluir or concluir_prox:
     chaves_antes = {caso.at.get("chave_sisreg"), caso.at.get("aih_planilha")}
@@ -395,18 +404,17 @@ if salvar or concluir or concluir_prox:
     else:
         st.session_state["_aviso"] = ("sucesso", f"<b>{nome_ef}</b> salvo "
                                                  f"({servico.STATUS_ATEND[status].lower()}).")
+    st.session_state["_toast"] = (f"{nome_ef}: {'concluído' if status != 'em_conferencia' else 'salvo'}",
+                                  "check_circle" if not bloq else "warning")
     limpar_estado(at_id)
     if concluir_prox and idx < len(ids) - 1:
         st.session_state["at_id"] = ids[idx + 1]
     st.rerun()
 
-aviso = st.session_state.pop("_aviso", None)
-if aviso:
-    mensagem(aviso[1], aviso[0])
 
 # ------------------------------------------------------------------ painel de cálculo
 # Formato de extrato: um item por linha, com o fechamento embaixo (proposta D).
-secao("Cálculo do pacote")
+secao("Cálculo do pacote", "calculate")
 itens, _, _ = calculo_base(caso)
 linhas_ext, n_falta = [], 0
 for i in itens:
@@ -445,7 +453,7 @@ st.markdown(
     unsafe_allow_html=True)
 st.caption("Proposta do sistema antes da decisão do auditor. A glosa que vale é a decidida na etapa Validação.")
 
-secao("Apontamentos deste paciente")
+secao("Apontamentos deste paciente", "flag")
 aps = servico.apontamentos(conn, at_id)
 decs = servico.decisoes(conn, at_id)
 COR_EFEITO = {"glosa_total": "var(--gx-vermelho)", "glosa_item": "var(--gx-vermelho)", "bloqueio": "var(--gx-vermelho)",

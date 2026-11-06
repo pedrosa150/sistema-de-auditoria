@@ -19,13 +19,19 @@ cabecalho(3, "Validação",
           "Você glosa, aceita ou sobrestá. Decidir diferente do proposto exige justificativa.")
 
 fechada = aviso_fechada(comp)
-b1, _ = st.columns([1, 3])
-if b1.button("Validar competência", type="primary", width="stretch", disabled=fechada,
-             help="Roda as regras em todos os pacientes"):
+validada_em = comp.get("validada_em")
+b1, b2 = st.columns([1.2, 3], vertical_alignment="center")
+if b1.button("Revalidar competência" if validada_em else "Validar competência",
+             type="secondary" if validada_em else "primary", width="stretch", disabled=fechada,
+             icon=":material/refresh:" if validada_em else ":material/play_arrow:",
+             help="Roda as regras de novo em todos os pacientes (as decisões já tomadas são mantidas)"):
     with st.spinner("Aplicando regras..."):
         n = servico.validar_competencia(conn, cid, P)
     st.session_state["_aviso_val"] = f"Validação concluída: {n} apontamentos gerados."
     st.rerun()
+
+b2.caption(f"Última validação: {validada_em[:16].replace('T', ' às ')}" if validada_em else
+           "Ainda não validada: confira os pacientes e clique em Validar.")
 
 if msg := st.session_state.pop("_aviso_val", None):
     mensagem(msg, "sucesso")
@@ -60,12 +66,12 @@ glosa_dec = sum(d["valor_final"] or 0 for d in decs.values() if d["decisao"] == 
 n_desat = sum(1 for d in decs.values() if not d["orfa"] and d["desatualizada"])
 
 cartoes([
-    ("Apontamentos", len(todos), "", "neutro"),
-    ("Sem decisão", len(pend), (f"{n_desat} desatualizada(s)" if n_desat else "pendentes") if pend
-     else "tudo decidido", "alerta" if pend else "ok"),
-    ("Bloqueios", len(bloq), "corrigir na conferência", "erro" if bloq else "ok"),
-    ("Decisões órfãs", len(orfas), "revisar" if orfas else "nenhuma", "alerta" if orfas else "ok"),
-    ("Glosa decidida", brl(glosa_dec), "soma bruta das decisões"),
+    ("Apontamentos", len(todos), "", "neutro", "flag"),
+    ("Sem decisão", len(pend), (f"{n_desat} desatualizada(s)" if n_desat else "a decidir") if pend
+     else "tudo decidido", "alerta" if pend else "ok", "pending_actions"),
+    ("Bloqueios", len(bloq), "corrigir na conferência" if bloq else "nenhum", "erro" if bloq else "ok", "block"),
+    ("Decisões órfãs", len(orfas), "revisar" if orfas else "nenhuma", "alerta" if orfas else "ok", "link_off"),
+    ("Glosa decidida", brl(glosa_dec), "soma das decisões", "", "content_cut"),
 ])
 
 # ------------------------------------------------------------------ resumo por regra
@@ -76,14 +82,14 @@ for a in todos:
     r["valor"] += a["valor_em_risco"] or 0
     if a in pend:
         r["pend"] += 1
-with st.expander("Resumo por regra"):
+with st.expander("Resumo por regra", icon=":material/bar_chart:"):
     st.dataframe(pd.DataFrame([{"Regra": nome_regra(k), "Efeito proposto": EFEITOS.get(v["efeito"]), "Apontamentos": v["n"],
                                 "Sem decisão": v["pend"], "Valor em risco": brl(v["valor"])}
                                for k, v in sorted(por_regra.items())]),
                  hide_index=True, width="stretch")
 
 # ------------------------------------------------------------------ ação em lote
-with st.expander("Ação em lote (ex.: espermograma ausente em todas as vasectomias)"):
+with st.expander("Decidir em lote (ex.: espermograma ausente em todas as vasectomias)", icon=":material/done_all:"):
     regras_pend = sorted({a["regra"] for a in pend})
     if not regras_pend:
         st.caption("Nada pendente.")
@@ -102,7 +108,8 @@ with st.expander("Ação em lote (ex.: espermograma ausente em todas as vasectom
             c1, c2 = st.columns(2)
             dec = c1.radio("Decisão", ["Efeito proposto", "Glosar", "Aceitar", "Sobrestar"], horizontal=True)
             just = c2.text_input("Justificativa (obrigatória se contrariar o proposto)")
-            if st.form_submit_button("Aplicar decisão em lote", type="primary", disabled=fechada or not alvo):
+            if st.form_submit_button("Aplicar decisão em lote", type="primary", disabled=fechada or not alvo,
+                                     icon=":material/done_all:"):
                 ok, erros = 0, []
                 for a in alvo:
                     d = DECISAO_PROPOSTA[a["efeito"]] if dec == "Efeito proposto" else dec.lower()
@@ -131,18 +138,20 @@ if orfas:
                 st.rerun()
 
 # ------------------------------------------------------------------ lista por paciente
-secao("Apontamentos por paciente")
-c1, c2, c3 = st.columns([1.5, 1.5, 1])
-mostrar = c1.radio("Mostrar", ["Sem decisão", "Todos", "Bloqueios", "Decididos"], horizontal=True)
-regras_sel = c2.multiselect("Regras", sorted(por_regra, key=nome_regra), format_func=nome_regra,
-                            placeholder="Todas as regras")
-pac_sel = c3.selectbox("Pacote", ["Todos"] + [p.nome for p in P.pacotes.values()])
+secao("Apontamentos por paciente", "person_search")
+with st.container(border=True, key="gx_filtros_val"):
+    mostrar = st.segmented_control("Mostrar", ["Sem decisão", "Bloqueios", "Decididos", "Todos"], default="Sem decisão",
+                                   key="val_mostrar") or "Sem decisão"
+    c1, c2 = st.columns([2, 1])
+    regras_sel = c1.multiselect("Regras", sorted(por_regra, key=nome_regra), format_func=nome_regra,
+                                placeholder="Todas as regras")
+    pac_sel = c2.selectbox("Pacote", ["Todos"] + [p.curto for p in P.pacotes.values()])
 
 
 def passa(a):
     if regras_sel and a["regra"] not in regras_sel:
         return False
-    if pac_sel != "Todos" and P.pacotes[a["pacote_id"]].nome != pac_sel:
+    if pac_sel != "Todos" and P.pacotes[a["pacote_id"]].curto != pac_sel:
         return False
     if mostrar == "Sem decisão":
         return a in pend
@@ -164,9 +173,27 @@ if not grupos:
 
 POR_PAGINA = 15
 paginas = (len(grupos) - 1) // POR_PAGINA + 1
-pg = 1
-if paginas > 1:
-    pg = st.number_input(f"Página (de {paginas}) · {len(grupos)} pacientes", 1, paginas, 1)
+chave_pg = f"val_pg_{mostrar}_{len(grupos)}"          # volta para a página 1 quando o filtro muda
+pg = min(st.session_state.get(chave_pg, 1), paginas)
+
+
+def paginacao(onde: str) -> None:
+    if paginas <= 1:
+        st.caption(f"{len(grupos)} paciente(s)")
+        return
+    c1, c2, c3 = st.columns([1, 2, 1], vertical_alignment="center")
+    if c1.button("Anterior", key=f"pg_ant_{onde}", disabled=pg <= 1, icon=":material/chevron_left:", width="stretch"):
+        st.session_state[chave_pg] = pg - 1
+        st.rerun()
+    c2.markdown(f'<div style="text-align:center" class="gx-lin-sub">Página <b>{pg}</b> de {paginas} · '
+                f'{len(grupos)} pacientes</div>', unsafe_allow_html=True)
+    if c3.button("Próxima", key=f"pg_prox_{onde}", disabled=pg >= paginas, icon=":material/chevron_right:",
+                 icon_position="right", width="stretch"):
+        st.session_state[chave_pg] = pg + 1
+        st.rerun()
+
+
+paginacao("topo")
 ids_pag = list(grupos)[(pg - 1) * POR_PAGINA: pg * POR_PAGINA]
 
 OPC = ["glosar", "aceitar", "sobrestar"]
@@ -179,10 +206,13 @@ for at_id in ids_pag:
     n_pend = sum(1 for a in aps if a in pend)
     risco = sum(a["valor_em_risco"] or 0 for a in aps)
     situacao = f"{n_pend} sem decisão" if n_pend else "decidido"
-    titulo = (f"{a0['ordem']}. {nome}  ·  {P.pacotes[a0['pacote_id']].nome}  ·  {len(aps)} apontamento(s)  ·  "
+    tem_bloq = any(a["efeito"] == "bloqueio" for a in aps)
+    titulo = (f"{a0['ordem']}. {nome}  ·  {P.pacotes[a0['pacote_id']].curto}  ·  {len(aps)} apontamento(s)  ·  "
               f"{situacao}  ·  em risco {brl(risco)}")
-    with st.expander(titulo, expanded=n_pend > 0 and len(ids_pag) <= 5):
-        if st.button("Abrir na conferência", key=f"abrir_{at_id}", type="tertiary"):
+    icone_exp = ":material/block:" if tem_bloq else (":material/pending_actions:" if n_pend else ":material/check_circle:")
+    with st.expander(titulo, expanded=n_pend > 0 and len(ids_pag) <= 5, icon=icone_exp):
+        if st.button("Abrir o paciente na conferência", key=f"abrir_{at_id}", type="tertiary",
+                     icon=":material/open_in_new:"):
             st.session_state["at_id"] = at_id
             st.switch_page("paginas/paciente.py")
         decidiveis = [a for a in aps if a["efeito"] != "bloqueio"]
@@ -225,7 +255,8 @@ for at_id in ids_pag:
                                      placeholder="Obrigatória se contrariar o proposto",
                                      label_visibility="collapsed")
                 entradas.append((a, escolha, valor, just))
-            if st.form_submit_button("Salvar decisões deste paciente", type="primary", disabled=fechada):
+            if st.form_submit_button("Salvar decisões deste paciente", type="primary", disabled=fechada,
+                                     icon=":material/save:"):
                 erros = []
                 for a, escolha, valor, just in entradas:
                     try:
@@ -237,3 +268,5 @@ for at_id in ids_pag:
                 else:
                     st.session_state["_aviso_val"] = f"Decisões de {nome} salvas."
                     st.rerun()
+
+paginacao("fim")
