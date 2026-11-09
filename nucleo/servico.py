@@ -400,6 +400,7 @@ class LinhaAnalise:
     pendentes: int
     bloqueios: int
     orfas: int
+    glosa_pendente: float = 0.0   # glosa proposta dos apontamentos ainda sem decisão
 
 
 def analise(conn, comp_id: int, p: Parametros) -> list[LinhaAnalise]:
@@ -412,11 +413,18 @@ def analise(conn, comp_id: int, p: Parametros) -> list[LinhaAnalise]:
         chaves_dec = {d["chave_apontamento"] for d in decs if decisao_vigente(d)}
         pend = sum(1 for a in aps if a["efeito"] != "bloqueio" and a["chave"] not in chaves_dec)
         bloq = sum(1 for a in aps if a["efeito"] == "bloqueio")
+        resultado = consolidar(caso, decs)
+        sem_decisao = [a for a in aps if a["chave"] not in chaves_dec]
+        glosa_pend = 0.0
+        if sem_decisao:   # só mostra o tamanho do pendente; não grava nada
+            com_propostas = consolidar(caso, [d for d in decs if decisao_vigente(d)] + decisoes_propostas(sem_decisao))
+            glosa_pend = max(0.0, round(com_propostas.glosa - resultado.glosa, 2))
         out.append(LinhaAnalise(
-            at=at, caso=caso, resultado=consolidar(caso, decs), realizados=itens_realizados(caso),
+            at=at, caso=caso, resultado=resultado, realizados=itens_realizados(caso),
             previstos=caso.pacote.qtd_itens,
             observacao=at["observacao_final"] if at["observacao_final"] is not None else (at["observacao_rascunho"] or ""),
             pendentes=pend, bloqueios=bloq, orfas=sum(1 for d in decs if d["orfa"]),
+            glosa_pendente=glosa_pend,
         ))
     return out
 
@@ -432,6 +440,7 @@ class Totais:
     bloqueios: int
     orfas: int
     validada: bool
+    glosa_pendente: float = 0.0
 
 
 def totais(linhas_: list[LinhaAnalise], conn=None, comp_id=None) -> Totais:
@@ -448,6 +457,7 @@ def totais(linhas_: list[LinhaAnalise], conn=None, comp_id=None) -> Totais:
         bloqueios=sum(l.bloqueios for l in linhas_),
         orfas=sum(l.orfas for l in linhas_),
         validada=validada,
+        glosa_pendente=round(sum(l.glosa_pendente for l in linhas_), 2),
     )
 
 

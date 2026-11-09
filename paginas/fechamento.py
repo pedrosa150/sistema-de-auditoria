@@ -24,7 +24,9 @@ pct = f"{imr.percentual * 100:.1f}%".replace(".", ",")
 st.markdown('<style>.gx-cards{grid-template-columns:repeat(3,1fr) !important}</style>', unsafe_allow_html=True)
 cartoes([
     ("Cobrado", brl(t.cobrado), f"{t.n} pacientes", "neutro", "receipt_long"),
-    ("Glosado", brl(t.glosado), "decidido pelo auditor", "erro" if t.glosado else "ok", "content_cut"),
+    ("Glosado", brl(t.glosado),
+     f"decidido pelo auditor · + {brl(t.glosa_pendente)} proposto aguardando decisão" if t.glosa_pendente
+     else "decidido pelo auditor", "erro" if t.glosado else "ok", "content_cut"),
     ("Sobrestado", brl(t.sobrestado), "aguardando documento", "alerta" if t.sobrestado else "neutro", "pause_circle"),
     ("Aprovado", brl(t.aprovado), "antes do IMR", "", "verified"),
     (f"Desconto IMR ({pct})", brl(imr.desconto), "indicadores fora da meta" if imr.desconto else "metas cumpridas",
