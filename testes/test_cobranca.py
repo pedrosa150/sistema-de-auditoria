@@ -70,3 +70,22 @@ def test_linhas_por_procedimento_sem_oci_na_vasectomia():
         linhas = linhas_do_pacote(pac, {}, {}, {}, REF)
         assert len(linhas) == n and sum(1 for l in linhas if l["consulta"]) == (4 if pid == 2 else 3)
     assert not any(l["sigtap"] == "09.02.01.001-8" for l in linhas_do_pacote(VAS, {}, {}, {}, REF))
+
+
+def test_regras_novas_refazem_rascunhos_ja_gravados():
+    from nucleo import banco, servico
+    from nucleo.importar import gravar
+    from nucleo.importar import Cabecalho
+    conn = banco.conectar(":memory:")
+    banco.sincronizar_parametros(conn, P)
+    linha = {"nome": "FULANO", "sigtap": "04.09.04.024-0", "chave_sisreg": "1", "aih": "1", "valor": 1008.31,
+             "data_consulta_pre": date(2026, 7, 9), "data_admissao": date(2026, 7, 18), "data_alta": date(2026, 7, 18),
+             "observacao": "Foi cobrado consulta pre cirurgica e procedimento."}
+    cid = gravar(conn, Cabecalho("055041/2025", "07/2026", 7, 2026, None), [linha], P, "x.xlsx", 1008.31)
+    at_id = servico.atendimentos(conn, cid)[0]["id"]
+    with conn:   # simula rascunho gravado pela regra antiga
+        conn.execute("UPDATE atendimento SET status='em_conferencia', observacao_rascunho='glosa (R$ 204,80)' WHERE id=?",
+                     (at_id,))
+    assert servico.atualizar_regras(conn, P) == 1
+    assert "204,80" not in servico.atendimentos(conn, cid)[0]["observacao_rascunho"]
+    assert servico.atualizar_regras(conn, P) == 0   # só uma vez por versão das regras

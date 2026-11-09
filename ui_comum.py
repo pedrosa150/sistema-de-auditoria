@@ -413,6 +413,7 @@ def conexao():
     if conn is None:
         params()   # garante os parâmetros sincronizados no banco
         conn = banco.conectar()
+        servico.atualizar_regras(conn, params())   # regras novas: refaz apontamentos e rascunhos
         st.session_state[CHAVE_CONEXAO] = conn
     elif conn.execute("PRAGMA user_version").fetchone()[0] < banco.VERSAO_ATUAL:
         banco.migrar(conn)

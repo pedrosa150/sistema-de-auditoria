@@ -219,6 +219,9 @@ MIGRACOES: list[tuple[int, str, list[str]]] = [
     (7, "Item cobrado guarda quais documentos (consultas) o hospital cobrou", [
         "ALTER TABLE item_cobrado ADD COLUMN documentos TEXT",   # lista JSON; NULL = deduzir da OBSERVAÇÃO
     ]),
+    (8, "Versão das regras usada nos apontamentos gravados", [
+        "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT)",
+    ]),
 ]
 VERSAO_ATUAL = MIGRACOES[-1][0]
 

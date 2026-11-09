@@ -245,6 +245,28 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
     return aps
 
 
+# Suba este número sempre que uma mudança nas regras, no cálculo ou nas frases alterar o resultado
+# de pacientes já conferidos. 2 = consultas comparadas com o próprio documento (09/11/2026).
+VERSAO_REGRAS = 2
+
+
+def atualizar_regras(conn, p: Parametros) -> int:
+    """Se as regras mudaram desde a última gravação, refaz apontamentos e rascunhos dos pacientes
+    já conferidos nas competências não fechadas. Decisões ficam; as que perderem o apontamento
+    viram órfãs para o auditor revisar. Devolve quantos pacientes foram refeitos."""
+    atual = linha(conn, "SELECT valor FROM meta WHERE chave='versao_regras'")
+    if atual and int(atual["valor"]) >= VERSAO_REGRAS:
+        return 0
+    hist = _historico_efetivo(conn)
+    alvos = linhas(conn, "SELECT a.id FROM atendimento a JOIN competencia c ON c.id=a.competencia_id"
+                         " WHERE c.status <> 'fechada' AND a.status <> 'nao_iniciado'")
+    for a in alvos:
+        validar_atendimento(conn, a["id"], p, hist)
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('versao_regras', ?)", (str(VERSAO_REGRAS),))
+    return len(alvos)
+
+
 def validar_competencia(conn, comp_id: int, p: Parametros, hoje: date | None = None) -> int:
     exigir_aberta(conn, comp_id)
     hist = _historico_efetivo(conn)

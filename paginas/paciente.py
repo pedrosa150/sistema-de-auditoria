@@ -395,6 +395,8 @@ with st.container(border=True):
             revisado = False
         usar_rasc = st.checkbox("Usar o rascunho automático na coluna OBSERVAÇÕES",
                                 value=at["observacao_final"] is None, key=k("usar_rasc", at_id))
+        if usar_rasc:   # com o rascunho em uso, o campo mostra sempre o rascunho atual (não o da 1ª abertura)
+            st.session_state[k("texto", at_id)] = at["observacao_rascunho"] or ""
         texto = st.text_area("Texto final", at["observacao_final"] if at["observacao_final"] is not None
                              else (at["observacao_rascunho"] or ""), height=160, disabled=usar_rasc,
                              key=k("texto", at_id))
