@@ -70,9 +70,31 @@ def test_gravar(leitura):
     assert [a["nome"] for a in ats] == sorted(a["nome"] for a in ats)
 
 
-def test_aih_repetida_no_arquivo_e_erro():
+def test_aih_repetida_no_arquivo_e_alerta():
     base = {"nome": "A", "sigtap": "04.09.04.024-0", "aih": "999", "data_consulta_pre": date(2026, 8, 1),
             "data_admissao": date(2026, 8, 5), "data_alta": date(2026, 8, 5), "valor": 1213.11}
     prob = validar_linhas([{**base, "chave_sisreg": "1"}, {**base, "nome": "B", "chave_sisreg": "2"}], P,
                           hoje=date(2026, 11, 6))
-    assert not prob[0] and any("AIH repetida (linha 1)" in m for n, m in prob[1] if n == "erro")
+    assert not prob[0] and any("AIH repetida (linha 1)" in m for n, m in prob[1] if n == "alerta")
+
+
+def test_valor_em_duas_colunas_como_no_pdf_convertido(tmp_path):
+    """Entrada 07/2026: 'VALOR DO PROCEDIMENTO' mesclado em K:L, com 'R$' em K e o número em L."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws["A1"] = "055041/2025 - 07/2026"
+    ws.append(["N°", "NOME DO PACIENTE", "CODIGO SIGTAP", "N° DA CHAVE SISREG", "N° DA AIH",
+               "DATA CONSULTA MÉDICA PRE CIRURGICA", "DATA DE ADMISSÃO", "DATA DA ALTA",
+               "DATA DA CONSULTA PÓS OPERATORIA", "PROCEDIMENTO", "VALOR DO PROCEDIMENTO", None, "OBSERVAÇÃO"])
+    ws.merge_cells("K2:L2")
+    ws.append([1, "FULANO", "04.09.04.024-0", 58513, "5326-4", date(2026, 7, 18), date(2026, 7, 18), None, None,
+               "VASECTOMIA", "R$", 1008.31, "Foi cobrado consulta pre cirurgica e procedimento."])
+    ws.append([None] * 10 + ["R$", 1008.31, None])
+    arq = tmp_path / "jul.xlsx"
+    wb.save(arq)
+    l = ler_planilha(str(arq))
+    assert l.linhas[0]["valor"] == 1008.31 and l.total_declarado == 1008.31
+    prob = validar_linhas(l.linhas, P, hoje=date(2026, 11, 9))
+    assert not [m for n, m in prob[0] if n == "erro"]          # alta vazia é alerta, não trava
+    assert any("alta vazia" in m for n, m in prob[0] if n == "alerta")

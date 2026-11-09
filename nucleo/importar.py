@@ -106,6 +106,21 @@ def _achar_coluna(titulos: list[str]) -> dict[str, int]:
     return mapa
 
 
+def _colunas_do_titulo(ws, linha_titulos: int, col: int | None, titulos: list[str]) -> list[int]:
+    """Colunas (base 0) cobertas por um título: as da célula mesclada e, sem mesclagem,
+    as colunas seguintes com título vazio."""
+    if col is None:
+        return []
+    linha_excel, col_excel = linha_titulos + 1, col + 1
+    for faixa in ws.merged_cells.ranges:
+        if faixa.min_row <= linha_excel <= faixa.max_row and faixa.min_col <= col_excel <= faixa.max_col:
+            return list(range(faixa.min_col - 1, faixa.max_col))
+    cols = [col]
+    while cols[-1] + 1 < len(titulos) and not titulos[cols[-1] + 1]:
+        cols.append(cols[-1] + 1)
+    return cols
+
+
 def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     if isinstance(arquivo, (bytes, bytearray)):
         wb = openpyxl.load_workbook(io.BytesIO(arquivo), data_only=True)
@@ -134,25 +149,40 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     if linha_titulos is None:
         raise ValueError("Não encontrei a linha de títulos (coluna 'NOME DO PACIENTE').")
 
-    mapa = _achar_coluna([normalizar(c) for c in rows[linha_titulos]])
+    titulos = [normalizar(c) for c in rows[linha_titulos]]
+    mapa = _achar_coluna(titulos)
     faltando = [c for c in ("nome", "sigtap", "chave_sisreg", "aih", "valor") if c not in mapa]
     avisos = [f"Coluna não encontrada: {c}" for c in faltando]
+    cols_valor = _colunas_do_titulo(ws, linha_titulos, mapa.get("valor"), titulos)
+
+    def ler_valor(r):
+        """O PDF convertido costuma separar 'R$' e o número em duas células sob o mesmo título.
+        Devolve o primeiro número encontrado; se não houver, o texto da primeira célula preenchida."""
+        texto = None
+        for col in cols_valor:
+            v = r[col] if col < len(r) else None
+            if v is None or str(v).strip() in ("", "R$"):
+                continue
+            try:
+                return para_valor(v)
+            except ValueError:
+                texto = texto or str(v)
+        return texto
 
     linhas, total = [], None
     for r in rows[linha_titulos + 1:]:
         def g(c):
             return r[mapa[c]] if c in mapa and mapa[c] < len(r) else None
         nome = g("nome")
-        valor = g("valor")
+        valor = ler_valor(r)
         if (nome is None or str(nome).strip() == "") and valor is None:
             continue   # linha vazia ou só com texto solto
         if nome is None or "TOTAL" in normalizar(nome) or (str(nome).strip() == "" and valor is not None):
-            try:
-                total = para_valor(valor)
-            except ValueError:
-                pass
+            if isinstance(valor, float):
+                total = valor
             continue
         bruto = {c: g(c) for c in CAMPOS_PREVIA}
+        bruto["valor"] = valor
         for c in ("sigtap", "chave_sisreg", "aih"):
             if bruto[c] is not None:
                 bruto[c] = str(bruto[c]).strip()
@@ -163,10 +193,6 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
                 bruto[c] = para_data(bruto[c])
             except ValueError:
                 bruto[c] = str(bruto[c])   # mantém o texto para a validação apontar
-        try:
-            bruto["valor"] = para_valor(bruto["valor"])
-        except ValueError:
-            bruto["valor"] = str(bruto["valor"])
         bruto["nome"] = str(bruto["nome"]).strip()
         linhas.append(bruto)
 
@@ -220,7 +246,12 @@ def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote
 
 def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
                    data_ref: date | None = None) -> list[list[tuple[str, str]]]:
-    """Para cada linha, lista de (nível, mensagem). Nível 'erro' impede gravar."""
+    """Para cada linha, lista de (nível, mensagem).
+
+    Só é 'erro' (impede gravar) o que torna a linha inutilizável: sem nome, SIGTAP fora do
+    contrato, valor ausente ou data ilegível. Problemas nos dados do hospital (chave/AIH
+    vazia ou repetida, datas faltando ou incoerentes) são 'alerta': a linha entra e as
+    regras da validação (R01, R04, R22, R23) apontam o problema para o auditor decidir."""
     hoje = hoje or date.today()
     chaves: dict[str, int] = {}
     aihs: dict[str, int] = {}
@@ -234,16 +265,16 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
             prob.append(("erro", f"SIGTAP fora do contrato: {l.get('sigtap')}"))
         chave = (str(l.get("chave_sisreg") or "")).strip()
         if not chave:
-            prob.append(("erro", "Chave SISREG obrigatória"))
+            prob.append(("alerta", "Chave SISREG vazia (R01 vai sinalizar)"))
         elif chave in chaves:
-            prob.append(("erro", f"Chave SISREG repetida (linha {chaves[chave] + 1})"))
+            prob.append(("alerta", f"Chave SISREG repetida (linha {chaves[chave] + 1}) — possível cobrança em duplicidade (R04)"))
         else:
             chaves[chave] = i
         aih = str(l.get("aih") or "").strip()
         if not aih:
-            prob.append(("erro", "Nº da AIH obrigatório"))
+            prob.append(("alerta", "Nº da AIH vazio"))
         elif aih in aihs:
-            prob.append(("erro", f"AIH repetida (linha {aihs[aih] + 1})"))
+            prob.append(("alerta", f"AIH repetida (linha {aihs[aih] + 1}) — possível cobrança em duplicidade (R04)"))
         else:
             aihs[aih] = i
         datas = {}
@@ -252,7 +283,7 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
             v = l.get(c)
             if v in (None, ""):
                 if c in ("data_admissao", "data_alta", "data_consulta_pre"):
-                    prob.append(("erro", f"Data de {nome} vazia"))
+                    prob.append(("alerta", f"Data de {nome} vazia"))
                 continue
             if isinstance(v, datetime):
                 v = v.date()
@@ -264,14 +295,14 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
                     continue
             datas[c] = v
             if v > hoje:
-                prob.append(("erro", f"Data de {nome} no futuro"))
+                prob.append(("alerta", f"Data de {nome} no futuro (R22 vai bloquear até corrigir)"))
         if "data_alta" in datas and "data_admissao" in datas and datas["data_alta"] < datas["data_admissao"]:
-            prob.append(("erro", "Alta antes da admissão (R22)"))
+            prob.append(("alerta", "Alta antes da admissão (R22 vai bloquear até corrigir conforme prontuário)"))
         if "data_consulta_pre" in datas and "data_admissao" in datas and datas["data_admissao"] < datas["data_consulta_pre"]:
             prob.append(("alerta", "Admissão anterior à consulta pré (R14 vai sinalizar)"))
         valor = l.get("valor")
         if not isinstance(valor, (int, float)):
-            prob.append(("erro", f"Valor inválido: {valor}"))
+            prob.append(("erro", "Valor do procedimento vazio" if valor in (None, "") else f"Valor inválido: {valor}"))
         elif pac and abs(valor - pac.valor_contratual(data_ref or hoje)) > 0.005:
             prob.append(("alerta", f"Valor diferente do pacote ({pac.valor_contratual(data_ref or hoje):.2f}) — R08"))
         proc = normalizar(l.get("procedimento"))
@@ -294,6 +325,10 @@ def avisos_de_preco(p: Parametros, data_ref: date) -> list[str]:
 def conferir_total(linhas: list[dict], total_declarado: float | None) -> tuple[float, bool]:
     soma = round(sum(l["valor"] for l in linhas if isinstance(l.get("valor"), (int, float))), 2)
     return soma, (total_declarado is None or abs(soma - total_declarado) < 0.005)
+
+
+def _texto(v) -> str:
+    return "" if v is None or (isinstance(v, float) and v != v) else str(v).strip()
 
 
 def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arquivo: str,
@@ -320,7 +355,7 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
                 " sigtap_importado, procedimento_importado, valor_cobrado, data_consulta_pre, data_admissao,"
                 " data_alta, data_consulta_pos_1, itens_declarados, correcoes, status)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (comp_id, n, l["nome"].strip(), str(l["chave_sisreg"]).strip(), str(l["aih"]).strip(), pac.id,
+                (comp_id, n, l["nome"].strip(), _texto(l.get("chave_sisreg")), _texto(l.get("aih")), pac.id,
                  l["sigtap"], l.get("procedimento"), l["valor"], iso(l.get("data_consulta_pre")),
                  iso(l.get("data_admissao")), iso(l.get("data_alta")), iso(l.get("data_consulta_pos_1")),
                  l.get("observacao"), json.dumps({}), "nao_iniciado"),
