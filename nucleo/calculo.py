@@ -9,9 +9,11 @@ O cálculo base é só a PROPOSTA. A glosa que vale é a soma das decisões
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import date
 
+from .cobranca import docs_cobrados_padrao
 from .parametros import Pacote, Parametros
 
 # Campos que o auditor pode corrigir "conforme prontuário" (regra R17).
@@ -67,6 +69,7 @@ class Caso:
     pacote: Pacote
     docs: dict[str, dict]          # documento_id -> {status, data_documento, motivo_irregularidade, observacao}
     cobrados: dict[str, int]       # sigtap -> qtd cobrada
+    docs_cobrados: dict[str, list[str]] = field(default_factory=dict)  # sigtap -> documentos que as unidades cobradas representam
     extras: list[dict] = field(default_factory=list)
     data_ref: date = field(default_factory=date.today)
 
@@ -100,8 +103,6 @@ class Caso:
 def montar_caso(at_row: dict, pacote: Pacote, docs: list[dict] | dict, cobrados: list[dict] | dict,
                 extras: list[dict] | None = None, data_ref: date | None = None) -> Caso:
     """Monta um Caso a partir das linhas do banco (ou de dicionários de teste)."""
-    import json
-
     importado = dict(at_row)
     correcoes = importado.get("correcoes") or {}
     if isinstance(correcoes, str):
@@ -121,12 +122,19 @@ def montar_caso(at_row: dict, pacote: Pacote, docs: list[dict] | dict, cobrados:
         efetivo[c] = para_data(efetivo.get(c))
         importado[c] = para_data(importado.get(c))
     efetivo["correcoes"] = correcoes
+    docs_cobrados: dict[str, list[str]] = {}
     if isinstance(cobrados, list):
+        for c in cobrados:
+            if c.get("documentos"):
+                docs_cobrados[c["sigtap"]] = list(json.loads(c["documentos"]))
         cobrados = {c["sigtap"]: int(c["qtd_cobrada"]) for c in cobrados}
+    for sig, q in cobrados.items():   # sem indicação do auditor: deduz da OBSERVAÇÃO da planilha
+        if sig not in docs_cobrados:
+            docs_cobrados[sig] = docs_cobrados_padrao(pacote, sig, q, importado.get("itens_declarados"))
 
     return Caso(
         id=at_row.get("id"), at=efetivo, importado=importado, pacote=pacote,
-        docs=docs, cobrados=cobrados, extras=list(extras or []),
+        docs=docs, cobrados=cobrados, docs_cobrados=docs_cobrados, extras=list(extras or []),
         data_ref=data_ref or date.today(),
     )
 
@@ -137,13 +145,14 @@ class ItemCalc:
     descricao: str
     prevista: int
     cobrada: int
-    presentes: int
-    irregulares: int
+    presentes: int                 # documentos recebidos (cobrados ou não): IMR 3
+    irregulares: int               # entre os documentos cobrados
     valor_unitario: float
+    comprovadas: int = 0           # unidades cobradas cujo PRÓPRIO documento foi recebido
 
     @property
     def aprovada(self) -> int:
-        return max(0, min(self.cobrada, self.presentes, self.prevista))
+        return max(0, min(self.cobrada, self.comprovadas, self.prevista))
 
     @property
     def valor_aprovado(self) -> float:
@@ -160,11 +169,13 @@ def calculo_base(caso: Caso) -> tuple[list[ItemCalc], float, float]:
     itens = []
     for it in caso.pacote.itens:
         presentes = sum(1 for d in it.documentos if caso.presente(d))
-        irregulares = sum(1 for d in it.documentos if caso.status(d) == "irregular")
+        cobrados_docs = caso.docs_cobrados.get(it.sigtap, [])
+        comprovadas = sum(1 for d in cobrados_docs if caso.presente(d))
+        irregulares = sum(1 for d in cobrados_docs if caso.status(d) == "irregular")
         itens.append(ItemCalc(
             sigtap=it.sigtap, descricao=it.descricao, prevista=it.qtd_prevista,
             cobrada=caso.cobrados.get(it.sigtap, 0), presentes=presentes,
-            irregulares=irregulares, valor_unitario=it.valor(caso.data_ref),
+            irregulares=irregulares, valor_unitario=it.valor(caso.data_ref), comprovadas=comprovadas,
         ))
     aprovado = round(sum(i.valor_aprovado for i in itens), 2)
     aprovado = min(aprovado, caso.valor_cobrado)  # dúvida 11: limitado ao cobrado

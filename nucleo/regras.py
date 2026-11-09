@@ -193,20 +193,21 @@ def r05_r06_item_sem_comprovacao(caso: Caso, ctx: Contexto):
     itens, _, _ = calculo_base(caso)
     for ic in itens:
         it = caso.pacote.item(ic.sigtap)
-        deficit = min(ic.cobrada, ic.prevista) - ic.presentes
+        deficit = min(ic.cobrada, ic.prevista) - ic.comprovadas
+        cobrados_docs = caso.docs_cobrados.get(ic.sigtap) or list(it.documentos)
         if deficit <= 0:
             continue
         q_irreg = min(deficit, ic.irregulares)
         q_aus = deficit - q_irreg
         if q_irreg:
-            docs = [d for d in it.documentos if caso.status(d) == "irregular"]
+            docs = [d for d in cobrados_docs if caso.status(d) == "irregular"]
             motivos = "; ".join(f"{_doc_nome(ctx, d)}: {(caso.docs.get(d) or {}).get('motivo_irregularidade') or 'irregular'}"
                                 for d in docs)
             out.append(Apontamento("R06", "glosa_item", f"Documento irregular — {motivos}.",
                                    "cl. 7.3.1.1 IV e VI", item_sigtap=ic.sigtap, qtd=q_irreg,
                                    valor_em_risco=round(q_irreg * ic.valor_unitario, 2), docs=docs))
         if q_aus and not _tem_regra_propria(caso, ic.sigtap):
-            docs = [d for d in it.documentos if caso.status(d) not in ("presente", "irregular")]
+            docs = [d for d in cobrados_docs if caso.status(d) not in ("presente", "irregular")]
             nomes = ", ".join(_doc_nome(ctx, d) for d in docs)
             out.append(Apontamento("R05", "glosa_item",
                                    f"{ic.descricao}: {q_aus} cobrada(s) sem comprovação ({nomes}).",

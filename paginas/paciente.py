@@ -11,7 +11,8 @@ from datetime import date
 import streamlit as st
 
 from nucleo import observacao, servico
-from nucleo.calculo import CAMPOS_CORRIGIVEIS, calculo_base, iniciais, para_data
+from nucleo.calculo import CAMPOS_CORRIGIVEIS, iniciais, para_data
+from nucleo.cobranca import linhas_do_pacote
 from nucleo.regras import EFEITOS, nome_regra
 from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
 
@@ -27,7 +28,6 @@ EXTRA_TIPOS = {"tc": "Tomografia de abdome total", "usg": "USG de próstata",
 EFEITO_TXT = {"glosa_total": "Se faltar: glosa total do paciente", "observacao": "Se faltar: só observação",
               "alerta": "Se faltar: alerta para o auditor"}
 COLS_DOC = [0.7, 3.4, 1.5, 0.9]   # Recebido | Documento | Data | Irregular
-SIG_OCI = "09.02.01.001-8"
 ICONE_OK = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="comprovado"><circle cx="12" cy="12" r="11" '
             'fill="#E3F5E1"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#168821" stroke-width="2.4" '
             'stroke-linecap="round" stroke-linejoin="round"/></svg>')
@@ -260,50 +260,83 @@ with st.container(border=True):
 
     # ---------------- itens cobrados e extras
     with aba_itens:
-        st.markdown('<div class="gx-grupo">Itens do pacote</div>', unsafe_allow_html=True)
-        st.caption("Cobrado: o que o hospital cobrou (pacote cheio = todos os itens; ajuste se cobrou menos). "
-                   "Comprovado: vem do checklist. Desmarcar um documento lá já reduz o item aqui.")
-        linhas_it = [(it.sigtap, it.descricao, it.qtd_prevista, it.valor(caso.data_ref)) for it in pac.itens]
-        fora = dict(P.itens_fora_do_pacote)
-        for sig in caso.cobrados:
-            if not pac.item(sig):
-                f = fora.get(sig, {})
-                linhas_it.append((sig, f"{f.get('descricao', sig)} (fora do pacote)", 0, float(f.get("valor", 0))))
-        if not pac.tem_oci and SIG_OCI not in caso.cobrados:
-            linhas_it.append((SIG_OCI, "OCI avaliação de risco cirúrgico (fora do pacote)", 0,
-                              float(fora.get(SIG_OCI, {}).get("valor", 130.0))))
+        st.markdown(f'<div class="gx-grupo">Itens do pacote · {html.escape(pac.nome)}</div>', unsafe_allow_html=True)
+        st.caption("Marque o que o hospital cobrou (a planilha já vem pré-marcada pela coluna OBSERVAÇÃO). "
+                   "Cada consulta tem a sua linha: cobrada e com o documento recebido no checklist é aprovada; "
+                   "cobrada sem o documento é glosada; não cobrada não entra na conta.")
+        status_agora = {d: (v or {}).get("status") for d, v in docs_novos.items()}
+        linhas_it = linhas_do_pacote(pac, status_agora, caso.docs_cobrados, caso.cobrados, caso.data_ref)
+        SITUACAO_DOC = {"presente": ("Recebido", "ok"), "irregular": ("Irregular", "erro")}
 
-        COLS_IT = [3.2, 1.1, 1.1, 1.3, 1.2]
+        COLS_IT = [3.4, 0.9, 1.2, 1.2, 1.1]
         cols = st.columns(COLS_IT)
-        for c, t in zip(cols, ["Item", "Cobrado", "Comprovado", "Aprovado", "Glosa"]):
+        for c, t in zip(cols, ["Item", "Cobrado", "Documento", "Aprovado", "Glosa"]):
             c.markdown(f'<div class="gx-col">{t}</div>', unsafe_allow_html=True)
-        cob_novos, valores, soma, soma_aprov = {}, {}, 0.0, 0.0
-        for sig, desc, prev, unit in linhas_it:
+        cob_novos: dict[str, int] = {}
+        docs_cob_novos: dict[str, list[str]] = {}
+        valores: dict[str, float] = {}
+        soma_aprov, grupo_atual = 0.0, None
+        for ln in linhas_it:
+            grupo = "Consultas" if ln["consulta"] else "Cirurgia, risco e exames"
+            if grupo != grupo_atual:
+                st.markdown(f'<div class="gx-doc-sub" style="margin:10px 0 2px;font-weight:700;'
+                            f'text-transform:uppercase;letter-spacing:.05em">{grupo}</div>', unsafe_allow_html=True)
+                grupo_atual = grupo
+            sig, unit = ln["sigtap"], ln["unit"]
+            valores[sig] = unit
+            cob_novos.setdefault(sig, 0)
+            docs_cob_novos.setdefault(sig, [])
             c1, c2, c3, c4, c5 = st.columns(COLS_IT, vertical_alignment="center")
-            prev_txt = f"previsto {prev}" if prev else "não faz parte do pacote"
-            c1.markdown(f'<div class="gx-doc">{desc}</div>'
-                        f'<div class="gx-doc-sub">SIGTAP {sig} · {prev_txt} · {brl(unit)} cada</div>',
+            c1.markdown(f'<div class="gx-doc">{html.escape(ln["rotulo"])}</div>'
+                        f'<div class="gx-doc-sub">SIGTAP {sig} · {brl(unit)}</div>', unsafe_allow_html=True)
+            if ln["doc"] is None:   # cobrança acima da quantidade prevista (R07)
+                exc = c2.number_input(f"Excedente: {ln['rotulo']}", min_value=0, max_value=20, step=1,
+                                      value=int(ln["excesso"]), key=k(f"exc_{sig}", at_id), label_visibility="collapsed")
+                cob_novos[sig] += int(exc)
+                c3.markdown('<div class="gx-doc-sub">além do contrato</div>', unsafe_allow_html=True)
+                aprov, glosa_ln = 0.0, round(exc * unit, 2)
+                cobrado = exc > 0
+            else:
+                cobrado = c2.checkbox(f"Cobrado: {ln['rotulo']}", value=ln["cobrado"],
+                                      key=k(f"cob_{sig}_{ln['doc']}", at_id), label_visibility="collapsed")
+                st_doc = status_agora.get(ln["doc"])
+                txt, cls = SITUACAO_DOC.get(st_doc, ("Não recebido", "neutro" if not cobrado else "erro"))
+                c3.markdown(tag(txt, cls), unsafe_allow_html=True)
+                if cobrado:
+                    cob_novos[sig] += 1
+                    docs_cob_novos[sig].append(ln["doc"])
+                aprov = unit if cobrado and st_doc == "presente" else 0.0
+                glosa_ln = unit if cobrado and st_doc != "presente" else 0.0
+            if cobrado:
+                c4.markdown(f'<div class="gx-doc">{brl(aprov)}</div>', unsafe_allow_html=True)
+                c5.markdown(f'<div class="gx-glosa">{brl(glosa_ln)}</div>' if glosa_ln
+                            else '<div class="gx-doc-sub">—</div>', unsafe_allow_html=True)
+            else:
+                c4.markdown('<div class="gx-doc-sub">não cobrado</div>', unsafe_allow_html=True)
+                c5.markdown('<div class="gx-doc-sub">—</div>', unsafe_allow_html=True)
+            st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
+            soma_aprov += aprov
+        soma = sum(q * valores[s] for s, q in cob_novos.items())
+
+        # Itens fora do pacote só aparecem se o hospital cobrou (ex.: OCI numa vasectomia, regra R09)
+        fora = dict(P.itens_fora_do_pacote)
+        for sig in [s for s in caso.cobrados if not pac.item(s)]:
+            f = fora.get(sig, {})
+            unit = float(f.get("valor", 0))
+            c1, c2, c3, c4, c5 = st.columns(COLS_IT, vertical_alignment="center")
+            c1.markdown(f'<div class="gx-doc">{html.escape(f.get("descricao", sig))}</div>'
+                        f'<div class="gx-doc-sub">SIGTAP {sig} · não faz parte deste pacote · {brl(unit)}</div>',
                         unsafe_allow_html=True)
-            q = c2.number_input(f"Quantidade cobrada: {desc}", min_value=0, max_value=20, step=1,
+            q = c2.number_input(f"Quantidade cobrada: {sig}", min_value=0, max_value=20, step=1,
                                 value=int(caso.cobrados.get(sig, 0)), key=k(f"qtd_{sig}", at_id),
                                 label_visibility="collapsed")
-            item = pac.item(sig)
-            if item:   # documentos marcados agora no checklist (irregular não comprova)
-                comprov = min(sum(1 for d in item.documentos
-                                  if (docs_novos.get(d) or {}).get("status") == "presente"), prev)
-                c3.markdown(f'<div class="gx-doc">{comprov} de {prev}</div>', unsafe_allow_html=True)
-            else:      # item fora do pacote nunca é aprovado (regra R09)
-                comprov = 0
-                c3.markdown('<div class="gx-doc-sub">não se aplica</div>', unsafe_allow_html=True)
-            aprov = min(q, comprov)
-            glosa_it = round((q - aprov) * unit, 2)
-            c4.markdown(f'<div class="gx-doc">{brl(aprov * unit)}</div>', unsafe_allow_html=True)
-            c5.markdown(f'<div class="gx-glosa">{brl(glosa_it)}</div>' if glosa_it
-                        else '<div class="gx-doc-sub">—</div>', unsafe_allow_html=True)
+            c3.markdown(tag("Fora do pacote", "erro"), unsafe_allow_html=True)
+            c4.markdown('<div class="gx-doc-sub">—</div>', unsafe_allow_html=True)
+            c5.markdown(f'<div class="gx-glosa">{brl(q * unit)}</div>' if q else '<div class="gx-doc-sub">—</div>',
+                        unsafe_allow_html=True)
             st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
             cob_novos[sig], valores[sig] = int(q), unit
             soma += q * unit
-            soma_aprov += aprov * unit
         st.markdown(
             f'<div class="gx-tots"><div class="gx-tot"><span>Cobrado nos itens</span><span class="num">{brl(soma)}</span></div>'
             f'<div class="gx-tot"><span>Itens sem comprovação</span><span class="gx-glosa">'
@@ -313,7 +346,7 @@ with st.container(border=True):
         referencia = min(caso.valor_cobrado, pac.valor_contratual(caso.data_ref))   # mesmo critério da R08
         if abs(round(soma, 2) - referencia) > 0.005:
             mensagem(f"Os itens cobrados somam <b>{brl(soma)}</b>, mas a planilha cobra "
-                     f"<b>{brl(caso.valor_cobrado)}</b> por este paciente. Ajuste a coluna Cobrado.", "alerta")
+                     f"<b>{brl(caso.valor_cobrado)}</b> por este paciente. Confira as marcações da coluna Cobrado.", "alerta")
 
         st.markdown('<div class="gx-grupo" style="margin-top:18px">Itens extras (fora do pacote)</div>',
                     unsafe_allow_html=True)
@@ -381,7 +414,7 @@ with st.container(border=True):
 if salvar or concluir or concluir_prox:
     chaves_antes = {caso.at.get("chave_sisreg"), caso.at.get("aih_planilha")}
     servico.salvar_documentos(conn, at_id, docs_novos)
-    servico.salvar_cobrados(conn, at_id, cob_novos, valores)
+    servico.salvar_cobrados(conn, at_id, cob_novos, valores, docs_cob_novos)
     servico.salvar_extras(conn, at_id, extras_novos)
     status = "com_pendencia" if pendencia else ("em_conferencia" if salvar else "conferido")
     servico.salvar_atendimento(conn, at_id, {
@@ -415,23 +448,35 @@ if salvar or concluir or concluir_prox:
 # ------------------------------------------------------------------ painel de cálculo
 # Formato de extrato: um item por linha, com o fechamento embaixo (proposta D).
 secao("Cálculo do pacote", "calculate")
-itens, _, _ = calculo_base(caso)
-linhas_ext, n_falta = [], 0
-for i in itens:
-    if i.cobrada == 0:
-        icone, glosa_item = ICONE_NEUTRO, 0.0
-    elif i.aprovada >= i.cobrada:
-        icone, glosa_item = ICONE_OK, 0.0
+def glosa_html(v):
+    return f'<div class="gx-glosa-p">glosa {brl(v)}</div>' if v else ""
+
+
+linhas_ext = []
+TXT_DOC = {"presente": "documento recebido", "irregular": "documento irregular"}
+for ln in linhas_do_pacote(pac, {d: caso.status(d) for d in caso.docs}, caso.docs_cobrados, caso.cobrados,
+                           caso.data_ref):
+    if not ln["cobrado"]:
+        icone, situacao = ICONE_NEUTRO, "não cobrado"
+    elif ln["glosa"]:
+        icone = ICONE_NAO
+        situacao = "cobrado acima do previsto" if ln["doc"] is None else             f"cobrado · {TXT_DOC.get(ln['status'], 'documento não recebido')}"
     else:
-        icone, glosa_item = ICONE_NAO, round((i.cobrada - i.aprovada) * i.valor_unitario, 2)
-        n_falta += 1
+        icone, situacao = ICONE_OK, "cobrado · documento recebido"
     linhas_ext.append(
-        f'<div class="gx-it">{icone}<div><div class="d">{html.escape(i.descricao)}</div>'
-        f'<div class="s">SIGTAP {i.sigtap} · {brl(i.valor_unitario)}{" cada" if i.prevista > 1 else ""}'
-        f' · previsto {i.prevista}</div></div>'
-        f'<div class="q">cobrado <b>{i.cobrada}</b> &nbsp;·&nbsp; comprovado <b>{min(i.presentes, i.prevista)}</b></div>'
-        f'<div class="v"><div class="num">{brl(i.valor_aprovado)}</div>'
-        f'{f"<div class=gx-glosa-p>glosa {brl(glosa_item)}</div>" if glosa_item else ""}</div></div>')
+        f'<div class="gx-it">{icone}<div><div class="d">{html.escape(ln["rotulo"])}</div>'
+        f'<div class="s">SIGTAP {ln["sigtap"]} · {brl(ln["unit"])}</div></div>'
+        f'<div class="q">{situacao}</div>'
+        f'<div class="v"><div class="num">{brl(ln["aprovado"]) if ln["cobrado"] else "—"}</div>'
+        f'{glosa_html(ln["glosa"])}</div></div>')
+for sig in [s for s in caso.cobrados if not pac.item(s)]:
+    f_ = P.itens_fora_do_pacote.get(sig, {})
+    v_ = caso.cobrados[sig] * float(f_.get("valor", 0))
+    linhas_ext.append(
+        f'<div class="gx-it">{ICONE_NAO}<div><div class="d">{html.escape(f_.get("descricao", sig))}</div>'
+        f'<div class="s">SIGTAP {sig} · não faz parte deste pacote</div></div>'
+        f'<div class="q">cobrado {caso.cobrados[sig]}</div>'
+        f'<div class="v"><div class="num">—</div><div class=gx-glosa-p>glosa {brl(v_)}</div></div></div>')
 # Totais pelos apontamentos (mesma conta do fechamento): inclui glosa total, valor acima do contrato etc.
 prop = servico.resultado_proposto(conn, at_id, P)
 aps_glosa = [a for a in servico.apontamentos(conn, at_id) if a["efeito"] in ("glosa_item", "glosa_total")]

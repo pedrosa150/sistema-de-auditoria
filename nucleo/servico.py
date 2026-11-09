@@ -164,14 +164,18 @@ def salvar_documentos(conn, at_id: int, docs: dict[str, dict]) -> None:
             )
 
 
-def salvar_cobrados(conn, at_id: int, cobrados: dict[str, int], valores: dict[str, float]) -> None:
+def salvar_cobrados(conn, at_id: int, cobrados: dict[str, int], valores: dict[str, float],
+                    documentos: dict[str, list[str]] | None = None) -> None:
+    """documentos: sigtap -> documentos cobrados (ex.: quais consultas). Ausente = deduzir da planilha."""
     _exigir_aberta_do_atendimento(conn, at_id)
     with conn:
         conn.execute("DELETE FROM item_cobrado WHERE atendimento_id=?", (at_id,))
         for sig, q in cobrados.items():
             if q:
-                conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado)"
-                             " VALUES (?,?,?,?)", (at_id, sig, int(q), round(int(q) * valores.get(sig, 0), 2)))
+                docs = (documentos or {}).get(sig)
+                conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado, documentos)"
+                             " VALUES (?,?,?,?,?)", (at_id, sig, int(q), round(int(q) * valores.get(sig, 0), 2),
+                                                    json.dumps(docs) if docs is not None else None))
 
 
 def salvar_extras(conn, at_id: int, extras: list[dict]) -> None:

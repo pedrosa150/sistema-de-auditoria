@@ -16,6 +16,7 @@ from pathlib import Path
 import openpyxl
 
 from .banco import agora
+from .cobranca import docs_cobrados_padrao
 from .parametros import Pacote, Parametros
 
 COLUNAS = {
@@ -363,8 +364,9 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             at_id = cur.lastrowid
             for sig, q in inferir_cobrados(l["valor"], l.get("observacao"), pac, data_ref).items():
                 it = pac.item(sig)
-                conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado)"
-                             " VALUES (?,?,?,?)", (at_id, sig, q, round(q * it.valor(data_ref), 2)))
+                docs = docs_cobrados_padrao(pac, sig, q, l.get("observacao"))
+                conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado, documentos)"
+                             " VALUES (?,?,?,?,?)", (at_id, sig, q, round(q * it.valor(data_ref), 2), json.dumps(docs)))
             for d in p.documentos_do_pacote(pac.id):
                 conn.execute("INSERT INTO verificacao_documento (atendimento_id, documento_id, status)"
                              " VALUES (?,?,?)", (at_id, d.id, d.padrao))

@@ -216,6 +216,9 @@ MIGRACOES: list[tuple[int, str, list[str]]] = [
         # Gatilhos fazem o papel de CHECK: o SQLite não acrescenta CHECK a tabela existente sem recriá-la.
         sql for (tabela, coluna), valores in VALORES_VALIDOS.items() for sql in _gatilhos_de_valor(tabela, coluna, valores)
     ]),
+    (7, "Item cobrado guarda quais documentos (consultas) o hospital cobrou", [
+        "ALTER TABLE item_cobrado ADD COLUMN documentos TEXT",   # lista JSON; NULL = deduzir da OBSERVAÇÃO
+    ]),
 ]
 VERSAO_ATUAL = MIGRACOES[-1][0]
 
