@@ -222,6 +222,12 @@ MIGRACOES: list[tuple[int, str, list[str]]] = [
     (8, "Versão das regras usada nos apontamentos gravados", [
         "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT)",
     ]),
+    (9, "Números SEI da competência para o Relatório Analítico", [
+        "ALTER TABLE competencia ADD COLUMN memorando_numero TEXT",
+        "ALTER TABLE competencia ADD COLUMN memorando_sei TEXT",
+        "ALTER TABLE competencia ADD COLUMN sei_planilha_faturamento TEXT",
+        "ALTER TABLE competencia ADD COLUMN sei_planilha_analise TEXT",
+    ]),
 ]
 VERSAO_ATUAL = MIGRACOES[-1][0]
 

@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from nucleo import observacao, saida_analise, saida_gacac, servico
+from nucleo import observacao, relatorio, saida_analise, saida_gacac, servico
 from ui_comum import brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
@@ -115,6 +115,64 @@ if eventos:
         f"{' (' + e['justificativa'] + ')' if e['justificativa'] else ''}" for e in eventos))
 if msg := st.session_state.pop("_aviso_fech", None):
     mensagem(msg, "sucesso")
+
+# ------------------------------------------------------------------ relatório analítico
+secao("Relatório analítico (texto para o SEI)", "description")
+st.caption("O texto-base é fixo (parametros/relatorio_base.html). O sistema preenche com os dados da auditoria; "
+           "os números SEI abaixo você informa. Campo vazio sai em amarelo no relatório.")
+
+dados_con = servico.dados_relatorio_contrato(conn, P)
+padrao = relatorio.padroes_contrato(P)
+with st.expander("Dados do contrato (preencher uma vez)", icon=":material/contract:",
+                 expanded=any(not dados_con.get(k) for k in relatorio.CAMPOS_CONTRATO)):
+    with st.form("rel_contrato", border=False):
+        dica = {"vigencia": f"Ex.: 15/08/2025 a {padrao.get('vigencia_fim') or 'dd/mm/aaaa'}",
+                "servico": "Ex.: serviços de cirurgias eletivas de Urologia"}
+        cols = st.columns(2)
+        novos_con = {}
+        for i, (chave, rotulo) in enumerate(relatorio.CAMPOS_CONTRATO.items()):
+            novos_con[chave] = cols[i % 2].text_input(rotulo, dados_con.get(chave) or "", placeholder=dica.get(chave, ""),
+                                                      key=f"rel_con_{chave}")
+        if st.form_submit_button("Salvar dados do contrato", icon=":material/save:"):
+            servico.salvar_dados_relatorio_contrato(conn, novos_con)
+            st.rerun()
+
+with st.form("rel_comp", border=True):
+    st.markdown(f"**Números SEI da competência {comp['rotulo']}**")
+    cols = st.columns(2)
+    novos_comp = {}
+    for i, (chave, rotulo) in enumerate(relatorio.CAMPOS_COMPETENCIA.items()):
+        novos_comp[chave] = cols[i % 2].text_input(rotulo, comp.get(chave) or "", key=f"rel_comp_{chave}_{cid}")
+    st.caption("O SEI da Planilha de Análise só existe depois que você sobe a saída 1 no SEI: exporte, suba, "
+               "informe o número aqui e gere o relatório.")
+    if st.form_submit_button("Salvar números SEI", icon=":material/save:"):
+        servico.salvar_dados_relatorio_competencia(conn, cid, novos_comp)
+        st.rerun()
+
+if pode:
+    dados_rel = relatorio.montar(conn, cid, P, rascunho=not liberado)
+    soma_pac = round(sum(p.glosa for p in dados_rel.pacientes), 2)
+    if abs(dados_rel.glosado - t.glosado) > 0.005 or abs(soma_pac - t.glosado) > 0.005:
+        mensagem(f"<b>Relatório não confere com o Fechamento:</b> glosa total {brl(dados_rel.glosado)}, soma por "
+                 f"paciente {brl(soma_pac)}, Fechamento {brl(t.glosado)}. Avise o suporte antes de usar.", "erro")
+    texto_rel = relatorio.gerar_html(dados_rel)
+    falta = relatorio.campos_faltando(dados_rel)
+    if falta:
+        mensagem("<b>Campos em amarelo no relatório</b> (preencha acima se já tiver o número):", "alerta", falta)
+    r1, r2 = st.columns([1, 2], vertical_alignment="center")
+    r1.download_button("Baixar relatório (.html)", texto_rel.encode("utf-8"), type="primary",
+                       file_name=f"{nome_base}_relatorio_analitico{sufixo}.html", mime="text/html",
+                       icon=":material/download:", width="stretch")
+    r2.caption(f"{len(dados_rel.pacientes)} pacientes · {len(dados_rel.entendimentos)} entendimento(s) no item 4 · "
+               f"glosa {brl(dados_rel.glosado)} · a pagar {brl(imr.a_pagar)}")
+    with st.expander("Ver o relatório", icon=":material/visibility:"):
+        with st.container(height=650):
+            st.html(relatorio.previa(texto_rel))
+    with st.expander("Código para colar no SEI (botão de copiar no canto do quadro)", icon=":material/code:"):
+        st.caption("No SEI: abra o documento, clique em Código-fonte, apague o texto abaixo do cabeçalho e cole.")
+        st.code(texto_rel, language="html")
+else:
+    st.caption("Com pendências na auditoria, ligue \"Gerar mesmo com pendências\" acima para ver o relatório em rascunho.")
 
 # ------------------------------------------------------------------ IMR
 secao("IMR — Instrumento de Medição de Resultado (cl. 7.1.3)", "speed")

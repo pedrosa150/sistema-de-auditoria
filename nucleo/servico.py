@@ -138,6 +138,37 @@ def salvar_dados_competencia(conn, comp_id: int, processo_sei: str | None, data_
                      (processo_sei, data_recebimento, int(reclamacoes or 0), comp_id))
 
 
+# ------------------------------------------------------------------ relatório analítico
+
+def dados_relatorio_contrato(conn, p: Parametros) -> dict:
+    """Dados do contrato para o relatório: o que o auditor cadastrou, senão o que dá para tirar do contrato."""
+    from .relatorio import CAMPOS_CONTRATO, padroes_contrato
+    out = {k: v for k, v in padroes_contrato(p).items() if k in CAMPOS_CONTRATO}
+    for chave, valor in conn.execute("SELECT chave, valor FROM meta WHERE chave LIKE 'relatorio.%'").fetchall():
+        out[chave.split(".", 1)[1]] = valor
+    return out
+
+
+def salvar_dados_relatorio_contrato(conn, valores: dict) -> None:
+    from .relatorio import CAMPOS_CONTRATO
+    with conn:
+        for k, v in valores.items():
+            if k in CAMPOS_CONTRATO:
+                conn.execute("INSERT INTO meta (chave, valor) VALUES (?, ?) "
+                             "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (f"relatorio.{k}", (v or "").strip()))
+
+
+def salvar_dados_relatorio_competencia(conn, comp_id: int, valores: dict) -> None:
+    """Números SEI do relatório. Não mexe na auditoria, então vale até com a competência fechada."""
+    from .relatorio import CAMPOS_COMPETENCIA
+    campos = {k: (v or "").strip() or None for k, v in valores.items() if k in CAMPOS_COMPETENCIA}
+    if not campos:
+        return
+    with conn:
+        conn.execute(f"UPDATE competencia SET {', '.join(f'{k}=?' for k in campos)} WHERE id=?",
+                     (*campos.values(), comp_id))
+
+
 # ------------------------------------------------------------------ escrita
 
 def salvar_atendimento(conn, at_id: int, campos: dict) -> None:

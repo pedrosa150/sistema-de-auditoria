@@ -1,0 +1,318 @@
+<!--
+Modelo do Relatório Analítico (base SEI da subcomissão). É FIXO: não muda de uma competência para outra.
+
+Como funciona:
+- {{campo}} é trocado pelo sistema. Campo sem valor sai em amarelo, como no modelo original.
+- Cada bloco fica entre "BLOCO nome" e "FIM nome" (comentários HTML). O bloco "documento" é o relatório;
+  os outros são pedaços repetidos (um por paciente, um por entendimento, uma linha por indicador do IMR).
+- Para mudar um texto (ex.: nova Ordem de Serviço da subcomissão), edite aqui e reinicie o sistema.
+- O cabeçalho com o brasão e o rodapé com o número do processo/documento ficam de fora: o próprio SEI cria.
+-->
+
+<!-- BLOCO documento -->
+{{rascunho}}
+<p class="I01_Justificado_Recuo_Primeira_Linha">À SES/SUAG/DACGA/GACAC</p>
+
+<p class="I02_Justificado_12">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>Assunto: </strong>Relatório Analítico da Prestação de Serviços de Procedimentos Cirúrgicos Eletivos de {{especialidade}} - {{contratada}} Competência {{competencia}} - Contrato Nº {{contrato_numero}} ({{sei_contrato}})</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Prezados,</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I05_Item_Nivel1"><b>DO CONTRATO</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Tratam-se os autos do <strong>Contrato Nº {{contrato_numero}}</strong> ({{sei_contrato}}), renovado por meio do aditivo contratual <b>{{sei_aditivo}}</b>, com vigência de <b>{{vigencia}}</b>, celebrado entre o DISTRITO FEDERAL, por intermédio da SECRETARIA DE ESTADO DE SAÚDE DO DISTRITO FEDERAL, e a empresa <b>{{contratada}}</b>, cujo objeto é a prestação de <b>{{servico}}</b><strong>, </strong>visando atender às necessidades de assistência da Secretaria de Estado de Saúde do Distrito Federal - SES/DF, em caráter Complementar junto ao Sistema Único de Saúde, nos termos do <strong>Edital de Credenciamento Nº {{edital_numero}}</strong> ({{sei_edital}}).</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I05_Item_Nivel1"><b>DA SUBCOMISSÃO DE FISCALIZAÇÃO</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Considerando a publicação da <strong>Portaria Nº 514, de 29</strong> de dezembro de 2023 (144733762) que criou a Subcomissão de Fiscalização dos Editais de Credenciamento de Cirurgias Eletivas, Exceto Oftalmologia, vinculada à Comissão de Fiscalização de Contratos Assistenciais Complementares (CFCAC), e designou seus membros, sendo sua vigência a partir da publicação, que ocorreu no Diário Oficial do Distrito Federal Nº 1 de 02 de janeiro de 2024. Com alteração da sua composição e gestão pela publicação da Ordem de Serviço Nº 64, de 17 de abril de 2024, no Diário Oficial do Distrito Federal Nº 76 de 22 de abril de 2024 (144733764). Posterior inclusão de membros pela <strong>Ordem de Serviço</strong> <strong>Nº 92</strong>, de 12 de junho de 2024, no Diário Oficial do Distrito Federal Nº 112 de 14 de junho de 2024 (144733770). Com alteração da sua composição e gestão pela <strong>Ordem de Serviço Nº 123</strong>, de 07 de agosto de 2024, no Diário Oficial do Distrito Federal Nº 152, de 09 de agosto de 2024 (148618040). Posterior alteração da sua composição pela<strong> Ordem de Serviço Nº 172</strong>, de 15 de outubro de 2024, no Diário Oficial do Distrito Federal Nº 199, de 16 de outubro de 2024 (155699525). Com alteração da sua composição e gestão pela<strong> Ordem de Serviço Nº 179</strong>, de 04 de novembro de 2024, no Diário Oficial do Distrito Federal Nº 221, de 19 de novembro de 2024 (156544164). Com mudança da sua composição pela <strong>Ordem de Serviço Nº 192</strong>, de 03 de dezembro de 2024, no Diário Oficial do Distrito Federal Nº 232, de 05 de dezembro de 2024 (158089028). Com alteração da sua composição pela <strong>Ordem de Serviço Nº 13</strong>, de 03 de fevereiro de 2025, no Diário Oficial do Distrito Federal Nº 24, de 04 de fevereiro de 2025(164125359). Com mudança da sua composição pela <strong>Ordem de Serviço Nº 77</strong>, de 22 de maio de 2025, publicada no Diário Oficial do Distrito Federal Nº 96, de 26 de maio de 2025, página 52 (171843750). Com modificação da sua composição pela <strong>Ordem de Serviço Nº 13</strong>, de 14 de agosto de 2025, publicada no Diário Oficial do Distrito Federal Nº 154, de 18 de agosto de 2025, página 39 (179117418). Com alteração da sua composição pela <strong>Ordem de Serviço Nº 15</strong>, de 25 de setembro de 2025, publicada no Diário Oficial do Distrito Federal Nº 188, de 03 de outubro de 2025, página 33 (183486183). Com alteração da sua composição pela <strong>Ordem de serviço Nº 01</strong>, de 19 de janeiro de 2026, publicada no Diário Oficial do Distrito Federal ordinária Nº 013, de 21 de janeiro de 2026, página 34 (183486183). <strong>Ordem de Serviço Nº 03</strong>, de 3 de março de 2026, publicada no Diário Oficial do Distrito Federal ordinária Nº 41, de 04 de março de 2026, página 33 (196573658). <strong>Ordem de serviço Nº08</strong>, de 02 de junho de 2026, publicada no Diário Oficial do Distrito Federal ordinária Nº 102, de 08 de junho de 2026, página 65 (205332671). <strong>Ordem de serviço Nº 17</strong>, de 14 de setembro de 2026, publicada no Diário Oficial do Distrito Federal ordinária Nº 174, de 18 de Setembro de 2026, página 21.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I05_Item_Nivel1"><b>DA ANÁLISE DA COMPETÊNCIA</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Em atenção ao Memorando nº <strong>{{memorando_numero}}</strong> SES/SEGEA/SUAG/DACGA/GACAC ({{memorando_sei}}), esta Subcomissão elaborou o presente Relatório Analítico referente à competência <strong>{{competencia}} - {{tipo_conta}}</strong>.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">A Subcomissão realizou a análise das contas hospitalares dos pacientes submetidos aos procedimentos cirúrgicos no período, cujos documentos integram o processo sigiloso SEI nº <strong>{{processo_sigiloso}}</strong>, em razão da natureza pessoal das informações neles contidas. A análise considerou os documentos comprobatórios peticionados pela Contratada e encaminhados pela Comissão de Fiscalização de Contratos Assistenciais Complementares – CFCAC, observadas as disposições do Edital de Credenciamento nº <strong>{{edital_numero}}</strong>, do Contrato nº <strong>{{contrato_numero}}</strong>, do Plano de Fiscalização <strong>({{sei_plano_fiscalizacao}})</strong> e dos demais entendimentos institucionais aplicáveis.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Para fins da análise financeira, foi considerado o valor apresentado pela Contratada na Planilha de Faturamento <strong>({{sei_planilha_faturamento}})</strong>, confrontado com os resultados registrados na Planilha de Análise/Pagamento <strong>({{sei_planilha_analise}})</strong>.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I05_Item_Nivel1"><b>DOS ENTENDIMENTOS INSTITUCIONAIS APLICÁVEIS À ANÁLISE</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Para fins da análise da presente prestação de contas, foram considerados os entendimentos institucionais emitidos pelas áreas competentes da SES/DF aplicáveis às situações identificadas nesta competência. Tais entendimentos <b>não afastam a obrigatoriedade de cumprimento das cláusulas contratuais pela Contratada</b>, nem impedem a apuração de eventual descumprimento contratual, quando cabível.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+{{entendimentos}}
+
+<p class="I05_Item_Nivel1"><b>DO RESULTADO DA ANÁLISE TÉCNICA</b></p>
+
+{{pacientes}}
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I02_Justificado_12"><strong><span style="background-color:#dddddd;">Em casos de divergências ou inconsistências nos documentos apontados como motivo de glosa, estes documentos <u>não poderão ser alterados</u>, pois isso poderá caracterizar <u>fraude documental</u>. As correções e justificativas dessas inconsistências devem ser feitas em relatórios detalhados que apontem a incoerência e o motivo de sua ocorrência. Estes documentos devem ser assinados <u>pelo mesmo profissional </u>que preencheu e carimbou o primeiro documento apresentado.</span></strong></p>
+
+<p class="I02_Justificado_12"><strong><span style="background-color:#dddddd;">Ressaltamos ainda a importância da apresentação clara e detalhada das informações e datas registradas nas evoluções, descrições e avaliações do prontuário, a fim de comprovar a execução do pacote, bem como justificar eventuais procedimentos não realizados. Destacamos também a necessidade de precisão nos dados referentes aos profissionais responsáveis pela realização dos procedimentos.</span></strong></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I05_Item_Nivel1"><b>DO INSTRUMENTO DE MEDIÇÃO DE RESULTADO – IMR</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Orientamos a Contratada que é necessário <u><strong>enviar a planilha de IMR</strong></u> onde deve constar em seu cabeçalho a identificação da contratada, a competência/ano e o número do contrato.</p>
+
+<p class="I15_Citacao">7.3.3. A empresa deve encaminhar à SES/DF, pelo e-mail sais.cfcac@saude.df.gov.br, a seguinte documentação:</p>
+
+<p class="I15_Citacao">a) Ofício - sinalizando o quantitativo de pacientes atendidos;</p>
+
+<p class="I15_Citacao">b) Planilha-resumo de faturamento em ordem alfabética;</p>
+
+<p class="I15_Citacao">c) Resultado dos indicadores pactuados, com apresentação de memória de cálculo e evidências;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Informamos que os itens do pacote que não foram realizados nem cobrados não geram glosa; contudo, são considerados para o cálculo de desconto no IMR.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Em relação ao Instrumento de Medição de Resultado – IMR:</p>
+
+{{imr_paragrafos}}
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<table border="1" style="border-collapse:collapse;margin-left:auto;margin-right:auto;">
+	<tbody>
+		<tr>
+			<td colspan="4"><p class="I16_Tabela_Texto_Centralizado"><strong>Indicadores de qualidade mensal - IMR</strong></p></td>
+		</tr>
+		<tr>
+			<td><p class="I16_Tabela_Texto_Centralizado"><strong>Indicador</strong></p></td>
+			<td><p class="I16_Tabela_Texto_Centralizado"><strong>Meta Prevista em Contrato</strong></p></td>
+			<td><p class="I16_Tabela_Texto_Centralizado"><strong>Meta Atingida</strong></p></td>
+			<td><p class="I16_Tabela_Texto_Centralizado"><strong>Desconto</strong></p></td>
+		</tr>
+{{imr_linhas}}
+	</tbody>
+</table>
+
+<p style="text-align:start">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha" style="text-align: start;"><strong>Desconto total decorrente do IMR: {{imr_desconto_pct}} – {{imr_desconto_valor}}.</strong></p>
+
+<p style="text-align:start">&nbsp;</p>
+
+<p class="I05_Item_Nivel1"><b>DA CONSOLIDAÇÃO FINANCEIRA</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<table border="1" cellpadding="4" style="border-collapse:collapse;margin-left:auto;margin-right:auto;width:500px;">
+	<tbody>
+		<tr>
+			<td><p class="I04_Centralizado_14"><strong>COMPETÊNCIA {{competencia}} - {{tipo_conta_curto}}</strong></p></td>
+		</tr>
+	</tbody>
+</table>
+
+<table border="2" cellpadding="4" style="border-collapse:collapse;margin-left:auto;margin-right:auto;width:500px;">
+	<tbody>
+		<tr>
+			<th scope="col"><p class="I03_Centralizado_12"><strong>Valor total apresentado pela Contratada</strong></p></th>
+			<th scope="col"><p class="I03_Centralizado_12"><strong>{{valor_apresentado}}</strong></p></th>
+		</tr>
+		<tr>
+			<td><p class="I03_Centralizado_12"><strong>Valor total glosa técnica </strong></p></td>
+			<td><p class="I03_Centralizado_12"><strong>{{valor_glosa}}</strong></p></td>
+		</tr>
+		<tr>
+			<td><p class="I03_Centralizado_12"><strong>Valor desconto IMR </strong></p></td>
+			<td><p class="I03_Centralizado_12"><strong>{{valor_imr}}</strong></p></td>
+		</tr>
+		<tr>
+			<td><p class="I03_Centralizado_12"><strong>Valor total a pagar</strong></p></td>
+			<td><p class="I03_Centralizado_12"><strong>{{valor_pagar}}</strong></p></td>
+		</tr>
+	</tbody>
+</table>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Após o detalhamento acima, a Subcomissão de Fiscalização dos Editais de Credenciamento de Cirurgias Eletivas, exceto Oftalmologia, <strong>sugere a emissão da nota fiscal no valor de {{valor_pagar}} ({{valor_pagar_extenso}})</strong>, referente aos serviços de Cirurgias Eletivas de <strong>{{especialidade_texto}}</strong> prestados pela Contratada no mês de<strong> {{mes_ano_texto}}</strong>.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Ademais, o valor apresentado neste relatório não exime futuras glosas referente a essa competência, caso verificadas inconsistências posteriores.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Atenciosamente,</p>
+<!-- FIM documento -->
+
+
+<!-- BLOCO rascunho -->
+<p class="I02_Justificado_12"><strong><span style="background-color:#ffff00;">RASCUNHO – a competência ainda tem pendências na auditoria; os valores podem mudar.</span></strong></p>
+<!-- FIM rascunho -->
+
+
+<!-- ============================ ITEM 4: ENTENDIMENTOS ============================
+     Só entram os entendimentos com pelo menos um paciente no mês. {{numero}} é 4.1, 4.2... na ordem.
+     {{listas}} recebe as linhas do bloco "ent_lista" (ex.: "Pacientes com APAC ausente: nº 3 – A.B.C."). -->
+
+<!-- BLOCO ent_lista -->
+		<li class="I02_Justificado_12"><b>{{rotulo}}: </b>{{pacientes}}</li>
+<!-- FIM ent_lista -->
+
+<!-- BLOCO ent_apac -->
+<ul>
+	<li class="I01_Justificado_Recuo_Primeira_Linha"><b><span style="background-color:#ecf0f1;">{{numero}} Ausência ou inconsistência da APAC</span></b>
+	<ul>
+{{listas}}
+	</ul>
+	</li>
+</ul>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Foi identificada a ausência ou inconsistência da APAC nos pacientes acima relacionados.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Ressalta-se que a apresentação da APAC permanece obrigatória para os procedimentos que envolvam a cobrança do risco cirúrgico, por constituir documento integrante da prestação de contas e da comprovação documental da execução contratual.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Conforme entendimento institucional constante do Documento SEI nº 206112288, sua ausência, isoladamente, não implica repercussão financeira automática. A ausência ou inconsistência do documento, contudo, poderá ensejar registro de inconformidade e apuração de eventual descumprimento das obrigações contratuais.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha"><b>Repercussão financeira nesta competência: Não.</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+<!-- FIM ent_apac -->
+
+<!-- BLOCO ent_tcle -->
+<ul>
+	<li class="I01_Justificado_Recuo_Primeira_Linha"><b><span style="background-color:#ecf0f1;">{{numero}} Irregularidade no TCLE</span></b>
+	<ul>
+{{listas}}
+	</ul>
+	</li>
+</ul>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Nos pacientes acima relacionados, foram identificadas irregularidades quanto ao TCLE exigido contratualmente.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Após análise do conjunto documental, verificou-se a efetiva realização do procedimento, sua correspondência com o serviço autorizado e faturado e a regularidade da cobrança. Conforme orientação da SUCOAS constante do Despacho nº 211806296, a irregularidade do TCLE, isoladamente, não enseja glosa do procedimento.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">A ocorrência, contudo, não afasta o descumprimento da obrigação contratual relacionada à apresentação regular do TCLE, devendo a Contratada apresentar os esclarecimentos e/ou documentos pertinentes para seu saneamento, quando cabível. Não sendo possível o saneamento, a ocorrência permanecerá registrada para avaliação quanto à eventual inexecução contratual e adoção das medidas cabíveis.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha"><b>Repercussão financeira nesta competência: Não.</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+<!-- FIM ent_tcle -->
+
+<!-- BLOCO ent_chave -->
+<ul>
+	<li class="I01_Justificado_Recuo_Primeira_Linha"><b><span style="background-color:#ecf0f1;">{{numero}} Procedimentos realizados após o vencimento da chave SISREG</span></b>
+	<ul>
+{{listas}}
+	</ul>
+	</li>
+</ul>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Nos pacientes acima relacionados, foi identificada a realização do procedimento após o vencimento da respectiva chave SISREG de 90 dias.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Sobre a matéria, esta Subcomissão solicitou posicionamento institucional por meio do Memorando nº 41 (197024066), no âmbito do Processo SEI nº 00060-00118724/2026-32. Em resposta, a <strong>Central de Regulação de Cirurgias Eletivas – CERCE</strong> informou não haver, até o momento, fluxo institucional formalizado para renovação da chave ou reinserção do paciente no sistema de regulação quando ultrapassado o prazo de vigência.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Conforme entendimentos da <strong>SUCOAS</strong> (Documento SEI nº 198025027) e da área demandante do contrato, <strong>Gerência de Serviços Cirúrgicos – GESCIR</strong> (198688071), não se mostra adequada a aplicação de glosa financeira exclusivamente em razão da ultrapassagem do prazo de 90 (noventa) dias da chave SISREG, quando comprovada a efetiva prestação do serviço assistencial, especialmente diante da inexistência de fluxo institucional formalizado para renovação da chave ou reinserção do paciente no sistema de regulação.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">O referido entendimento não afasta, contudo, a obrigatoriedade de observância dos prazos e demais regras estabelecidas contratualmente. <strong>A Contratada deverá adotar as medidas necessárias para o adequado acompanhamento das autorizações e organização do fluxo assistencial, de modo a viabilizar a realização dos procedimentos dentro do prazo de validade da chave SISREG, evitando a recorrência de atendimentos após o seu vencimento.</strong> Eventuais situações que impossibilitem o cumprimento do prazo deverão ser devidamente justificadas e documentalmente comprovadas, quando cabível.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>Repercussão financeira nesta competência: Não, exclusivamente em razão do vencimento da chave SISREG.</strong></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+<!-- FIM ent_chave -->
+
+<!-- BLOCO ent_rodape -->
+<p class="I02_Justificado_12"><strong><span style="background-color:#dddddd">As ocorrências relacionadas neste item 4 deverão ser objeto de saneamento pela Contratada, mediante apresentação dos documentos, correções e/ou justificativas pertinentes, quando cabíveis. A ausência de saneamento ou de justificativa suficiente não implicará, por si só, alteração da repercussão financeira definida para a presente competência, mas ensejará o registro da ocorrência e seu encaminhamento à área competente para apuração de eventual descumprimento das obrigações contratuais e avaliação das medidas cabíveis.</span></strong></p>
+
+<p class="I02_Justificado_12">&nbsp;</p>
+<!-- FIM ent_rodape -->
+
+<!-- BLOCO ent_nenhum -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Não foram identificadas, nesta competência, situações enquadradas nos entendimentos institucionais.</p>
+
+<p class="I02_Justificado_12">&nbsp;</p>
+<!-- FIM ent_nenhum -->
+
+
+<!-- ============================ ITEM 5: UM BLOCO POR PACIENTE ============================
+     Todos os pacientes, na ordem e com o número da planilha do hospital. Só iniciais (LGPD).
+     O bloco "paciente_glosa" só entra quando o paciente tem glosa. -->
+
+<!-- BLOCO paciente -->
+<p class="I02_Justificado_12"><b>Paciente nº {{numero}}: {{iniciais}}</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>Análise geral e orientações: </strong>{{analise}}</p>
+{{glosa}}
+<p class="I02_Justificado_12">&nbsp;</p>
+<!-- FIM paciente -->
+
+<!-- BLOCO paciente_glosa -->
+<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>Motivo de glosa: </strong>{{motivo}}</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>Valor total glosado: {{valor}}.</strong></p>
+<!-- FIM paciente_glosa -->
+
+<!-- BLOCO analise_sem_apontamento -->
+Documentação analisada, sem apontamentos.
+<!-- FIM analise_sem_apontamento -->
+
+<!-- BLOCO analise_ver_item4 -->
+Ver item {{itens}}.
+<!-- FIM analise_ver_item4 -->
+
+
+<!-- ============================ ITEM 6: IMR ============================
+     Um parágrafo por indicador, na versão "ok" (sem desconto) ou "desconto".
+     Campos: {{resultado}}, {{numerador}}, {{denominador}}, {{desconto}}, {{mes_ano_texto}}. -->
+
+<!-- BLOCO imr1_ok -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Considerando o indicador <b>Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia</b>, verificou-se que a média geral de espera foi cerca de {{resultado}} dias, mantendo o indicador totalmente conforme, não havendo descontos.</p>
+<!-- FIM imr1_ok -->
+
+<!-- BLOCO imr1_desconto -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Considerando o indicador <b>Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia</b>, verificou-se que a média geral de espera foi cerca de {{resultado}} dias, acima da meta de 30 dias, ficando o indicador não conforme, com desconto de {{desconto}}.</p>
+<!-- FIM imr1_desconto -->
+
+<!-- BLOCO imr2_ok -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">No que se refere ao <strong>Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal</strong>, a Contratada apresentou {{numerador}} registro(s) de ouvidoria. Na competência de {{mes_ano_texto}}, apresentaram, no total, {{denominador}} pacientes, diante disso, a meta foi totalmente conforme, não resultando em descontos.</p>
+<!-- FIM imr2_ok -->
+
+<!-- BLOCO imr2_desconto -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">No que se refere ao <strong>Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal</strong>, a Contratada apresentou {{numerador}} registro(s) de ouvidoria. Na competência de {{mes_ano_texto}}, apresentaram, no total, {{denominador}} pacientes, o que corresponde a {{resultado}}, acima da meta de 3%, resultando em desconto de {{desconto}}.</p>
+<!-- FIM imr2_desconto -->
+
+<!-- BLOCO imr3_ok -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Quanto ao <strong>Percentual de quantidade dos itens do pacote executados</strong>, foram executados {{numerador}} dos {{denominador}} itens previstos ({{resultado}}), a meta atingida foi totalmente conforme e não houve desconto.</p>
+<!-- FIM imr3_ok -->
+
+<!-- BLOCO imr3_desconto -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Quanto ao <strong>Percentual de quantidade dos itens do pacote executados</strong>, foram executados {{numerador}} dos {{denominador}} itens previstos ({{resultado}}), ficando o indicador {{situacao}}, com aplicação do desconto de {{desconto}}.</p>
+<!-- FIM imr3_desconto -->
+
+<!-- BLOCO imr4_ok -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Em relação ao <strong>Percentual de complicações e infecções</strong>, não houve registros de complicações e nem infecções. Dessa forma, a meta foi considerada totalmente conforme, não havendo desconto neste quesito.</p>
+<!-- FIM imr4_ok -->
+
+<!-- BLOCO imr4_ok_com_registro -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Em relação ao <strong>Percentual de complicações e infecções</strong>, houve {{numerador}} registro(s) de complicações ou infecções ({{resultado}}). Dessa forma, a meta foi considerada totalmente conforme, não havendo desconto neste quesito.</p>
+<!-- FIM imr4_ok_com_registro -->
+
+<!-- BLOCO imr4_desconto -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Em relação ao <strong>Percentual de complicações e infecções</strong>, houve {{numerador}} registro(s) de complicações ou infecções ({{resultado}}), acima da meta de 10%. Dessa forma, a meta foi considerada não conforme, com desconto de {{desconto}}.</p>
+<!-- FIM imr4_desconto -->
+
+<!-- BLOCO imr_linha -->
+		<tr>
+			<td><p class="I16_Tabela_Texto_Centralizado"><b>{{indicador}}</b></p></td>
+			<td><p class="I16_Tabela_Texto_Centralizado"><strong>{{meta}}</strong></p></td>
+			<td><p class="I16_Tabela_Texto_Centralizado"><strong>{{situacao}}</strong></p></td>
+			<td><p class="I16_Tabela_Texto_Centralizado"><strong>{{desconto}}</strong></p></td>
+		</tr>
+<!-- FIM imr_linha -->
