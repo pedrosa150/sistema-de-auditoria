@@ -74,6 +74,31 @@ cartoes([
     ("Glosa decidida", brl(glosa_dec), "soma das decisões", "", "content_cut"),
 ])
 
+# ------------------------------------------------------------------ confirmar todos
+# Decisão desatualizada (o apontamento mudou depois de decidido) fica de fora: pede olhar caso a caso.
+confirmaveis = [a for a in pend if not desatualizada_de(a)]
+if confirmaveis:
+    glosa_conf = sum(a["valor_em_risco"] or 0 for a in confirmaveis if DECISAO_PROPOSTA[a["efeito"]] != "aceitar")
+    with st.popover(f"Confirmar o proposto em todos sem decisão ({len(confirmaveis)})", icon=":material/done_all:",
+                    disabled=fechada):
+        st.markdown(f"Grava a decisão proposta pelo sistema em **{len(confirmaveis)} apontamento(s)** sem decisão "
+                    f"(glosa de até **{brl(glosa_conf)}**). As decisões que você já salvou não mudam.")
+        if len(pend) > len(confirmaveis):
+            st.caption(f"{len(pend) - len(confirmaveis)} decisão(ões) desatualizada(s) ficam de fora: decida caso a caso.")
+        if st.button("Confirmar", type="primary", key="conf_todos", icon=":material/check:"):
+            ok, erros = 0, []
+            with st.spinner("Gravando decisões..."):
+                for a in confirmaveis:
+                    try:
+                        servico.decidir(conn, a["atendimento_id"], a, DECISAO_PROPOSTA[a["efeito"]], None, None, P)
+                        ok += 1
+                    except ValueError as e:
+                        erros.append(f"{a['ordem']}. {a['nome']}: {e}")
+            st.session_state["_aviso_val"] = f"{ok} apontamento(s) confirmados com a decisão proposta."
+            if erros:
+                st.session_state["_erros_val"] = erros
+            st.rerun()
+
 # ------------------------------------------------------------------ resumo por regra
 por_regra = {}
 for a in todos:
