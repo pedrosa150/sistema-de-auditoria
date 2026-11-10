@@ -28,6 +28,7 @@ EXTRA_TIPOS = {"tc": "Tomografia de abdome total", "usg": "USG de próstata",
 EFEITO_TXT = {"glosa_total": "Se faltar: glosa total do paciente", "observacao": "Se faltar: só observação",
               "alerta": "Se faltar: alerta para o auditor"}
 COLS_DOC = [0.7, 3.4, 1.5, 0.9]   # Recebido | Documento | Data | Irregular
+DATAS_DIRETAS = ("data_admissao", "data_alta")   # corrigidas direto na seção de datas
 ICONE_OK = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="comprovado"><circle cx="12" cy="12" r="11" '
             'fill="#E3F5E1"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#168821" stroke-width="2.4" '
             'stroke-linecap="round" stroke-linejoin="round"/></svg>')
@@ -206,16 +207,37 @@ with st.container(border=True):
         d_enc = linha_data("Data do encaminhamento",
                            f"{nome_regra('R15')} (1ª consulta em até 15 dias)", "data_encaminhamento")
 
+        # Admissão e alta vêm da planilha, mas vale a data do prontuário: o campo já traz a da planilha
+        # e, se você trocar, a nova data vira uma correção (a original continua registrada).
+        def linha_data_planilha(titulo, usada_em, campo):
+            orig = para_data(at[campo])
+            c1, c2, c3, _ = st.columns(COLS_DOC, vertical_alignment="center")
+            na_planilha = orig.strftime("%d/%m/%Y") if orig else "vazia"
+            c2.markdown(f'<div class="gx-doc">{titulo}</div><div class="gx-doc-sub">Usada em: {usada_em} · '
+                        f'na planilha: {na_planilha}. Se o prontuário trouxer outra data, informe a correta.</div>',
+                        unsafe_allow_html=True)
+            v = c3.date_input(titulo, para_data(corr.get(campo)) or orig, format="DD/MM/YYYY",
+                              key=k(campo, at_id), label_visibility="collapsed")
+            st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
+            return campo, orig, v
+
+        datas_planilha = [
+            linha_data_planilha("Data de admissão", f"{nome_regra('R22')} e tempo de internação", "data_admissao"),
+            linha_data_planilha("Data da alta", f"{nome_regra('R22')} e tempo de internação", "data_alta"),
+        ]
+
         c1, c2, _, _ = st.columns(COLS_DOC, vertical_alignment="center")
-        confere = c1.checkbox("Dados conferem", value=not corr, key=k("confere", at_id),
+        confere = c1.checkbox("Dados conferem", value=not any(c not in DATAS_DIRETAS for c in corr),
+                              key=k("confere", at_id),
                               label_visibility="collapsed")
         c2.markdown('<div class="gx-doc">Dados da planilha conferem com o prontuário</div>'
                     '<div class="gx-doc-sub">Nome, chave, AIH e datas. Desmarque se algo for diferente e '
                     f'informe o correto ({nome_regra("R17")}).</div>', unsafe_allow_html=True)
         novos_corr = {}
         if not confere:
-            campos = st.multiselect("Quais dados estão diferentes no prontuário?", list(CAMPOS_CORRIGIVEIS),
-                                    default=[c for c in corr if c in CAMPOS_CORRIGIVEIS],
+            campos = st.multiselect("Quais dados estão diferentes no prontuário?",
+                                    [c for c in CAMPOS_CORRIGIVEIS if c not in DATAS_DIRETAS],
+                                    default=[c for c in corr if c in CAMPOS_CORRIGIVEIS and c not in DATAS_DIRETAS],
                                     format_func=CAMPOS_CORRIGIVEIS.get, key=k("campos_div", at_id))
             for campo in campos:
                 rotulo = CAMPOS_CORRIGIVEIS[campo]
@@ -233,6 +255,9 @@ with st.container(border=True):
                     c1.markdown(f'<div class="gx-doc-sub" style="padding-top:34px">Na planilha: '
                                 f'{html.escape(str(at[campo] or "vazio"))}</div>', unsafe_allow_html=True)
                     novos_corr[campo] = v.strip() or None
+        for campo, orig, v in datas_planilha:
+            if v and v != orig:
+                novos_corr[campo] = iso(v)
         st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
 
         st.markdown('<div class="gx-grupo" style="margin-top:18px">Informações do atendimento</div>',
