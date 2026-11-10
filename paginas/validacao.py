@@ -8,6 +8,7 @@ import streamlit as st
 from nucleo import servico
 from nucleo.banco import linhas as q
 from nucleo.regras import DECISAO_PROPOSTA, EFEITOS, nome_regra
+from nucleo.saida_analise import MESES
 from ui_comum import aviso_fechada, brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
 
 conn, P = conexao(), params()
@@ -79,10 +80,16 @@ cartoes([
 confirmaveis = [a for a in pend if not desatualizada_de(a)]
 if confirmaveis:
     glosa_conf = sum(a["valor_em_risco"] or 0 for a in confirmaveis if DECISAO_PROPOSTA[a["efeito"]] != "aceitar")
-    with st.popover(f"Confirmar o proposto em todos sem decisão ({len(confirmaveis)})", icon=":material/done_all:",
-                    disabled=fechada):
+    nome_comp = f"{MESES[int(comp['mes']) - 1].capitalize()}/{comp['ano']}"
+    n_total = len({a["atendimento_id"] for a in confirmaveis if a["efeito"] == "glosa_total"})
+    with st.popover(f"Confirmar o proposto em todos sem decisão de {nome_comp} ({len(confirmaveis)})",
+                    icon=":material/done_all:", disabled=fechada):
+        st.markdown(f"### Competência {nome_comp}")
         st.markdown(f"Grava a decisão proposta pelo sistema em **{len(confirmaveis)} apontamento(s)** sem decisão "
                     f"(glosa de até **{brl(glosa_conf)}**). As decisões que você já salvou não mudam.")
+        if n_total:
+            mensagem(f"<b>{n_total} paciente(s) com glosa total proposta</b> (documento geral ausente, por exemplo). "
+                     "Confira se é isso mesmo antes de confirmar.", "alerta")
         if len(pend) > len(confirmaveis):
             st.caption(f"{len(pend) - len(confirmaveis)} decisão(ões) desatualizada(s) ficam de fora: decida caso a caso.")
         if st.button("Confirmar", type="primary", key="conf_todos", icon=":material/check:"):
