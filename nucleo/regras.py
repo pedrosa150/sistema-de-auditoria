@@ -323,24 +323,26 @@ def r11_duplo_j(caso: Caso, ctx: Contexto):
 
 def _consulta_cobrada(caso: Caso, doc_id: str) -> bool:
     """A consulta comprovada por doc_id está entre as consultas cobradas (cobranca.docs_cobrados)?
-    Regra só glosa o que foi cobrado (plano geral 1.2). Não cobrada e fora de prazo: nada (dúvida 26)."""
+    Regra só glosa o que foi cobrado (plano geral 1.2). Não cobrada e fora de prazo: só observação (dúvida 26)."""
     return doc_id in caso.docs_cobrados.get("03.01.01.007-2", [])
 
 
 def r12_segunda_pos_antes_ap(caso: Caso, ctx: Contexto):
-    if caso.pacote.id != 2 or not caso.presente("consulta_pos_2") or not _consulta_cobrada(caso, "consulta_pos_2"):
+    if caso.pacote.id != 2 or not caso.presente("consulta_pos_2"):
         return []
     sig = "03.01.01.007-2"
     pos2 = caso.at.get("data_consulta_pos_2") or (caso.docs.get("consulta_pos_2") or {}).get("data_documento")
     from .calculo import para_data
     ap = caso.at.get("data_resultado_ap") or (caso.docs.get("anatomopatologico") or {}).get("data_documento")
     pos2, ap = para_data(pos2), para_data(ap)
-    if pos2 and ap and pos2 < ap:
-        return [Apontamento("R12", "glosa_item",
-                            f"2ª consulta pós ({pos2:%d/%m/%Y}) anterior ao resultado do AP ({ap:%d/%m/%Y}).",
-                            "cl. 4.3.4.2.5", item_sigtap=sig, qtd=1,
-                            valor_em_risco=_unit(ctx, caso, sig), docs=["consulta_pos_2"])]
-    return []
+    if not (pos2 and ap and pos2 < ap):
+        return []
+    msg = f"2ª consulta pós ({pos2:%d/%m/%Y}) anterior ao resultado do AP ({ap:%d/%m/%Y})."
+    if not _consulta_cobrada(caso, "consulta_pos_2"):
+        return [Apontamento("R12", "observacao", msg[:-1] + "; consulta não cobrada, sem glosa.", "cl. 4.3.4.2.5",
+                            detalhe="nao_cobrada", docs=["consulta_pos_2"])]
+    return [Apontamento("R12", "glosa_item", msg, "cl. 4.3.4.2.5", item_sigtap=sig, qtd=1,
+                        valor_em_risco=_unit(ctx, caso, sig), docs=["consulta_pos_2"])]
 
 
 def r13_vasectomia_pos_15(caso: Caso, ctx: Contexto):
@@ -356,13 +358,15 @@ def r13_vasectomia_pos_15(caso: Caso, ctx: Contexto):
 
 def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
     pre, cir = caso.at.get("data_consulta_pre"), caso.at.get("data_admissao")
-    if pre and cir and pre > cir and caso.presente("anamnese_pre") and _consulta_cobrada(caso, "anamnese_pre"):
-        sig = "03.01.01.007-2"
-        return [Apontamento("R14", "glosa_item",
-                            f"Consulta pré-op ({pre:%d/%m/%Y}) posterior à cirurgia ({cir:%d/%m/%Y}).",
-                            "lógica do fluxo + HUEB", item_sigtap=sig, qtd=1,
-                            valor_em_risco=_unit(ctx, caso, sig), docs=["anamnese_pre"])]
-    return []
+    if not (pre and cir and pre > cir and caso.presente("anamnese_pre")):
+        return []
+    msg = f"Consulta pré-op ({pre:%d/%m/%Y}) posterior à cirurgia ({cir:%d/%m/%Y})."
+    if not _consulta_cobrada(caso, "anamnese_pre"):
+        return [Apontamento("R14", "observacao", msg[:-1] + "; consulta não cobrada, sem glosa.",
+                            "lógica do fluxo + HUEB", detalhe="nao_cobrada", docs=["anamnese_pre"])]
+    sig = "03.01.01.007-2"
+    return [Apontamento("R14", "glosa_item", msg, "lógica do fluxo + HUEB", item_sigtap=sig, qtd=1,
+                        valor_em_risco=_unit(ctx, caso, sig), docs=["anamnese_pre"])]
 
 
 def r15_prazos(caso: Caso, ctx: Contexto):

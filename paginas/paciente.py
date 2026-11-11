@@ -533,7 +533,7 @@ aps = servico.apontamentos(conn, at_id)
 decs = servico.decisoes(conn, at_id)
 COR_EFEITO = {"glosa_total": "var(--gx-vermelho)", "glosa_item": "var(--gx-vermelho)", "bloqueio": "var(--gx-vermelho)",
               "alerta": "var(--gx-amarelo)", "observacao": "var(--gx-azul)"}
-SITUACAO = {"glosar": ("Glosado", "erro"), "aceitar": ("Aceito", "ok"), "sobrestar": ("Sobrestado", "alerta")}
+SITUACAO = {"glosar": ("Glosado", "erro"), "aceitar": ("Aceito", "ok")}
 if aps:
     blocos = []
     for a in aps:

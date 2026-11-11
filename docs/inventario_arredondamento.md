@@ -12,6 +12,13 @@ Classificação:
   (pendência 0.9): em que ponto e de que modo o valor é arredondado.
 - **Entrada**: arredonda um valor que vem de fora (planilha). Pode cortar dado em silêncio.
 
+## Decisões do Pedro (11/11/2026)
+
+- **I1 e I2 (desconto e a pagar):** empate arredonda **para cima**, na tela e na planilha. Implementado em
+  `nucleo/imr.py` com `Decimal` e `ROUND_HALF_UP`; a saída 1 já usava o `ROUND` do Excel, que faz o mesmo.
+- **I3 a I6 (comparação do IMR com a meta):** mantido como está, com o percentual em 2 casas antes de comparar
+  ("nesse caso você fez certo"). Se a intenção for comparar com o valor exato, é uma linha por indicador.
+
 ## Inevitáveis: confirmar com o Pedro (pendência 0.9)
 
 | # | Onde | Conta | Hoje | Referência |

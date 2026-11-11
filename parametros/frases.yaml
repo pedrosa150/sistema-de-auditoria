@@ -2,7 +2,7 @@
 # {valor} é sempre preenchido pelo cálculo, nunca digitado.
 
 # Um nome por documento, usado tanto na lista "A Contratada encaminhou..." quanto nas
-# frases de glosa e de sobrestado. genero: f ou m (concorda "encaminhada/encaminhado").
+# frases de glosa. genero: f ou m (concorda "encaminhada/encaminhado").
 nomes_documentos:
   anamnese_pre: {texto: a consulta pré-operatória, genero: f}
   pre_anestesica: {texto: a pré-anestésica, genero: f}
@@ -34,6 +34,9 @@ glosa_irregular: "{documento} apresenta irregularidade ({motivo}), gerando glosa
 glosa_cardiologista: "O Risco Cirúrgico não foi realizado por médico com especialidade em cardiologia, gerando glosa do valor deste item ({valor})."
 glosa_ap_antes: "A segunda consulta pós-operatória é anterior ao resultado do anatomopatológico, gerando glosa do valor deste item ({valor})."
 glosa_pre_depois: "A consulta pré-operatória tem data posterior à cirurgia, gerando glosa do valor deste item ({valor})."
+# Mesmas situações, com a consulta NÃO cobrada: só observação, sem glosa (dúvida 26, Pedro 11/11/2026).
+obs_ap_antes_nao_cobrada: "- A segunda consulta pós-operatória é anterior ao resultado do anatomopatológico. Como não foi cobrada, não gera glosa."
+obs_pre_depois_nao_cobrada: "- A consulta pré-operatória tem data posterior à cirurgia. Como não foi cobrada, não gera glosa."
 glosa_excedente: "O valor cobrado é superior ao valor contratual do pacote, gerando glosa da diferença ({valor})."
 glosa_oci_vasectomia: "Foi cobrada OCI de risco cirúrgico, que não faz parte do pacote de vasectomia, gerando glosa ({valor})."
 glosa_quantidade: "{descricao}; glosa do excedente ({valor})."
@@ -48,4 +51,3 @@ sisreg_ausente: "- A Contratada não encaminhou a folha de rosto do SISREG com a
 doc_glosa_total: "- O {documento} não foi encaminhado ou está irregular, o que ocasionou glosa total do valor cobrado ({valor})."
 menor_idade: "- Paciente menor de 18 anos (cl. 4.3.5.2), o que ocasionou glosa total do valor cobrado ({valor})."
 doc_geral_ausente: "- {documento}: {status}."
-sobrestado: "- Valor de {valor} sobrestado até o envio de {item}."

@@ -60,7 +60,7 @@ confirmado pelo Google. A lista é conferida a cada clique: desativar alguém co
 | --- | --- | --- |
 | 1 | Competências | Importa o Excel, mostra prévia editável com erros, confere o total e grava |
 | 2 | Conferência | Lista de pacientes e página de cada um: checklist (recebido/irregular e data), datas e conferência com o prontuário, itens cobrados, extras e observação. "Salvar" mantém em conferência; "Concluir conferência" marca conferido |
-| 3–4 | Validação | Roda as regras, lista apontamentos; o auditor glosa/aceita/sobrestá (justificativa obrigatória quando contraria o proposto); ação em lote |
+| 3–4 | Validação | Roda as regras, lista apontamentos; o auditor glosa ou aceita (justificativa obrigatória quando contraria o proposto); ação em lote |
 | 5 | Fechamento | IMR com memória de cálculo, totais, conferência cruzada saída 1 × GACAC, exportação; fechar trava a competência (reabrir pede justificativa) e faz backup do banco |
 
 ## Estrutura
@@ -92,7 +92,7 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
 ## Decisões de implementação que vale revisar
 
 - **R00 (nova):** paciente não conferido vira *bloqueio*. Sem isso, um paciente sem checklist geraria glosa de tudo.
-- **Sobrestado** sai do aprovado (coluna V = cobrado − glosa − sobrestado). O plano dizia V = S − U.
+- **Sobrestado** saiu do sistema (dúvida 23, decisão do Pedro em 11/11/2026): a decisão é só glosar ou aceitar.
 - **Extras** entram no "VALOR EMPRESA" (coluna S) e aparecem como linhas extras no bloco da GACAC.
 - **R05 × R06 × R11:** um item faltante gera só um apontamento — R06 se o documento estava irregular, R11 para o duplo J, R05 nos demais.
 - **R15:** como a entrada não tem data dos exames, o prazo consulta → cirurgia usa 30 dias (15 + 15).
@@ -118,7 +118,8 @@ Pendências de negócio do plano de correção (não implementadas até haver re
 21. **IMR 1:** a média conta todos os pacientes ou só os que têm as duas datas? Dias negativos contam como zero?
     Hoje o IMR 1 divide pelos que têm data e zera negativos; a coluna I da saída 1 divide por todos e mantém negativos.
 22. **Datas:** a data da descrição cirúrgica deve substituir a de admissão nos prazos?
-23. **Sobrestado na saída 1:** coluna nova ou linha no rodapé? Hoje S − U ≠ V quando há sobrestado.
+23. ~~Sobrestado na saída 1~~ **Resolvida (11/11/2026):** o sobrestado saiu do sistema.
+26. ~~Consulta fora de prazo e não cobrada~~ **Resolvida (11/11/2026):** a R12/R14 só gera observação, sem glosa.
 24. **Valor da AIH:** vem da planilha, é digitado ou a coluna R sai do modelo?
 
 25. **Valor total da cl. 5.1.** Σ qtd anual × valor por paciente dá **R$ 4.557.697,45**. O planejamento cita
@@ -139,7 +140,7 @@ Pendências de negócio do plano de correção (não implementadas até haver re
 
   O teste revalida uma cópia do banco do retrato com as regras atuais e compara centavo a centavo.
 - **Fase 6:** uso em paralelo com a planilha manual.
-- Itens da v2 (seção 11): sobrestados entre competências, leitura do PDF, preço automático dos extras, multiusuário.
+- Itens da v2 (seção 11): leitura do PDF, preço automático dos extras, multiusuário.
 
 ## LGPD
 

@@ -63,9 +63,9 @@ def retratar(caminho_db: Path, rotulo: str, destino: Path) -> Path:
                 item[chave] = banco.linhas(conn, sql, (at_id,))
             r = l.resultado
             item["resultado"] = {
-                "total_cobrado": r.total_cobrado, "glosa": r.glosa, "sobrestado": r.sobrestado,
+                "total_cobrado": r.total_cobrado, "glosa": r.glosa,
                 "aprovado": r.aprovado, "glosa_total": r.glosa_total, "glosa_qtd": r.glosa_qtd,
-                "sobrestado_qtd": r.sobrestado_qtd, "realizados": l.realizados, "previstos": l.previstos,
+                "realizados": l.realizados, "previstos": l.previstos,
                 "pendentes": l.pendentes, "bloqueios": l.bloqueios, "orfas": l.orfas,
             }
             item["observacao"] = l.observacao
@@ -74,7 +74,7 @@ def retratar(caminho_db: Path, rotulo: str, destino: Path) -> Path:
         retrato = {
             "competencia": comp,
             "versao_regras_no_banco": (banco.linha(conn, "SELECT valor FROM meta WHERE chave='versao_regras'") or {}).get("valor"),
-            "totais": {"n": t.n, "cobrado": t.cobrado, "glosado": t.glosado, "sobrestado": t.sobrestado,
+            "totais": {"n": t.n, "cobrado": t.cobrado, "glosado": t.glosado,
                        "aprovado": t.aprovado, "pendentes": t.pendentes, "bloqueios": t.bloqueios, "orfas": t.orfas},
             "imr": {"percentual": imr.percentual, "desconto": imr.desconto, "a_pagar": imr.a_pagar,
                     "indicadores": [{"id": i.id, "numerador": i.numerador, "denominador": i.denominador,

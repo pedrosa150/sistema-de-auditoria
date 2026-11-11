@@ -52,7 +52,7 @@ def _decisao_efetiva(ap: Apontamento, decisoes: dict[str, dict]) -> str | None:
 
 def _valor(ap: Apontamento, decisoes: dict[str, dict]) -> float:
     d = decisoes.get(ap.chave)
-    if d and not d.get("orfa") and not d.get("desatualizada") and d.get("decisao") in ("glosar", "sobrestar"):
+    if d and not d.get("orfa") and not d.get("desatualizada") and d.get("decisao") == "glosar":
         return float(d.get("valor_final") or 0)
     return ap.valor_em_risco
 
@@ -126,7 +126,7 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
                 continue
             valor = brl(_valor(a, decisoes))
             descricao = a.mensagem.rstrip(".")
-            if a.regra in especiais:
+            if a.regra in especiais and a.efeito == "glosa_item":
                 linhas.append(f[especiais[a.regra]].format(valor=valor))
             elif a.regra == "R06" and a.docs:
                 doc = a.docs[0]
@@ -144,13 +144,12 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
                 # qualquer outra glosa decidida (inclusive alertas glosados pelo auditor) também vai para o texto
                 linhas.append(f["glosa_generica"].format(regra=nome_regra(a.regra), descricao=descricao, valor=valor))
 
-        for a in apontamentos:
-            if _decisao_efetiva(a, decisoes) == "sobrestar":
-                itens = _juntar([_nome(p, d)[0] for d in a.docs]) or nome_regra(a.regra).lower()
-                linhas.append(f["sobrestado"].format(valor=brl(_valor(a, decisoes)), item=itens))
 
+    nao_cobrada = {"R12": "obs_ap_antes_nao_cobrada", "R14": "obs_pre_depois_nao_cobrada"}
     for a in apontamentos:
-        if a.regra == "R17":
+        if a.regra in nao_cobrada and a.efeito == "observacao":   # dúvida 26: consulta não cobrada, só registra
+            linhas.append(f[nao_cobrada[a.regra]])
+        elif a.regra == "R17":
             if a.detalhe == "aih_planilha":
                 linhas.append(f["aih_divergente"])
             else:

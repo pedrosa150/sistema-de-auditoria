@@ -360,7 +360,7 @@ def total_cobrado_atendimento(conn, at_id: int) -> float:
 
 
 def limite_da_decisao(conn, at_id: int, ap: dict) -> float:
-    """Maior valor que se pode glosar ou sobrestar num apontamento (plano M2): o valor em risco;
+    """Maior valor que se pode glosar num apontamento (plano M2): o valor em risco;
     em alertas, que não têm valor próprio, o total cobrado do paciente."""
     return float(ap["valor_em_risco"]) if ap["valor_em_risco"] else total_cobrado_atendimento(conn, at_id)
 
@@ -369,9 +369,16 @@ def precisa_justificativa(efeito: str, decisao: str) -> bool:
     return DECISAO_PROPOSTA.get(efeito) != decisao
 
 
+# Decisões possíveis. "sobrestar" saiu do sistema (dúvida 23, Pedro 11/11/2026); o banco ainda aceita o valor
+# porque o esquema do SQLite está congelado na migração 10, mas o serviço recusa.
+DECISOES = ("glosar", "aceitar")
+
+
 def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None = None,
             justificativa: str | None = None, p: Parametros | None = None, por: str | None = None) -> None:
     _exigir_aberta_do_atendimento(conn, at_id)
+    if decisao not in DECISOES:
+        raise ValueError(f"Decisão inválida: {decisao!r}. Use glosar ou aceitar.")
     if ap["efeito"] == "bloqueio":
         raise ValueError("Bloqueios não são decididos: corrija o dado.")
     if precisa_justificativa(ap["efeito"], decisao) and not (justificativa or "").strip():
@@ -484,7 +491,6 @@ class Totais:
     n: int
     cobrado: float
     glosado: float
-    sobrestado: float
     aprovado: float
     pendentes: int
     bloqueios: int
@@ -501,7 +507,6 @@ def totais(linhas_: list[LinhaAnalise], conn=None, comp_id=None) -> Totais:
         n=len(linhas_),
         cobrado=round(sum(l.resultado.total_cobrado for l in linhas_), 2),
         glosado=round(sum(l.resultado.glosa for l in linhas_), 2),
-        sobrestado=round(sum(l.resultado.sobrestado for l in linhas_), 2),
         aprovado=round(sum(l.resultado.aprovado for l in linhas_), 2),
         pendentes=sum(l.pendentes for l in linhas_),
         bloqueios=sum(l.bloqueios for l in linhas_),

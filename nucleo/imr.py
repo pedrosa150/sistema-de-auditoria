@@ -6,9 +6,13 @@ atuais, que comparam uma fração (0,067) com um percentual (3).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 
 from .calculo import Caso, itens_realizados
 from .parametros import Parametros
+
+
+CENTAVO = Decimal("0.01")
 
 
 @dataclass
@@ -36,12 +40,16 @@ class ResultadoIMR:
 
     @property
     def desconto(self) -> float:
-        return round(self.aprovado * self.percentual, 2)
+        # Fração de centavo inevitável (inventário I1). Pedro, 11/11/2026: empate arredonda para cima,
+        # como o ROUND do Excel que a saída 1 grava. Conta em Decimal a partir do texto dos valores,
+        # para o empate não sumir no erro binário do float.
+        exato = Decimal(repr(round(self.aprovado, 2))) * Decimal(repr(self.percentual))
+        return float(exato.quantize(CENTAVO, rounding=ROUND_HALF_UP))
 
     @property
     def a_pagar(self) -> float:
         # Mesmo arredondamento da aba jul/26 do HUEB: ROUND(W48,2)-ROUND(W50,2)
-        return round(round(self.aprovado, 2) - self.desconto, 2)
+        return float(Decimal(repr(round(self.aprovado, 2))) - Decimal(repr(self.desconto)))
 
 
 def dias_consulta_cirurgia(caso: Caso) -> int | None:

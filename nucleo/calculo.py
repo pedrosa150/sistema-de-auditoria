@@ -192,16 +192,13 @@ def itens_realizados(caso: Caso) -> int:
 class Resultado:
     total_cobrado: float
     glosa: float
-    sobrestado: float
     glosa_total: bool
     glosa_qtd: dict[str, int]        # sigtap -> qtd glosada (para a GACAC)
-    sobrestado_qtd: dict[str, int]
     glosa_valor: dict[str, float] = field(default_factory=dict)       # sigtap -> valor decidido
-    sobrestado_valor: dict[str, float] = field(default_factory=dict)
 
     @property
     def aprovado(self) -> float:
-        return round(self.total_cobrado - self.glosa - self.sobrestado, 2)
+        return round(self.total_cobrado - self.glosa, 2)
 
 
 def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
@@ -210,15 +207,14 @@ def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
     (plano geral 1.4; mesmo critério de servico.decisao_vigente)."""
     total = caso.total_cobrado
     validas = [d for d in decisoes if not d.get("orfa") and not d.get("desatualizada")]
-    glosar = [d for d in validas if d["decisao"] == "glosar"]
-    sobrestar = [d for d in validas if d["decisao"] == "sobrestar"]
+    glosar = [d for d in validas if d["decisao"] == "glosar"]   # sobrestar saiu do sistema (dúvida 23)
 
     if any(d["regra"] in REGRAS_GLOSA_TOTAL for d in glosar):
         qtd = dict(caso.cobrados)
         for e in caso.extras:   # extras sem SIGTAP entram pela chave EXTRA-{tipo} (plano A1)
             chave = chave_extra(e)
             qtd[chave] = qtd.get(chave, 0) + int(e.get("qtd") or 1)
-        return Resultado(total, total, 0.0, True, qtd, {})
+        return Resultado(total, total, True, qtd)
 
     def somar(lista):
         qtd: dict[str, int] = {}
@@ -232,10 +228,8 @@ def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
         return qtd, valor
 
     glosa = min(total, round(sum(float(d.get("valor_final") or 0) for d in glosar), 2))
-    sobre = min(round(total - glosa, 2), round(sum(float(d.get("valor_final") or 0) for d in sobrestar), 2))
     gq, gv = somar(glosar)
-    sq, sv = somar(sobrestar)
-    return Resultado(total, glosa, sobre, False, gq, sq, gv, sv)
+    return Resultado(total, glosa, False, gq, gv)
 
 
 def chave_extra(e: dict) -> str:

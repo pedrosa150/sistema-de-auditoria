@@ -47,6 +47,13 @@ def test_1_2_consulta_pre_nao_cobrada_nao_e_glosada():
     g = glosas_por_regra(conn, at["id"])
     assert "R14" not in g
     assert g.get("R12") == pytest.approx(100.0)
+    # dúvida 26: não cobrada gera só observação, sem valor
+    obs = [a for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R14"]
+    assert [(a["efeito"], a["valor_em_risco"]) for a in obs] == [("observacao", 0)]
+    rascunho = next(a for a in servico.atendimentos(conn, at["competencia_id"]) if a["id"] == at["id"])["observacao_rascunho"]
+    assert "consulta pré-operatória tem data posterior à cirurgia. Como não foi cobrada, não gera glosa" in rascunho
+    linha_obs = next(l for l in rascunho.splitlines() if "pré-operatória tem data posterior" in l)
+    assert "R$" not in linha_obs
 
 
 def test_1_2_consulta_pre_cobrada_continua_glosada():
@@ -61,6 +68,8 @@ def test_1_2_segunda_pos_nao_cobrada_nao_e_glosada():
     assert "consulta_pos_2" not in caso.docs_cobrados[CONSULTA]
     g = glosas_por_regra(conn, at["id"])
     assert "R12" not in g and g.get("R14") == pytest.approx(100.0)
+    obs = [a for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R12"]
+    assert [a["efeito"] for a in obs] == ["observacao"]
 
 
 # ------------------------------------------------------------------ 1.3  alerta falso da R08 "soma_itens"
@@ -144,3 +153,22 @@ def test_1_10_mudar_parametro_revalida_e_comentario_nao(tmp_path):
     p2 = carregar(pasta)
     assert p2.assinatura != P.assinatura
     assert servico.atualizar_regras(conn, p2) == 1
+
+
+# ------------------------------------------------------------------ desconto do IMR: empate para cima
+def test_desconto_imr_empate_arredonda_para_cima():
+    from nucleo.imr import Indicador, ResultadoIMR
+
+    def resultado(aprovado, pct):
+        ind = Indicador(1, "x", "x", 0, 0, 0, "%", False, pct, "")
+        return ResultadoIMR([ind], aprovado)
+
+    # 1.000,25 × 1% = 10,0025 → 10,00 (não é empate)
+    assert resultado(1000.25, 0.01).desconto == 10.00
+    # 1.000,50 × 1% = 10,005 → empate: para cima, 10,01 (o round do Python dava 10,0 ou 10,01 conforme o binário)
+    assert resultado(1000.50, 0.01).desconto == 10.01
+    assert resultado(1000.50, 0.01).a_pagar == 990.49
+    # 1.234,50 × 3% = 37,035 → 37,04
+    assert resultado(1234.50, 0.03).desconto == 37.04
+    # Agosto/26: 2% sobre 369.524,45 = 7.390,489 → 7.390,49
+    assert resultado(369524.45, 0.02).desconto == 7390.49

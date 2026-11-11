@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS decisao (
     atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
     chave_apontamento TEXT NOT NULL,
     regra TEXT NOT NULL,
-    decisao TEXT NOT NULL,          -- glosar, aceitar, sobrestar
+    decisao TEXT NOT NULL,          -- glosar, aceitar (sobrestar: legado, recusado pelo serviço)
     item_sigtap TEXT,
     qtd INTEGER DEFAULT 0,
     valor_final REAL DEFAULT 0,

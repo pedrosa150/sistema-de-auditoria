@@ -143,7 +143,7 @@ def test_c2_extras_removido_e_novo():
     assert a["id"] not in [d["id"] for d in depois] and depois[1]["tipo"] == "uti"
 
 
-def test_a1_gacac_bate_com_valor_editado_alerta_glosado_e_extra_sobrestado():
+def test_a1_gacac_bate_com_valor_editado_alerta_glosado_e_extra_glosado():
     conn, cid = competencia(linha("PRO", PROSTATA, 7570.78, "2", "22", internacao_dias=1),   # internação curta
                             linha("URE", URETER, 8459.84, "3", "33", internacao_dias=2))
     pro, ure = atendimento(conn, cid, "PRO"), atendimento(conn, cid, "URE")
@@ -157,18 +157,29 @@ def test_a1_gacac_bate_com_valor_editado_alerta_glosado_e_extra_sobrestado():
     servico.decidir(conn, pro["id"], aps["R16"], "glosar", valor_final=300.0,               # alerta glosado
                     justificativa="sem justificativa no prontuário", p=P)
     for ap in servico.apontamentos(conn, ure["id"]):
-        if ap["regra"] == "R18":                                                            # extra sobrestado
-            servico.decidir(conn, ure["id"], ap, "sobrestar", justificativa="aguardando laudo", p=P)
+        if ap["regra"] == "R18":                                                            # extra sem justificativa
+            servico.decidir(conn, ure["id"], ap, "glosar", p=P)
         elif ap["efeito"] != "bloqueio":
             servico.decidir(conn, ure["id"], ap, DECISAO_PROPOSTA[ap["efeito"]], p=P)
     linhas_ = servico.analise(conn, cid, P)
     t = servico.totais(linhas_)
     blocos = saida_gacac.montar(linhas_, P, REF)
-    assert t.sobrestado == pytest.approx(138.63)
-    assert t.glosado == pytest.approx(20.0 + 300.0 + 29.84)
+    assert t.glosado == pytest.approx(20.0 + 300.0 + 29.84 + 138.63)
     assert saida_gacac.total_aprovado(blocos) == pytest.approx(t.aprovado)
     assert sum(b.total("valor_glosado") for b in blocos) == pytest.approx(t.glosado)
-    assert sum(b.total("valor_sobrestado") for b in blocos) == pytest.approx(t.sobrestado)
+
+
+
+def test_sobrestar_saiu_do_sistema():
+    """Dúvida 23 (Pedro, 11/11/2026): só glosar ou aceitar."""
+    conn, cid = competencia(linha("PRO", PROSTATA, 7570.78, "2", "22", internacao_dias=2))
+    pro = atendimento(conn, cid, "PRO")
+    conferir(conn, pro, ausentes=("anatomopatologico",))
+    servico.validar_competencia(conn, cid, P, hoje=HOJE)
+    ap = next(a for a in servico.apontamentos(conn, pro["id"]) if a["regra"] == "R05")
+    with pytest.raises(ValueError, match="Decisão inválida"):
+        servico.decidir(conn, pro["id"], ap, "sobrestar", justificativa="aguardando laudo", p=P)
+    assert not hasattr(servico.totais(servico.analise(conn, cid, P)), "sobrestado")
 
 
 # ---- A6: glosa proposta da tela do paciente usa os apontamentos (plano 3.4)

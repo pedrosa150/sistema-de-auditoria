@@ -2,7 +2,7 @@
 
 O texto-base é fixo (parametros/relatorio_base.html). Este módulo só junta os dados que a auditoria já
 gerou e troca as marcações {{campo}} do modelo. Campo sem valor sai em amarelo, como no modelo original.
-Só "conta regular" nesta versão; o sobrestado não entra no relatório.
+Só "conta regular". O sobrestado saiu do sistema (dúvida 23, Pedro 11/11/2026).
 """
 from __future__ import annotations
 

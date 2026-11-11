@@ -27,7 +27,6 @@ cartoes([
     ("Glosado", brl(t.glosado),
      f"decidido pelo auditor · + {brl(t.glosa_pendente)} proposto aguardando decisão" if t.glosa_pendente
      else "decidido pelo auditor", "erro" if t.glosado else "ok", "content_cut"),
-    ("Sobrestado", brl(t.sobrestado), "aguardando documento", "alerta" if t.sobrestado else "neutro", "pause_circle"),
     ("Aprovado", brl(t.aprovado), "antes do IMR", "", "verified"),
     (f"Desconto IMR ({pct})", brl(imr.desconto), "indicadores fora da meta" if imr.desconto else "metas cumpridas",
      "alerta" if imr.desconto else "ok", "percent"),

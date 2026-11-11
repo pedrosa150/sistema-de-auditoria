@@ -38,21 +38,18 @@ class LinhaGacac:
     valor_apresentado: float = 0.0
     qtd_glosada: int = 0
     valor_glosado: float = 0.0
-    qtd_sobrestada: int = 0
-    valor_sobrestado: float = 0.0
 
     @property
     def qtd_aprovada(self) -> int:
-        return self.qtd_apresentada - self.qtd_glosada - self.qtd_sobrestada
+        return self.qtd_apresentada - self.qtd_glosada
 
     @property
     def valor_aprovado(self) -> float:
-        return round(self.valor_apresentado - self.valor_glosado - self.valor_sobrestado, 2)
+        return round(self.valor_apresentado - self.valor_glosado, 2)
 
     @property
     def vazia(self) -> bool:
-        return not (self.qtd_apresentada or abs(self.valor_apresentado) > 0.005 or abs(self.valor_glosado) > 0.005
-                    or abs(self.valor_sobrestado) > 0.005)
+        return not (self.qtd_apresentada or abs(self.valor_apresentado) > 0.005 or abs(self.valor_glosado) > 0.005)
 
 
 @dataclass
@@ -68,7 +65,7 @@ class BlocoGacac:
 def montar(linhas_: list[LinhaAnalise], p: Parametros, data_ref: date) -> list[BlocoGacac]:
     """Resumo por SIGTAP a partir das MESMAS decisões da saída 1 (plano A1).
 
-    Glosa e sobrestado por item = soma do valor decidido para aquele SIGTAP.
+    Glosa por item = soma do valor decidido para aquele SIGTAP.
     O que não pertence a nenhum item (R08, alertas glosados, diferença entre o valor
     cobrado e a soma dos itens) vai para a linha "Glosas sem item específico".
     Assim o aprovado da GACAC é sempre igual ao da saída 1.
@@ -118,17 +115,11 @@ def montar(linhas_: list[LinhaAnalise], p: Parametros, data_ref: date) -> list[B
                 lg.valor_glosado += v
                 lg.qtd_glosada += res.glosa_qtd.get(sig, 0) if lg is not sem_item else 0
             sem_item.valor_glosado += round(res.glosa - sum(res.glosa_valor.values()), 2)
-            for sig, v in res.sobrestado_valor.items():
-                lg = mapa.get(sig) or sem_item
-                lg.valor_sobrestado += v
-                lg.qtd_sobrestada += res.sobrestado_qtd.get(sig, 0) if lg is not sem_item else 0
-            sem_item.valor_sobrestado += round(res.sobrestado - sum(res.sobrestado_valor.values()), 2)
 
         linhas_bloco = list(mapa.values()) + ([] if sem_item.vazia else [sem_item])
         for lg in linhas_bloco:
             lg.valor_apresentado = round(lg.valor_apresentado, 2)
             lg.valor_glosado = round(lg.valor_glosado, 2)
-            lg.valor_sobrestado = round(lg.valor_sobrestado, 2)
         blocos.append(BlocoGacac(pac.id, pac.titulo_gacac, linhas_bloco))
     return blocos
 
@@ -141,8 +132,7 @@ def exportar(blocos: list[BlocoGacac], titulo: str) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "GACAC"
-    tem_sobrestado = any(l.qtd_sobrestada or l.valor_sobrestado for b in blocos for l in b.linhas)
-    cols = COLUNAS + (["Quantidade Sobrestada", "Valor Sobrestado"] if tem_sobrestado else [])
+    cols = COLUNAS
     ncol = len(cols)
     ws.cell(1, 1, titulo).font = Font(bold=True, size=12)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=ncol)
@@ -165,27 +155,24 @@ def exportar(blocos: list[BlocoGacac], titulo: str) -> bytes:
         for l in b.linhas:
             vals = [l.sigtap, l.descricao, l.valor_apresentado, l.qtd_apresentada, l.qtd_glosada,
                     l.valor_glosado, l.qtd_aprovada, l.valor_aprovado]
-            if tem_sobrestado:
-                vals += [l.qtd_sobrestada, l.valor_sobrestado]
             for i, v in enumerate(vals, start=1):
                 c = ws.cell(r, i, v)
                 c.border = BORDA
-                if i in (3, 6, 8, 10):
+                if i in (3, 6, 8):
                     c.number_format = FMT_BRL
             r += 1
         fim = r - 1
         ws.cell(r, 1, "TOTAL").font = Font(bold=True)
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=2)
-        for i, letra in ((3, "C"), (4, "D"), (5, "E"), (6, "F"), (7, "G"), (8, "H")) + (
-                ((9, "I"), (10, "J")) if tem_sobrestado else ()):
+        for i, letra in ((3, "C"), (4, "D"), (5, "E"), (6, "F"), (7, "G"), (8, "H")):
             c = ws.cell(r, i, f"=SUM({letra}{inicio}:{letra}{fim})")
             c.font = Font(bold=True)
-            if i in (3, 6, 8, 10):
+            if i in (3, 6, 8):
                 c.number_format = FMT_BRL
         for col in range(1, ncol + 1):
             ws.cell(r, col).border = BORDA
         r += 3
-    larguras = [16, 60, 18, 14, 14, 16, 14, 18, 14, 16]
+    larguras = [16, 60, 18, 14, 14, 16, 14, 18]
     for i, w in enumerate(larguras[:ncol], start=1):
         ws.column_dimensions[chr(64 + i)].width = w
     buf = io.BytesIO()

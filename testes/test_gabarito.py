@@ -27,8 +27,8 @@ from nucleo.parametros import carregar   # noqa: E402
 
 ROTULO = "07/2026"
 BASE = ROTULO.replace("/", "-")
-CAMPOS_RESULTADO = ["total_cobrado", "glosa", "sobrestado", "aprovado", "glosa_total", "glosa_qtd",
-                    "sobrestado_qtd", "realizados", "previstos", "pendentes", "bloqueios", "orfas"]
+CAMPOS_RESULTADO = ["total_cobrado", "glosa", "aprovado", "glosa_total", "glosa_qtd",
+                    "realizados", "previstos", "pendentes", "bloqueios", "orfas"]
 
 
 def _pasta() -> Path | None:
@@ -72,9 +72,9 @@ def diferencas(pasta: Path) -> list[str]:
                     if aps_antes[chave][campo] != aps_atuais[chave][campo]:
                         out.append(f"{rot}: {chave} {campo}: {aps_antes[chave][campo]!r} -> {aps_atuais[chave][campo]!r}")
             r = l.resultado
-            atual = {"total_cobrado": r.total_cobrado, "glosa": r.glosa, "sobrestado": r.sobrestado,
+            atual = {"total_cobrado": r.total_cobrado, "glosa": r.glosa,
                      "aprovado": r.aprovado, "glosa_total": r.glosa_total, "glosa_qtd": r.glosa_qtd,
-                     "sobrestado_qtd": r.sobrestado_qtd, "realizados": l.realizados, "previstos": l.previstos,
+                     "realizados": l.realizados, "previstos": l.previstos,
                      "pendentes": l.pendentes, "bloqueios": l.bloqueios, "orfas": l.orfas}
             for campo in CAMPOS_RESULTADO:
                 if esperado["resultado"][campo] != atual[campo]:
@@ -84,6 +84,10 @@ def diferencas(pasta: Path) -> list[str]:
 
         t = servico.totais(linhas, conn, cid)
         for campo, valor in retrato["totais"].items():
+            if campo == "sobrestado":   # retratos antigos: o sobrestado saiu do sistema (dúvida 23)
+                if valor:
+                    out.append(f"TOTAL sobrestado era {valor!r} e não existe mais")
+                continue
             if getattr(t, campo) != valor:
                 out.append(f"TOTAL {campo}: {valor!r} -> {getattr(t, campo)!r}")
         imr = servico.calcular_imr(conn, cid, p, linhas)

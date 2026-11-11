@@ -18,7 +18,7 @@ cid = comp["id"]
 
 cabecalho(3, "Validação",
           "O sistema aplica as regras do contrato e propõe um efeito para cada apontamento. "
-          "Você glosa, aceita ou sobrestá. Decidir diferente do proposto exige justificativa.")
+          "Você glosa ou aceita. Decidir diferente do proposto exige justificativa.")
 
 fechada = aviso_fechada(comp)
 validada_em = comp.get("validada_em")
@@ -142,7 +142,7 @@ with st.expander("Decidir em lote (ex.: espermograma ausente em todas as vasecto
         st.caption(f"{len(alvo)} apontamento(s) serão decididos.")
         with st.form("lote", border=False):
             c1, c2 = st.columns(2)
-            dec = c1.radio("Decisão", ["Efeito proposto", "Glosar", "Aceitar", "Sobrestar"], horizontal=True)
+            dec = c1.radio("Decisão", ["Efeito proposto", "Glosar", "Aceitar"], horizontal=True)
             just = c2.text_input("Justificativa (obrigatória se contrariar o proposto)")
             if st.form_submit_button("Aplicar decisão em lote", type="primary", disabled=fechada or not alvo,
                                      icon=":material/done_all:"):
@@ -234,8 +234,8 @@ def paginacao(onde: str) -> None:
 paginacao("topo")
 ids_pag = list(grupos)[(pg - 1) * POR_PAGINA: pg * POR_PAGINA]
 
-OPC = ["glosar", "aceitar", "sobrestar"]
-ROT = {"glosar": "Glosar", "aceitar": "Aceitar", "sobrestar": "Sobrestar"}
+OPC = ["glosar", "aceitar"]
+ROT = {"glosar": "Glosar", "aceitar": "Aceitar"}
 
 for at_id in ids_pag:
     aps = grupos[at_id]
@@ -281,7 +281,7 @@ for at_id in ids_pag:
                             unsafe_allow_html=True)
                 c1, c2, c3 = st.columns([1.6, 1, 2.4])
                 atual = d["decisao"] if d else (velha["decisao"] if velha else proposto)
-                escolha = c1.radio("Decisão", OPC, index=OPC.index(atual), format_func=ROT.get, horizontal=True,
+                escolha = c1.radio("Decisão", OPC, index=OPC.index(atual) if atual in OPC else 0, format_func=ROT.get, horizontal=True,
                                    key=f"r_{at_id}_{a['id']}", label_visibility="collapsed")
                 teto = servico.limite_da_decisao(conn, at_id, a)
                 inicial = float(d["valor_final"] if d and d["decisao"] != "aceitar" else a["valor_em_risco"] or 0)
@@ -289,7 +289,7 @@ for at_id in ids_pag:
                                         format="%.2f", key=f"v_{at_id}_{a['id']}", label_visibility="collapsed",
                                         disabled=a["efeito"] == "glosa_total",
                                         help="Glosa total: sempre o total cobrado" if a["efeito"] == "glosa_total"
-                                        else f"Valor a glosar ou sobrestar, até {brl(teto)} (ignorado em 'Aceitar')")
+                                        else f"Valor a glosar, até {brl(teto)} (ignorado em 'Aceitar')")
                 just = c3.text_input("Justificativa", (d or velha or {}).get("justificativa") or "", key=f"j_{at_id}_{a['id']}",
                                      placeholder="Obrigatória se contrariar o proposto",
                                      label_visibility="collapsed")
