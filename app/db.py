@@ -33,7 +33,13 @@ def url_local(pasta: Path) -> str:
 
     pasta.mkdir(parents=True, exist_ok=True)
     srv = pgserver.get_server(pasta, cleanup_mode=None)   # não apaga os dados ao sair
-    return srv.get_uri().replace("postgresql://", "postgresql+psycopg://", 1)
+    base = srv.get_uri().replace("postgresql://", "postgresql+psycopg://", 1)
+    adm = create_engine(base, isolation_level="AUTOCOMMIT")
+    with adm.connect() as c:   # banco próprio do sistema, não o "postgres" padrão
+        if not c.exec_driver_sql("SELECT 1 FROM pg_database WHERE datname = 'fiscalizacao'").scalar():
+            c.exec_driver_sql("CREATE DATABASE fiscalizacao")
+    adm.dispose()
+    return base.rsplit("/", 1)[0] + "/fiscalizacao"
 
 
 def url_do_banco() -> str:
