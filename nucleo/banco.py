@@ -349,16 +349,21 @@ def backup(conn: sqlite3.Connection | None = None, sufixo: str = "") -> Path | N
     Usa a API de backup do SQLite, que copia com segurança mesmo com o banco aberto
     (copiar o arquivo com shutil podia pegar uma escrita pela metade).
     """
-    if conn is None:
+    propria = conn is None   # conexão aberta aqui é fechada aqui (plano geral, opcionais)
+    if propria:
         conn = sqlite3.connect(str(caminho_padrao()))
-    caminho = caminho_do_banco(conn)
-    if caminho is None:
-        return None
-    destino = caminho.parent / "backups" / f"{caminho.stem}_{datetime.now():%Y%m%d_%H%M%S_%f}{sufixo}.db"
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    alvo = sqlite3.connect(str(destino))
     try:
-        conn.backup(alvo)
+        caminho = caminho_do_banco(conn)
+        if caminho is None:
+            return None
+        destino = caminho.parent / "backups" / f"{caminho.stem}_{datetime.now():%Y%m%d_%H%M%S_%f}{sufixo}.db"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        alvo = sqlite3.connect(str(destino))
+        try:
+            conn.backup(alvo)
+        finally:
+            alvo.close()
+        return destino
     finally:
-        alvo.close()
-    return destino
+        if propria:
+            conn.close()

@@ -246,25 +246,48 @@ def r07_qtd_acima_prevista(caso: Caso, ctx: Contexto):
             for sig, e in excesso_por_item(caso, ctx).items() if e["regra"] == "R07"]
 
 
-def r08_valor_acima(caso: Caso, ctx: Contexto):
-    out = []
+@dataclass
+class ContaCobrado:
+    """Como o valor cobrado se decompõe (plano geral 1.3). Usada pela R08 e pela tela do paciente."""
+    cobrado: float
+    contratual: float
+    soma_itens: float      # Σ quantidade marcada como cobrada × preço
+    explicado: float       # excesso que um item explica (R07, R09)
+    sobra: float           # excesso que nenhum item explica (glosa da R08 "diferença"); pode ser negativo
+
+    @property
+    def itens_explicam(self) -> bool:
+        """Os itens marcados, mais a sobra da R08, fecham com o cobrado? Se não, há marcação errada."""
+        return abs(self.soma_itens + max(self.sobra, 0.0) - self.cobrado) <= 0.005
+
+
+def conta_do_cobrado(caso: Caso, ctx: Contexto, cobrados: dict[str, int] | None = None) -> ContaCobrado:
+    """cobrados: quantidades a considerar (a tela passa as que estão sendo editadas); padrão = as do caso."""
+    if cobrados is not None:
+        from dataclasses import replace
+        caso = replace(caso, cobrados={s: int(q) for s, q in cobrados.items() if q})
     contratual = caso.pacote.valor_contratual(caso.data_ref)
     cob = caso.valor_cobrado
     explicado = round(sum(e["valor"] for e in excesso_por_item(caso, ctx).values()), 2)
-    sobra = round((cob - contratual) - explicado, 2)
-    if sobra > 0.005:
-        if explicado:
-            msg = (f"Valor cobrado {brl(cob)} excede o pacote ({brl(contratual)}) em {brl(sobra)} "
-                   f"além dos itens já glosados ({brl(explicado)}).")
-        else:
-            msg = f"Valor cobrado {brl(cob)} acima do contratual {brl(contratual)}."
-        out.append(Apontamento("R08", "glosa_item", msg, "cl. 5.1; Ap. I 6", valor_em_risco=sobra,
-                               detalhe="diferenca"))
     soma_itens = round(sum(q * _unit(ctx, caso, s) for s, q in caso.cobrados.items()), 2)
-    if abs(soma_itens - min(cob, contratual)) > 0.005:
+    return ContaCobrado(cob, contratual, soma_itens, explicado, round((cob - contratual) - explicado, 2))
+
+
+def r08_valor_acima(caso: Caso, ctx: Contexto):
+    out = []
+    c = conta_do_cobrado(caso, ctx)
+    if c.sobra > 0.005:
+        if c.explicado:
+            msg = (f"Valor cobrado {brl(c.cobrado)} excede o pacote ({brl(c.contratual)}) em {brl(c.sobra)} "
+                   f"além dos itens já glosados ({brl(c.explicado)}).")
+        else:
+            msg = f"Valor cobrado {brl(c.cobrado)} acima do contratual {brl(c.contratual)}."
+        out.append(Apontamento("R08", "glosa_item", msg, "cl. 5.1; Ap. I 6", valor_em_risco=c.sobra,
+                               detalhe="diferenca"))
+    if not c.itens_explicam:
         out.append(Apontamento("R08", "alerta",
-                               f"Itens marcados como cobrados somam {brl(soma_itens)}, mas o valor cobrado é {brl(cob)}. "
-                               "Ajuste os itens cobrados na conferência.",
+                               f"Itens marcados como cobrados somam {brl(c.soma_itens)}, mas o valor cobrado é "
+                               f"{brl(c.cobrado)}. Ajuste os itens cobrados na conferência.",
                                "cl. 5.1", detalhe="soma_itens"))
     return out
 
@@ -298,8 +321,14 @@ def r11_duplo_j(caso: Caso, ctx: Contexto):
     return []
 
 
+def _consulta_cobrada(caso: Caso, doc_id: str) -> bool:
+    """A consulta comprovada por doc_id está entre as consultas cobradas (cobranca.docs_cobrados)?
+    Regra só glosa o que foi cobrado (plano geral 1.2). Não cobrada e fora de prazo: nada (dúvida 26)."""
+    return doc_id in caso.docs_cobrados.get("03.01.01.007-2", [])
+
+
 def r12_segunda_pos_antes_ap(caso: Caso, ctx: Contexto):
-    if caso.pacote.id != 2 or not caso.presente("consulta_pos_2"):
+    if caso.pacote.id != 2 or not caso.presente("consulta_pos_2") or not _consulta_cobrada(caso, "consulta_pos_2"):
         return []
     sig = "03.01.01.007-2"
     pos2 = caso.at.get("data_consulta_pos_2") or (caso.docs.get("consulta_pos_2") or {}).get("data_documento")
@@ -327,7 +356,7 @@ def r13_vasectomia_pos_15(caso: Caso, ctx: Contexto):
 
 def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
     pre, cir = caso.at.get("data_consulta_pre"), caso.at.get("data_admissao")
-    if pre and cir and pre > cir and caso.presente("anamnese_pre"):
+    if pre and cir and pre > cir and caso.presente("anamnese_pre") and _consulta_cobrada(caso, "anamnese_pre"):
         sig = "03.01.01.007-2"
         return [Apontamento("R14", "glosa_item",
                             f"Consulta pré-op ({pre:%d/%m/%Y}) posterior à cirurgia ({cir:%d/%m/%Y}).",

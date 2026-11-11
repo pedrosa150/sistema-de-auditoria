@@ -205,9 +205,11 @@ class Resultado:
 
 
 def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
-    """Aplica as decisões do auditor (só elas valem) sobre o valor cobrado."""
+    """Aplica as decisões do auditor (só elas valem) sobre o valor cobrado.
+    Decisão órfã ou desatualizada não vale: o valor dela volta a ser proposta aguardando decisão
+    (plano geral 1.4; mesmo critério de servico.decisao_vigente)."""
     total = caso.total_cobrado
-    validas = [d for d in decisoes if not d.get("orfa")]
+    validas = [d for d in decisoes if not d.get("orfa") and not d.get("desatualizada")]
     glosar = [d for d in validas if d["decisao"] == "glosar"]
     sobrestar = [d for d in validas if d["decisao"] == "sobrestar"]
 

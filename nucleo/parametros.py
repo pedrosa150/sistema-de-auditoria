@@ -5,6 +5,8 @@ com pytest e reaproveitado numa futura versão web.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
@@ -120,6 +122,9 @@ class Parametros:
     imr: dict[int, dict]
     frases: dict
     _por_sigtap: dict[str, int] = field(default_factory=dict)
+    # Impressão digital do conteúdo dos YAML (plano geral 1.10): muda quando um preço, prazo, efeito ou
+    # frase muda; não muda com comentários ou quebras de linha. Usada por servico.atualizar_regras.
+    assinatura: str = ""
 
     def pacote_por_sigtap(self, sigtap: str) -> Pacote | None:
         sigtap = (sigtap or "").strip()
@@ -196,6 +201,8 @@ def carregar(pasta: Path | None = None) -> Parametros:
         prazos=con_raw["prazos"],
         imr={i["id"]: i for i in con_raw["imr"]},
         frases=frases,
+        assinatura=hashlib.sha256(json.dumps([pac_raw, doc_raw, con_raw, frases], sort_keys=True, default=str,
+                                             ensure_ascii=False).encode("utf-8")).hexdigest()[:16],
     )
 
 

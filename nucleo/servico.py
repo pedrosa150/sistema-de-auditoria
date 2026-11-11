@@ -282,15 +282,26 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 
 # Suba este número sempre que uma mudança nas regras, no cálculo ou nas frases alterar o resultado
 # de pacientes já conferidos. 2 = consultas comparadas com o próprio documento (09/11/2026).
-VERSAO_REGRAS = 2
+# 3 = R12/R14 só glosam consulta cobrada; alerta R08 "soma_itens" sem falso positivo; decisão
+#     desatualizada não soma (plano geral 1.2 a 1.4, 11/11/2026).
+VERSAO_REGRAS = 3
+
+
+def assinatura_regras(p: Parametros) -> str:
+    """Versão do código de regras + conteúdo dos parâmetros (YAML). Mudou qualquer um, revalida (plano geral 1.10)."""
+    return f"{VERSAO_REGRAS}:{p.assinatura}"
 
 
 def atualizar_regras(conn, p: Parametros) -> int:
-    """Se as regras mudaram desde a última gravação, refaz apontamentos e rascunhos dos pacientes
-    já conferidos nas competências não fechadas. Decisões ficam; as que perderem o apontamento
-    viram órfãs para o auditor revisar. Devolve quantos pacientes foram refeitos."""
-    atual = linha(conn, "SELECT valor FROM meta WHERE chave='versao_regras'")
-    if atual and int(atual["valor"]) >= VERSAO_REGRAS:
+    """Se as regras ou os parâmetros mudaram desde a última gravação, refaz apontamentos e rascunhos dos
+    pacientes já conferidos nas competências não fechadas. Decisões ficam; as que perderem o apontamento
+    viram órfãs e as que mudarem de valor ficam desatualizadas, para o auditor revisar.
+    Devolve quantos pacientes foram refeitos."""
+    versao = linha(conn, "SELECT valor FROM meta WHERE chave='versao_regras'")
+    assinatura = linha(conn, "SELECT valor FROM meta WHERE chave='assinatura_regras'")
+    if versao and int(versao["valor"]) > VERSAO_REGRAS:
+        return 0   # banco já gravado por código mais novo: não rebaixa
+    if versao and int(versao["valor"]) == VERSAO_REGRAS and assinatura and assinatura["valor"] == assinatura_regras(p):
         return 0
     hist = _historico_efetivo(conn)
     alvos = linhas(conn, "SELECT a.id FROM atendimento a JOIN competencia c ON c.id=a.competencia_id"
@@ -299,6 +310,8 @@ def atualizar_regras(conn, p: Parametros) -> int:
         validar_atendimento(conn, a["id"], p, hist)
     with conn:
         conn.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('versao_regras', ?)", (str(VERSAO_REGRAS),))
+        conn.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('assinatura_regras', ?)",
+                     (assinatura_regras(p),))
     return len(alvos)
 
 

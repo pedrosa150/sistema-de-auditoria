@@ -84,6 +84,9 @@ nucleo/                  regras de negócio, sem Streamlit (dá para trocar a in
 testes/                  pytest
 dados/                   o .db fica aqui (fora do Git); FISCALIZACAO_DB aponta outro banco
 scripts/auditoria_c3.py  consulta só leitura de glosas em dobro antigas (R08 + R07/R09)
+scripts/auditoria_r12_r14.py  consulta só leitura de glosas R12/R14 sobre consulta não cobrada (competências fechadas)
+scripts/retrato_competencia.py  retrato de uma competência para o gabarito (grava fora do repositório)
+docs/                    inventários para o sistema novo (arredondamentos, SQL das telas)
 ```
 
 ## Decisões de implementação que vale revisar
@@ -124,8 +127,17 @@ Pendências de negócio do plano de correção (não implementadas até haver re
 
 ## O que ainda falta (fases do plano)
 
-- **Fase 5 (gabarito Agosto/26):** precisa das planilhas reais (Agosto/26 – Humberto e GACAC) para criar
-  `testes/test_gabarito.py` e o script que relança os 112 pacientes.
+- **Gabarito Julho/26** (plano geral, etapa 2.2): a competência 07/2026, auditada pelo Pedro dentro do
+  sistema, é o gabarito (Agosto/26 não está auditado). O retrato fica fora do repositório e do OneDrive, porque
+  tem dados de saúde:
+
+  ```powershell
+  python scripts/retrato_competencia.py <banco.db> 07/2026 <pasta fora do OneDrive>
+  $env:FISCALIZACAO_GABARITO = "<pasta>"; python -m pytest testes/test_gabarito.py
+  python testes/test_gabarito.py <pasta>     # lista as diferenças de forma legível
+  ```
+
+  O teste revalida uma cópia do banco do retrato com as regras atuais e compara centavo a centavo.
 - **Fase 6:** uso em paralelo com a planilha manual.
 - Itens da v2 (seção 11): sobrestados entre competências, leitura do PDF, preço automático dos extras, multiusuário.
 

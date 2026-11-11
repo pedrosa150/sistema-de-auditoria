@@ -13,7 +13,7 @@ import streamlit as st
 from nucleo import observacao, servico
 from nucleo.calculo import CAMPOS_CORRIGIVEIS, iniciais, para_data
 from nucleo.cobranca import linhas_do_pacote
-from nucleo.regras import EFEITOS, nome_regra
+from nucleo.regras import EFEITOS, Contexto, conta_do_cobrado, nome_regra
 from nucleo import acesso
 from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, por, secao, tag
 
@@ -369,8 +369,8 @@ with st.container(border=True, key="gxc_paciente"):
             f'{"− " + brl(soma - soma_aprov) if soma - soma_aprov > 0.005 else brl(0)}</span></div>'
             f'<div class="gx-tot f"><span>Aprovado pelos itens</span><span>{brl(soma_aprov)}</span></div></div>',
             unsafe_allow_html=True)
-        referencia = min(caso.valor_cobrado, pac.valor_contratual(caso.data_ref))   # mesmo critério da R08
-        if abs(round(soma, 2) - referencia) > 0.005:
+        conta = conta_do_cobrado(caso, Contexto(P, date.today()), cob_novos)   # mesmo critério da R08
+        if not conta.itens_explicam:
             mensagem(f"Os itens cobrados somam <b>{brl(soma)}</b>, mas a planilha cobra "
                      f"<b>{brl(caso.valor_cobrado)}</b> por este paciente. Confira as marcações da coluna Cobrado.", "alerta")
 
