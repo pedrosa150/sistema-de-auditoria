@@ -15,6 +15,7 @@ from pathlib import Path
 
 import openpyxl
 
+from .acesso import normalizar_email, registrar
 from .banco import agora
 from .cobranca import docs_cobrados_padrao
 from .parametros import Pacote, Parametros
@@ -334,15 +335,16 @@ def _texto(v) -> str:
 
 def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arquivo: str,
            total_declarado: float | None, processo_sei: str | None = None,
-           data_recebimento: str | None = None, reclamacoes: int = 0) -> int:
-    """Grava a competência e os atendimentos (ordem alfabética). Devolve o id da competência."""
+           data_recebimento: str | None = None, reclamacoes: int = 0, por: str | None = None) -> int:
+    """Grava a competência e os atendimentos (ordem alfabética). Devolve o id da competência.
+    por: e-mail de quem importou (None = rotina interna/testes)."""
     data_ref = date(leitura_cab.ano, leitura_cab.mes, 1)
     with conn:
         cur = conn.execute(
             "INSERT INTO competencia (mes, ano, rotulo, processo_sei, data_recebimento, reclamacoes_ouvidoria,"
-            " arquivo_importado, total_declarado, status, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            " arquivo_importado, total_declarado, status, criado_em, importada_por) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (leitura_cab.mes, leitura_cab.ano, leitura_cab.rotulo, processo_sei, data_recebimento,
-             reclamacoes, arquivo, total_declarado, "aberta", agora()),
+             reclamacoes, arquivo, total_declarado, "aberta", agora(), normalizar_email(por) or None),
         )
         comp_id = cur.lastrowid
         ordenadas = sorted(linhas, key=lambda l: normalizar(l["nome"]))
@@ -370,4 +372,6 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             for d in p.documentos_do_pacote(pac.id):
                 conn.execute("INSERT INTO verificacao_documento (atendimento_id, documento_id, status)"
                              " VALUES (?,?,?)", (at_id, d.id, d.padrao))
+    registrar(conn, por, "importou_competencia", competencia_id=comp_id,
+              detalhe=f"{leitura_cab.rotulo} · {len(linhas)} pacientes · {arquivo}")
     return comp_id

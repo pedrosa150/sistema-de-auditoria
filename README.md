@@ -8,11 +8,51 @@ O sistema calcula e aponta; o auditor confere os documentos e decide.
 ```bash
 pip install -r requirements.txt
 streamlit run app.py          # abre em http://localhost:8501 (só neste computador)
-python -m pytest testes -q    # 110 testes
+python -m pytest testes -q    # testes do núcleo (o de gabarito precisa de FISCALIZACAO_GABARITO)
 ```
+
+O sistema exige login (veja **Login** abaixo). Para desenvolver neste computador sem configurar o Google:
+
+```powershell
+$env:FISCALIZACAO_SEM_LOGIN = "1"; streamlit run app.py    # entra como "Desenvolvimento local" (admin)
+```
+
+Esse modo mostra a faixa "Modo local, sem login". Ele **só liga pela variável de ambiente** e só com o
+servidor preso a este computador (`server.address = "127.0.0.1"` em `.streamlit/config.toml`). O `secrets.toml`
+não liga mais esse modo, e abrir o endereço para a rede o desliga sozinho. Sem as chaves e sem essa
+variável, o sistema não abre: mostra "Login não configurado".
 
 Para testar sem dados reais: na tela **1. Competências**, clique em **Usar planilha de exemplo**
 (83 pacientes fictícios, gerados por `scripts/gerar_exemplo.py`, com os mesmos totais da entrada 08/2026).
+
+## Login
+
+Entrada com conta Google (`st.login`). Só entra quem estiver cadastrado na tela **Usuários**, ativo, com e-mail
+confirmado pelo Google. A lista é conferida a cada clique: desativar alguém corta o acesso na hora.
+
+| Papel | Pode |
+| --- | --- |
+| Auditor | Importar, conferir, decidir, fechar e reabrir competências |
+| Administrador | Tudo do auditor, mais **excluir competência**, **gerenciar usuários** e ver o registro de acessos e ações |
+
+- Quem fez o quê fica gravado: autor de cada decisão, de cada fechamento/reabertura e da importação, além de um
+  registro de entradas, acessos negados e ações (tela Usuários). Dados anteriores ao login ficam sem autor.
+- Os e-mails em `[acesso] admins` do `secrets.toml` são sempre administradores: não mudam pela tela e voltam a ser
+  admin ativo a cada entrada. O sistema também não deixa ficar sem nenhum admin ativo.
+
+### Configurar o Google (uma vez)
+
+1. Em [console.cloud.google.com](https://console.cloud.google.com), crie um projeto (ex.: "Fiscalizacao").
+2. **APIs e serviços › Tela de consentimento OAuth** (ou "Google Auth Platform"): tipo **Externo**; preencha nome do
+   app e e-mail de suporte. Escopos: só os básicos (openid, e-mail, perfil), que não exigem verificação do Google.
+   Deixe o app em **Teste** e cadastre em **Usuários de teste** os e-mails da equipe (segunda barreira, até 100).
+3. **Credenciais › Criar credenciais › ID do cliente OAuth › Aplicativo da Web**. Em **URIs de redirecionamento
+   autorizados**, adicione `http://localhost:8501/oauth2callback` e, quando houver servidor,
+   `https://SEU-ENDERECO/oauth2callback`.
+4. Copie `.streamlit/secrets.example.toml` para `.streamlit/secrets.toml` e preencha `client_id`, `client_secret`,
+   um `cookie_secret` aleatório (`python -c "import secrets; print(secrets.token_hex(32))"`) e o seu e-mail em
+   `admins`. O `secrets.toml` está no `.gitignore`: **nunca** o envie para o git.
+5. `streamlit run app.py`, clique em **Entrar com Google** e cadastre os demais na tela **Usuários**.
 
 ## Fluxo (seção 2 do planejamento)
 
@@ -26,8 +66,8 @@ Para testar sem dados reais: na tela **1. Competências**, clique em **Usar plan
 ## Estrutura
 
 ```
-app.py, ui_comum.py      interface (Streamlit)
-paginas/                 as 4 telas
+app.py, ui_comum.py      interface (Streamlit) e portão de login
+paginas/                 as 4 telas + Usuários (só admin)
 parametros/*.yaml        pacotes, preços com vigência, documentos, frases, IMR  ← mudar preço = editar YAML
 nucleo/                  regras de negócio, sem Streamlit (dá para trocar a interface depois)
   parametros.py          leitura dos YAML
@@ -38,6 +78,7 @@ nucleo/                  regras de negócio, sem Streamlit (dá para trocar a in
   observacao.py          rascunho da coluna OBSERVAÇÕES (4.4)
   imr.py                 IMR (5)
   servico.py             orquestra banco + regras + decisões
+  acesso.py              login: usuários autorizados, papéis, registro de ações
   saida_analise.py       saída 1 (8.2)
   saida_gacac.py         saída 2 (8.3)
 testes/                  pytest

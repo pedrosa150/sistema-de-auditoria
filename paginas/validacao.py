@@ -9,7 +9,8 @@ from nucleo import servico
 from nucleo.banco import linhas as q
 from nucleo.regras import DECISAO_PROPOSTA, EFEITOS, nome_regra
 from nucleo.saida_analise import MESES
-from ui_comum import aviso_fechada, brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, secao
+from nucleo import acesso
+from ui_comum import aviso_fechada, brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, por, secao
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -97,10 +98,13 @@ if confirmaveis:
             with st.spinner("Gravando decisões..."):
                 for a in confirmaveis:
                     try:
-                        servico.decidir(conn, a["atendimento_id"], a, DECISAO_PROPOSTA[a["efeito"]], None, None, P)
+                        servico.decidir(conn, a["atendimento_id"], a, DECISAO_PROPOSTA[a["efeito"]], None, None, P,
+                                        por=por())
                         ok += 1
                     except ValueError as e:
                         erros.append(f"{a['ordem']}. {a['nome']}: {e}")
+            acesso.registrar(conn, por(), "decidiu_em_lote", competencia_id=cid,
+                             detalhe=f"{ok} confirmados com a decisão proposta")
             st.session_state["_aviso_val"] = f"{ok} apontamento(s) confirmados com a decisão proposta."
             if erros:
                 st.session_state["_erros_val"] = erros
@@ -146,10 +150,12 @@ with st.expander("Decidir em lote (ex.: espermograma ausente em todas as vasecto
                 for a in alvo:
                     d = DECISAO_PROPOSTA[a["efeito"]] if dec == "Efeito proposto" else dec.lower()
                     try:
-                        servico.decidir(conn, a["atendimento_id"], a, d, None, just or None, P)
+                        servico.decidir(conn, a["atendimento_id"], a, d, None, just or None, P, por=por())
                         ok += 1
                     except ValueError as e:
                         erros.append(f"{a['ordem']}. {a['nome']}: {e}")
+                acesso.registrar(conn, por(), "decidiu_em_lote", competencia_id=cid,
+                                 detalhe=f"{ok} · {nome_regra(regra)} · {dec}")
                 st.session_state["_aviso_val"] = f"{ok} apontamentos decididos em lote."
                 if erros:   # guardados para sobreviver ao recarregamento da página
                     st.session_state["_erros_val"] = erros
@@ -166,7 +172,7 @@ if orfas:
             c1.markdown(f"**{at['ordem']}. {at['nome']}** · {nome_regra(d['regra'])} · {d['decisao']} {brl(d['valor_final'])} · "
                         f"_{d['justificativa'] or 'sem justificativa'}_")
             if c2.button("Descartar", key=f"orf_{d['id']}", width="stretch", disabled=fechada):
-                servico.desfazer_decisao(conn, d["atendimento_id"], d["chave_apontamento"], P)
+                servico.desfazer_decisao(conn, d["atendimento_id"], d["chave_apontamento"], P, por=por())
                 st.rerun()
 
 # ------------------------------------------------------------------ lista por paciente
@@ -268,9 +274,10 @@ for at_id in ids_pag:
                              "alerta")
                     d = None
                 st.markdown(f"**{nome_regra(a['regra'])}** · {EFEITOS[a['efeito']]} — {html.escape(a['mensagem'])}  \n"
-                            f"<span style='color:#555;font-size:0.82em'>{a['clausula']}"
+                            f"<span style='color:var(--sub);font-size:0.82em'>{a['clausula']}"
                             f"{' · valor em risco ' + brl(a['valor_em_risco']) if a['valor_em_risco'] else ''}"
-                            f"{' · decidido em ' + d['decidido_em'].replace('T', ' ') if d else ''}</span>",
+                            f"{' · decidido em ' + d['decidido_em'].replace('T', ' ')[:16] if d else ''}"
+                            f"{' por ' + html.escape(d['decidido_por']) if d and d.get('decidido_por') else ''}</span>",
                             unsafe_allow_html=True)
                 c1, c2, c3 = st.columns([1.6, 1, 2.4])
                 atual = d["decisao"] if d else (velha["decisao"] if velha else proposto)
@@ -292,7 +299,7 @@ for at_id in ids_pag:
                 erros = []
                 for a, escolha, valor, just in entradas:
                     try:
-                        servico.decidir(conn, at_id, a, escolha, valor, just, P)
+                        servico.decidir(conn, at_id, a, escolha, valor, just, P, por=por())
                     except ValueError as e:
                         erros.append(f"{nome_regra(a['regra'])}: {e}")
                 if erros:

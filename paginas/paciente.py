@@ -14,7 +14,8 @@ from nucleo import observacao, servico
 from nucleo.calculo import CAMPOS_CORRIGIVEIS, iniciais, para_data
 from nucleo.cobranca import linhas_do_pacote
 from nucleo.regras import EFEITOS, nome_regra
-from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, secao, tag
+from nucleo import acesso
+from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, por, secao, tag
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -30,13 +31,13 @@ EFEITO_TXT = {"glosa_total": "Se faltar: glosa total do paciente", "observacao":
 COLS_DOC = [0.7, 3.4, 1.5, 0.9]   # Recebido | Documento | Data | Irregular
 DATAS_DIRETAS = ("data_admissao", "data_alta")   # corrigidas direto na seção de datas
 ICONE_OK = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="comprovado"><circle cx="12" cy="12" r="11" '
-            'fill="#E3F5E1"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#168821" stroke-width="2.4" '
+            'fill="rgba(52,199,89,.16)"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#248A3D" stroke-width="2.4" '
             'stroke-linecap="round" stroke-linejoin="round"/></svg>')
 ICONE_NAO = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="sem comprovação"><circle cx="12" cy="12" '
-             'r="11" fill="#FDE0DB"/><path d="M8 8l8 8M16 8l-8 8" stroke="#E52207" stroke-width="2.4" '
+             'r="11" fill="rgba(255,59,48,.13)"/><path d="M8 8l8 8M16 8l-8 8" stroke="#D70015" stroke-width="2.4" '
              'stroke-linecap="round"/></svg>')
 ICONE_NEUTRO = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="não cobrado"><circle cx="12" cy="12" '
-                'r="11" fill="#EDEDED"/><path d="M8 12h8" stroke="#888" stroke-width="2.4" stroke-linecap="round"/></svg>')
+                'r="11" fill="rgba(118,118,128,.14)"/><path d="M8 12h8" stroke="#8E8E93" stroke-width="2.4" stroke-linecap="round"/></svg>')
 
 
 def iso(v) -> str | None:
@@ -118,7 +119,7 @@ if aviso := st.session_state.pop("_aviso", None):   # resultado do último salva
 if at["itens_declarados"]:
     mensagem(f"<b>O hospital declara:</b> {at['itens_declarados']}")
 
-with st.container(border=True):
+with st.container(border=True, key="gxc_paciente"):
     aba_chk, aba_itens, aba_obs = st.tabs([":material/checklist: Checklist", ":material/receipt_long: Itens cobrados e extras",
                                            ":material/edit_note: Observação"])
 
@@ -383,7 +384,7 @@ with st.container(border=True):
         tipos = list(EXTRA_TIPOS)
         for e in st.session_state[chave_ex]:
             u = e["uid"]
-            with st.container(border=True):
+            with st.container(border=True, key=f"gxc_sub_{at_id}_{u}"):
                 c1, c2, c3, c4 = st.columns([2.2, 1.4, 0.8, 1.2])
                 tipo = c1.selectbox("Tipo", tipos, index=tipos.index(e["tipo"]) if e["tipo"] in tipos else 0,
                                     format_func=EXTRA_TIPOS.get, key=k(f"ex_tipo_{u}", at_id))
@@ -455,6 +456,8 @@ if salvar or concluir or concluir_prox:
             observacao.assinatura(at["observacao_rascunho"])
             if (texto != at["observacao_final"] or not at["observacao_base"] or revisado) else at["observacao_base"]),
     })
+    acesso.registrar(conn, por(), "salvou_conferencia" if status == "em_conferencia" else "concluiu_conferencia",
+                     competencia_id=cid, atendimento_id=at_id, detalhe=servico.STATUS_ATEND[status])
     aps = servico.validar_atendimento(conn, at_id, P)
     # duplicidade: revalida quem tinha ou passou a ter a mesma chave SISREG ou AIH (plano M5)
     servico.revalidar_duplicados(conn, at_id, chaves_antes, P)
@@ -545,7 +548,7 @@ if aps:
             sit = tag("Pendente", "alerta")
         valor = f'<span class="gx-glosa">{brl(a["valor_em_risco"])}</span>' if a["valor_em_risco"] else "<span></span>"
         blocos.append(
-            f'<div class="gx-ap" style="--c:{COR_EFEITO.get(a["efeito"], "#888")}">'
+            f'<div class="gx-ap" style="--c:{COR_EFEITO.get(a["efeito"], "var(--cinza)")}">'
             f'<div><b>{nome_regra(a["regra"])}</b> <span class="gx-ef">{EFEITOS.get(a["efeito"], a["efeito"])}</span>'
             f'<div class="msg">{html.escape(a["mensagem"])}</div>'
             f'<div class="cl">{html.escape(a["clausula"] or "")}</div></div>{valor}{sit}</div>')

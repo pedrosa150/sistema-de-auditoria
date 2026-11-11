@@ -6,10 +6,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from nucleo import servico
+from nucleo import acesso, servico
 from nucleo.importar import avisos_de_preco, conferir_total, gravar, ler_planilha, validar_linhas
 from nucleo.banco import linhas as banco_q
-from ui_comum import (brl, cabecalho, cartoes, competencia_ativa, conexao, icone, mensagem, params,
+from ui_comum import (brl, cabecalho, cartoes, competencia_ativa, conexao, icone, mensagem, params, pode, por,
                        secao, tag)
 
 conn, P = conexao(), params()
@@ -45,7 +45,7 @@ for c in comps:
         c2.markdown(
             f'<div class="gx-cards" style="grid-template-columns:repeat(3,1fr);margin:0">'
             f'<div><div class="gx-col">Cobrado</div><div class="num">{brl(c["cobrado"])}</div></div>'
-            f'<div><div class="gx-col">Glosa</div><div class="num" style="color:var(--vermelho)">{brl(c["glosa"])}</div></div>'
+            f'<div><div class="gx-col">Glosa</div><div class="num" style="color:var(--vermelho-txt)">{brl(c["glosa"])}</div></div>'
             f'<div><div class="gx-col">A pagar</div><div class="num">{brl(c["a_pagar"])}</div></div></div>',
             unsafe_allow_html=True)
         b1, b2, b3, b4, _ = st.columns([1.5, 1.3, 1.25, 1.1, 1.2])
@@ -69,12 +69,18 @@ for c in comps:
                     servico.salvar_dados_competencia(conn, cid, sei, rec.isoformat() if rec else None, recl)
                     st.session_state["_aviso_comp"] = f"Dados da competência {c['rotulo']} salvos."
                     st.rerun()
+        if not pode("excluir_competencia"):   # só administrador exclui
+            continue
         with b4.popover("Excluir", icon=":material/delete:", width="stretch", disabled=fechada,
                         help="Competência fechada não pode ser excluída" if fechada else None):
             st.markdown(f"Apaga a competência **{c['rotulo']}** com pacientes, conferência e decisões. "
                         "Antes, o sistema guarda uma cópia do banco em dados/backups.")
             if st.button("Confirmar exclusão", type="primary", key=f"del_{cid}", icon=":material/delete_forever:"):
-                destino = servico.excluir_competencia(conn, cid)
+                try:
+                    destino = servico.excluir_competencia(conn, cid, por=por())
+                except acesso.AcessoNegado as e:
+                    mensagem(str(e), "erro")
+                    st.stop()
                 st.session_state.pop("comp_id", None)
                 st.session_state["_aviso_comp"] = ("Competência excluída." +
                                                    (f" Cópia anterior em {destino.name}." if destino else ""))
@@ -186,7 +192,7 @@ if leitura:
             st.caption("Marque a confirmação acima para importar a competência repetida.")
         if confirmar:
             cid = gravar(conn, cab, linhas, P, leitura.arquivo, leitura.total_declarado, sei or None,
-                         rec.isoformat() if rec else None, int(recl))
+                         rec.isoformat() if rec else None, int(recl), por=por())
             st.session_state["comp_id"] = cid
             for k in ("imp", "imp_nome"):
                 st.session_state.pop(k, None)

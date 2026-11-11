@@ -10,14 +10,24 @@ gatherUsageStats = false
 [client]
 toolbarMode = "viewer"
 
-# Branco e roxo (o restante do visual está em ui_comum.py)
+# Padrão Apple, claro e escuro (o restante do visual está em ui_comum.py).
+# Segue o tema do sistema; para trocar, use o menu ⋮ › Settings › Theme.
 [theme]
-base = "light"
-primaryColor = "#7C3AED"
-backgroundColor = "#FBFAFF"
-secondaryBackgroundColor = "#F3EFFF"
-textColor = "#1F1B2E"
-linkColor = "#6D28D9"
-borderColor = "#E4DCFF"
 baseRadius = "12px"
 font = "sans-serif"
+
+[theme.light]
+primaryColor = "#7B3FE4"
+backgroundColor = "#F5F5F7"
+secondaryBackgroundColor = "#EBEBF0"
+textColor = "#1D1D1F"
+linkColor = "#6A2FD1"
+borderColor = "#D8D8DE"
+
+[theme.dark]
+primaryColor = "#9566F2"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#2C2C2E"
+textColor = "#F5F5F7"
+linkColor = "#B999FF"
+borderColor = "#38383A"

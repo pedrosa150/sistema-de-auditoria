@@ -177,6 +177,8 @@ VALORES_VALIDOS = {
     ("apontamento", "efeito"): ("glosa_total", "glosa_item", "alerta", "observacao", "bloqueio"),
     ("decisao", "decisao"): ("glosar", "aceitar", "sobrestar"),
 }
+# Papéis de acesso (migração 10). Fora de VALORES_VALIDOS porque a tabela usuario só nasce na migração 10.
+PAPEIS = ("admin", "auditor")
 
 
 def _gatilhos_de_valor(tabela: str, coluna: str, valores: tuple[str, ...]) -> list[str]:
@@ -228,6 +230,32 @@ MIGRACOES: list[tuple[int, str, list[str]]] = [
         "ALTER TABLE competencia ADD COLUMN sei_planilha_faturamento TEXT",
         "ALTER TABLE competencia ADD COLUMN sei_planilha_analise TEXT",
     ]),
+    (10, "Login: usuários autorizados, registro de ações e autor de cada decisão", [
+        """CREATE TABLE IF NOT EXISTS usuario (
+            email TEXT PRIMARY KEY,         -- sempre em minúsculas
+            nome TEXT,
+            papel TEXT NOT NULL,            -- admin, auditor
+            ativo INTEGER NOT NULL DEFAULT 1,
+            criado_em TEXT NOT NULL,
+            criado_por TEXT,
+            ultimo_acesso TEXT
+        )""",
+        *_gatilhos_de_valor("usuario", "papel", PAPEIS),
+        # Sem chave estrangeira de propósito: o registro sobrevive à exclusão da competência.
+        """CREATE TABLE IF NOT EXISTS registro (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            em TEXT NOT NULL,
+            por TEXT,                       -- e-mail de quem fez (NULL = antes do login ou rotina interna)
+            acao TEXT NOT NULL,
+            competencia_id INTEGER,
+            atendimento_id INTEGER,
+            detalhe TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_registro_em ON registro(em)",
+        "ALTER TABLE decisao ADD COLUMN decidido_por TEXT",
+        "ALTER TABLE evento_competencia ADD COLUMN por TEXT",
+        "ALTER TABLE competencia ADD COLUMN importada_por TEXT",
+    ]),
 ]
 VERSAO_ATUAL = MIGRACOES[-1][0]
 
@@ -253,9 +281,12 @@ def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
     caminho = Path(caminho) if caminho else caminho_padrao()
     if str(caminho) != ":memory:":
         caminho.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(caminho), check_same_thread=False)
+    conn = sqlite3.connect(str(caminho), check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")   # com vários usuários, espera a vez em vez de dar "banco travado"
+    if str(caminho) != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")  # leituras não esperam as gravações de outra sessão
     conn.executescript(ESQUEMA)
     migrar(conn)
     return conn

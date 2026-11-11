@@ -2,3 +2,6 @@ dados/
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# chaves do login (Google) e outros segredos: nunca no git
+.streamlit/secrets.toml

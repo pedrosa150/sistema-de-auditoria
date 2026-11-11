@@ -9,6 +9,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 
+from . import acesso
 from . import imr as imr_mod
 from . import observacao
 from . import banco
@@ -110,24 +111,27 @@ def eventos_competencia(conn, comp_id: int) -> list[dict]:
     return linhas(conn, "SELECT * FROM evento_competencia WHERE competencia_id=? ORDER BY id", (comp_id,))
 
 
-def fechar_competencia(conn, comp_id: int):
-    """Fecha a competência, registra o evento e faz backup. Devolve o caminho do backup (ou None)."""
+def fechar_competencia(conn, comp_id: int, por: str | None = None):
+    """Fecha a competência, registra o evento e faz backup. Devolve o caminho do backup (ou None).
+    por: e-mail de quem fez (None = rotina interna/testes)."""
     exigir_aberta(conn, comp_id)
     with conn:
         conn.execute("UPDATE competencia SET status='fechada' WHERE id=?", (comp_id,))
-        conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em) VALUES (?,?,?,?)",
-                     (comp_id, "fechamento", None, agora()))
+        conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em, por) VALUES (?,?,?,?,?)",
+                     (comp_id, "fechamento", None, agora(), acesso.normalizar_email(por) or None))
+    acesso.registrar(conn, por, "fechou_competencia", competencia_id=comp_id)
     c = competencia(conn, comp_id)
     return banco.backup(conn, sufixo=f"_{c['rotulo'].replace('/', '-')}_fechada")
 
 
-def reabrir_competencia(conn, comp_id: int, justificativa: str) -> None:
+def reabrir_competencia(conn, comp_id: int, justificativa: str, por: str | None = None) -> None:
     if not (justificativa or "").strip():
         raise ValueError("Informe por que a competência está sendo reaberta.")
     with conn:
         conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='fechada'", (comp_id,))
-        conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em) VALUES (?,?,?,?)",
-                     (comp_id, "reabertura", justificativa.strip(), agora()))
+        conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em, por) VALUES (?,?,?,?,?)",
+                     (comp_id, "reabertura", justificativa.strip(), agora(), acesso.normalizar_email(por) or None))
+    acesso.registrar(conn, por, "reabriu_competencia", competencia_id=comp_id, detalhe=justificativa.strip())
 
 
 def salvar_dados_competencia(conn, comp_id: int, processo_sei: str | None, data_recebimento: str | None,
@@ -352,7 +356,7 @@ def precisa_justificativa(efeito: str, decisao: str) -> bool:
 
 
 def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None = None,
-            justificativa: str | None = None, p: Parametros | None = None) -> None:
+            justificativa: str | None = None, p: Parametros | None = None, por: str | None = None) -> None:
     _exigir_aberta_do_atendimento(conn, at_id)
     if ap["efeito"] == "bloqueio":
         raise ValueError("Bloqueios não são decididos: corrija o dado.")
@@ -369,25 +373,26 @@ def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None 
     with conn:
         conn.execute(
             "INSERT INTO decisao (atendimento_id, chave_apontamento, regra, decisao, item_sigtap, qtd, valor_final,"
-            " justificativa, decidido_em, orfa, valor_proposto, qtd_proposta, desatualizada)"
-            " VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0)"
+            " justificativa, decidido_em, orfa, valor_proposto, qtd_proposta, desatualizada, decidido_por)"
+            " VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0,?)"
             " ON CONFLICT(atendimento_id, chave_apontamento) DO UPDATE SET decisao=excluded.decisao,"
             " regra=excluded.regra, item_sigtap=excluded.item_sigtap, qtd=excluded.qtd,"
             " valor_final=excluded.valor_final, justificativa=excluded.justificativa,"
             " decidido_em=excluded.decidido_em, orfa=0, valor_proposto=excluded.valor_proposto,"
-            " qtd_proposta=excluded.qtd_proposta, desatualizada=0",
+            " qtd_proposta=excluded.qtd_proposta, desatualizada=0, decidido_por=excluded.decidido_por",
             (at_id, ap["chave"], ap["regra"], decisao, ap["item_sigtap"],
              ap["qtd"] if decisao != "aceitar" else 0, valor_final, justificativa, agora(),
-             ap["valor_em_risco"], ap["qtd"]),
+             ap["valor_em_risco"], ap["qtd"], acesso.normalizar_email(por) or None),
         )
     if p is not None:
         atualizar_rascunho(conn, at_id, p)
 
 
-def desfazer_decisao(conn, at_id: int, chave: str, p: Parametros | None = None) -> None:
+def desfazer_decisao(conn, at_id: int, chave: str, p: Parametros | None = None, por: str | None = None) -> None:
     _exigir_aberta_do_atendimento(conn, at_id)
     with conn:
         conn.execute("DELETE FROM decisao WHERE atendimento_id=? AND chave_apontamento=?", (at_id, chave))
+    acesso.registrar(conn, por, "desfez_decisao", atendimento_id=at_id, detalhe=chave)
     if p is not None:
         atualizar_rascunho(conn, at_id, p)
 
@@ -510,10 +515,15 @@ def lista_competencias(conn, p: Parametros) -> list[dict]:
     return out
 
 
-def excluir_competencia(conn, comp_id: int):
-    """Exclui a competência (só aberta) depois de um backup automático. Devolve o caminho do backup."""
+def excluir_competencia(conn, comp_id: int, por: str | None = None):
+    """Exclui a competência (só aberta) depois de um backup automático. Devolve o caminho do backup.
+    Só administrador: com 'por', confere o papel (None = rotina interna/testes)."""
+    if por is not None:
+        acesso.exigir(conn, por, "excluir_competencia")
     exigir_aberta(conn, comp_id)
     c = competencia(conn, comp_id)
+    if c:
+        acesso.registrar(conn, por, "excluiu_competencia", competencia_id=comp_id, detalhe=f"Competência {c['rotulo']}")
     destino = banco.backup(conn, sufixo=f"_{c['rotulo'].replace('/', '-')}_antes_de_excluir") if c else None
     with conn:
         conn.execute("DELETE FROM competencia WHERE id=?", (comp_id,))

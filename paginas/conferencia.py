@@ -114,7 +114,7 @@ if not vis:
 GRUPOS = [  # situação, título, cor, botão, primário?, ícone do botão
     ("em_conferencia", "Em conferência", "var(--gx-amarelo)", "Continuar", True, "play_arrow"),
     ("com_pendencia", "Com pendência", "var(--gx-vermelho)", "Revisar", False, "rule"),
-    ("nao_iniciado", "Não iniciados", "#BBBBBB", "Conferir", True, "fact_check"),
+    ("nao_iniciado", "Não iniciados", "var(--cinza)", "Conferir", True, "fact_check"),
     ("conferido", "Conferidos", "var(--gx-verde)", "Abrir", False, "visibility"),
 ]
 # Anterior/Próximo na página do paciente seguem esta mesma ordem.

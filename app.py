@@ -36,10 +36,12 @@ def recarregar_se_mudou() -> None:
 
 recarregar_se_mudou()
 
-from ui_comum import aplicar_estilo, topo  # noqa: E402  (precisa vir depois da recarga)
+from nucleo import acesso  # noqa: E402
+from ui_comum import aplicar_estilo, exigir_login, topo, usuario_lateral  # noqa: E402  (precisa vir depois da recarga)
 
 st.set_page_config(page_title="Fiscalização · Contrato 055041/2025", layout="wide")
 aplicar_estilo()
+usuario = exigir_login()   # sem login válido, para aqui: nenhuma página carrega
 
 paginas = [
     st.Page("paginas/competencias.py", title="Competências", icon=":material/folder_open:", default=True),
@@ -49,9 +51,12 @@ paginas = [
     st.Page("paginas/validacao.py", title="Validação", icon=":material/gavel:"),
     st.Page("paginas/fechamento.py", title="Fechamento e saídas", icon=":material/task_alt:"),
 ]
+if acesso.pode(usuario["papel"], "gerenciar_usuarios"):
+    paginas.append(st.Page("paginas/usuarios.py", title="Usuários", icon=":material/manage_accounts:"))
 
 pagina = st.navigation(paginas)
 topo()
+usuario_lateral()   # antes da página: algumas telas param no meio (st.stop) e o Sair precisa aparecer sempre
 pagina.run()
 st.sidebar.markdown('<div style="height:10px"></div><div class="gx-lateral-tit">Como funciona</div>'
                     '<div class="gx-lateral-txt">1. Importe a planilha do mês<br>2. Confira cada paciente<br>'
