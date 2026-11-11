@@ -289,7 +289,8 @@ VERSAO_REGRAS = 3
 
 def assinatura_regras(p: Parametros) -> str:
     """Versão do código de regras + conteúdo dos parâmetros (YAML). Mudou qualquer um, revalida (plano geral 1.10)."""
-    return f"{VERSAO_REGRAS}:{p.assinatura}"
+    # getattr: um Streamlit já aberto pode ter em cache Parametros de antes deste campo existir
+    return f"{VERSAO_REGRAS}:{getattr(p, 'assinatura', '')}"
 
 
 def atualizar_regras(conn, p: Parametros) -> int:
