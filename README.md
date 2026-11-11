@@ -146,3 +146,25 @@ Pendências de negócio do plano de correção (não implementadas até haver re
 
 Dados de saúde são sensíveis (art. 11). O banco fica em `dados/`, fora do Git. Não use dados reais
 antes de confirmar a autorização, e mantenha o disco criptografado.
+
+## Sistema web (etapa 3, em construção na branch `sistema-web`)
+
+FastAPI + PostgreSQL (API em `app/`, migrações em `migrations/`) e front React + TypeScript (`web/`).
+O Streamlit continua sendo o sistema em uso até a etapa 3.6.
+
+```powershell
+pip install -r requirements-web.txt
+cd web; npm install; npm run build; cd ..            # front pronto em web/dist (a API entrega)
+$env:FISCALIZACAO_SEM_LOGIN = "1"                    # modo local, só em 127.0.0.1
+alembic upgrade head                                 # cria/atualiza as tabelas
+uvicorn app.main:criar --factory --port 8000         # abre em http://127.0.0.1:8000
+```
+
+- **Banco:** sem `FISCALIZACAO_PG_URL`, usa um PostgreSQL embutido (pacote `pgserver`) em
+  `C:\Users\<você>\fiscalizacao-dados\pg-dev`, fora do OneDrive. Em servidor, sempre `FISCALIZACAO_PG_URL`.
+- **Login:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FISCALIZACAO_SESSAO` (segredo do cookie) e
+  `FISCALIZACAO_ADMINS` (e-mails separados por vírgula). Sem o modo local, a API não sobe sem `FISCALIZACAO_SESSAO`.
+- **Trazer os dados do sistema atual:** `python scripts/importar_sqlite.py <banco.db> <seu e-mail>` simula e mostra o
+  relatório; com `--gravar`, grava. Os totais de cada competência são conferidos antes e depois.
+- **Desenvolver o front:** `cd web; npm run dev` (Vite em http://127.0.0.1:5173, encaminhando `/api` para a porta 8000).
+- **Testes:** `python -m pytest testes_web` (sobe um PostgreSQL temporário) e `cd web; npx vitest run`.

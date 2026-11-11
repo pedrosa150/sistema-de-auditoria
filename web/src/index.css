@@ -1,0 +1,109 @@
+@import 'tailwindcss';
+
+/* Identidade do sistema atual: fundo cinza-claro, superfícies brancas, roxo como único destaque.
+   Verde, laranja e vermelho só para estado (ok, alerta, glosa). */
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-fundo: #f5f5f7;
+  --color-superficie: #ffffff;
+  --color-superficie-2: #ebebf0;
+  --color-texto: #1d1d1f;
+  --color-texto-2: #6e6e73;
+  --color-borda: #d8d8de;
+  --color-acento: #7b3fe4;
+  --color-acento-forte: #6a2fd1;
+  --color-acento-suave: #efe7fd;
+  --color-ok: #1f8a3c;
+  --color-ok-suave: #e3f4e8;
+  --color-alerta: #b25e00;
+  --color-alerta-suave: #fdf0de;
+  --color-erro: #c4281c;
+  --color-erro-suave: #fbe5e3;
+  --ease-saida: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-fundo: #000000;
+    --color-superficie: #1c1c1e;
+    --color-superficie-2: #2c2c2e;
+    --color-texto: #f5f5f7;
+    --color-texto-2: #a1a1a6;
+    --color-borda: #38383a;
+    --color-acento: #9566f2;
+    --color-acento-forte: #b999ff;
+    --color-acento-suave: #2a1f45;
+    --color-ok: #4cc26b;
+    --color-ok-suave: #15301d;
+    --color-alerta: #ffad42;
+    --color-alerta-suave: #3a2a12;
+    --color-erro: #ff6b5e;
+    --color-erro-suave: #3d1714;
+  }
+}
+
+html {
+  background: var(--color-fundo);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Valores em reais e quantidades: algarismos de largura fixa, colunas alinhadas. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Títulos: tracking negativo cresce com o tamanho (texto do corpo fica em 0). */
+.titulo {
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+/* Barra superior translúcida: o conteúdo rola por baixo. */
+.vidro {
+  background: color-mix(in srgb, var(--color-superficie) 72%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .vidro {
+    background: var(--color-superficie);
+    backdrop-filter: none;
+  }
+}
+
+/* Botão: resposta no próprio clique, só transform (sem `transition: all`). */
+.pressionavel {
+  transition: transform 160ms var(--ease-saida), background-color 160ms ease;
+}
+.pressionavel:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Menus e popovers da base-ui: nascem do botão que os abriu. */
+.flutuante {
+  transform-origin: var(--transform-origin);
+  transition: transform 160ms var(--ease-saida), opacity 160ms var(--ease-saida);
+}
+.flutuante[data-starting-style],
+.flutuante[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pressionavel:active:not(:disabled) {
+    transform: none;
+  }
+  .flutuante[data-starting-style],
+  .flutuante[data-ending-style] {
+    transform: none;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-acento);
+  outline-offset: 2px;
+}
