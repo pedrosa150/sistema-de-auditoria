@@ -44,22 +44,8 @@ def contagens(caminho: Path) -> dict[str, int]:
         c.close()
 
 
-def mover(origem: Path, destino: Path, apagar: bool) -> None:
-    banco = origem / "fiscalizacao.db"
-    if not banco.exists():
-        raise SystemExit(f"Banco não encontrado: {banco}")
-    if destino.resolve() == origem.resolve():
-        raise SystemExit("Origem e destino são a mesma pasta.")
-    if "onedrive" in str(destino.resolve()).lower():
-        raise SystemExit("O destino está dentro do OneDrive. Escolha uma pasta local.")
-    if em_uso(banco):
-        raise SystemExit("O banco está aberto (sistema rodando?). Feche o Streamlit e rode de novo.")
-    novo = destino / "fiscalizacao.db"
-    if novo.exists():
-        raise SystemExit(f"Já existe {novo}. Não sobrescrevo: confira e apague à mão se for o caso.")
-    destino.mkdir(parents=True, exist_ok=True)
-
-    # 1. banco principal (inclui o que estiver no -wal)
+def copiar_banco(banco: Path, novo: Path) -> None:
+    """Copia pela API de backup do SQLite (inclui o que estiver no -wal) e confere."""
     src = sqlite3.connect(banco)
     dst = sqlite3.connect(novo)
     try:
@@ -73,9 +59,44 @@ def mover(origem: Path, destino: Path, apagar: bool) -> None:
     if ok != "ok":
         raise SystemExit(f"Cópia com problema de integridade: {ok}")
     antes, depois = contagens(banco), contagens(novo)
-    if antes != depois:
-        raise SystemExit(f"Contagens diferentes após a cópia:\n  origem {antes}\n  destino {depois}")
+    if antes != depois or conteudo(banco) != conteudo(novo):
+        raise SystemExit(f"Conteúdo diferente após a cópia:\n  origem {antes}\n  destino {depois}")
     print(f"Banco copiado e conferido: {novo} ({sum(depois.values())} linhas em {len(depois)} tabelas)")
+
+
+def conteudo(caminho: Path) -> str:
+    """Impressão digital do conteúdo inteiro do banco (todas as tabelas e linhas, via dump SQL)."""
+    import hashlib
+    c = sqlite3.connect(f"file:{caminho.as_posix()}?mode=ro", uri=True)
+    try:
+        h = hashlib.sha256()
+        for linha in c.iterdump():
+            h.update(linha.encode("utf-8"))
+        return h.hexdigest()
+    finally:
+        c.close()
+
+
+def mover(origem: Path, destino: Path, apagar: bool) -> None:
+    banco = origem / "fiscalizacao.db"
+    if not banco.exists():
+        raise SystemExit(f"Banco não encontrado: {banco}")
+    if destino.resolve() == origem.resolve():
+        raise SystemExit("Origem e destino são a mesma pasta.")
+    if "onedrive" in str(destino.resolve()).lower():
+        raise SystemExit("O destino está dentro do OneDrive. Escolha uma pasta local.")
+    if em_uso(banco):
+        raise SystemExit("O banco está aberto (sistema rodando?). Feche o Streamlit e rode de novo.")
+    novo = destino / "fiscalizacao.db"
+    destino.mkdir(parents=True, exist_ok=True)
+    if novo.exists():
+        # Segunda rodada (com --apagar-origem): aceita a cópia já feita só se ela conferir com a origem.
+        if not apagar or conteudo(banco) != conteudo(novo):
+            raise SystemExit(f"Já existe {novo} e ela não confere com a origem (ou faltou --apagar-origem). "
+                             "Não sobrescrevo: confira à mão.")
+        print(f"Cópia já existente confere com a origem: {novo}")
+    else:
+        copiar_banco(banco, novo)
 
     # 2. cópias soltas e backups
     soltas = [p for p in origem.glob("*.db") if p.name != "fiscalizacao.db"]
@@ -100,7 +121,10 @@ def mover(origem: Path, destino: Path, apagar: bool) -> None:
             p.unlink()
             print(f"Apagado: {p}")
     if (origem / "backups").exists() and not any((origem / "backups").iterdir()):
-        (origem / "backups").rmdir()
+        try:
+            (origem / "backups").rmdir()
+        except OSError:   # o OneDrive às vezes trava a pasta recém-esvaziada; vazia, não importa
+            print(f"Pasta vazia mantida (em uso pelo sistema): {origem / 'backups'}")
     print(f'\nPronto. Agora rode:  setx FISCALIZACAO_DB "{novo}"  e abra um terminal novo.')
 
 
