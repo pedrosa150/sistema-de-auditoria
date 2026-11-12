@@ -1,0 +1,377 @@
+"""Leitura e validação da planilha de faturamento do hospital (seção 8.1).
+
+Fluxo: ler_planilha() -> validar_linhas() (prévia com erros, editável na tela)
+-> gravar() só depois que o auditor confirma.
+"""
+from __future__ import annotations
+
+import io
+import json
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+import openpyxl
+
+from .acesso import normalizar_email, registrar
+from .banco import agora
+from .cobranca import docs_cobrados_padrao
+from .parametros import Pacote, Parametros
+
+COLUNAS = {
+    # chave interna: palavras que identificam o título da coluna (sem acento, maiúsculas)
+    "numero": ["N°", "Nº", "NO"],
+    "nome": ["NOME DO PACIENTE", "NOME"],
+    "sigtap": ["CODIGO SIGTAP", "SIGTAP"],
+    "chave_sisreg": ["CHAVE SISREG", "SISREG"],
+    "aih": ["DA AIH", "AIH"],
+    "data_consulta_pre": ["CONSULTA MEDICA PRE", "PRE CIRURGICA", "PRE-CIRURGICA"],
+    "data_admissao": ["ADMISSAO"],
+    "data_alta": ["DATA DA ALTA", "ALTA"],
+    "data_consulta_pos_1": ["POS OPERATORIA", "POS-OPERATORIA", "POS CIRURGICA"],
+    "procedimento": ["PROCEDIMENTO"],
+    "valor": ["VALOR DO PROCEDIMENTO", "VALOR"],
+    "observacao": ["OBSERVACAO", "OBSERVACOES"],
+}
+
+CAMPOS_PREVIA = ["nome", "sigtap", "chave_sisreg", "aih", "data_consulta_pre", "data_admissao",
+                 "data_alta", "data_consulta_pos_1", "procedimento", "valor", "observacao"]
+
+
+def normalizar(txt) -> str:
+    txt = "" if txt is None else str(txt)
+    txt = unicodedata.normalize("NFKD", txt).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", txt).strip().upper()
+
+
+def para_data(v) -> date | None:
+    if v is None or v == "" or str(v).strip() in ("-", "—"):
+        return None
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    s = str(v).strip()
+    for fmt in ("%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    raise ValueError(f"data inválida: {s!r}")
+
+
+def para_valor(v) -> float | None:
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)):
+        return round(float(v), 2)
+    s = str(v).replace("R$", "").replace(" ", "").strip()
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    return round(float(s), 2)
+
+
+@dataclass
+class Cabecalho:
+    contrato: str | None
+    rotulo: str | None      # "08/2026"
+    mes: int | None
+    ano: int | None
+    hospital: str | None
+
+
+@dataclass
+class Leitura:
+    cabecalho: Cabecalho
+    linhas: list[dict]                 # valores crus, já com datas/valores convertidos quando possível
+    total_declarado: float | None
+    arquivo: str
+    avisos: list[str] = field(default_factory=list)
+
+
+def _achar_coluna(titulos: list[str]) -> dict[str, int]:
+    mapa: dict[str, int] = {}
+    for chave in ["nome", "sigtap", "chave_sisreg", "aih", "data_consulta_pre", "data_admissao",
+                  "data_alta", "data_consulta_pos_1", "valor", "observacao", "procedimento", "numero"]:
+        for idx, t in enumerate(titulos):
+            if idx in mapa.values():
+                continue
+            if chave == "procedimento" and t != "PROCEDIMENTO":
+                continue  # evita casar com "VALOR DO PROCEDIMENTO"
+            if chave == "numero" and t not in ("N°", "Nº", "NO", "N", "N.O", "N O"):
+                continue
+            if any(k in t for k in COLUNAS[chave]):
+                mapa[chave] = idx
+                break
+    return mapa
+
+
+def _colunas_do_titulo(ws, linha_titulos: int, col: int | None, titulos: list[str]) -> list[int]:
+    """Colunas (base 0) cobertas por um título: as da célula mesclada e, sem mesclagem,
+    as colunas seguintes com título vazio."""
+    if col is None:
+        return []
+    linha_excel, col_excel = linha_titulos + 1, col + 1
+    for faixa in ws.merged_cells.ranges:
+        if faixa.min_row <= linha_excel <= faixa.max_row and faixa.min_col <= col_excel <= faixa.max_col:
+            return list(range(faixa.min_col - 1, faixa.max_col))
+    cols = [col]
+    while cols[-1] + 1 < len(titulos) and not titulos[cols[-1] + 1]:
+        cols.append(cols[-1] + 1)
+    return cols
+
+
+def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
+    if isinstance(arquivo, (bytes, bytearray)):
+        wb = openpyxl.load_workbook(io.BytesIO(arquivo), data_only=True)
+    elif hasattr(arquivo, "read"):
+        wb = openpyxl.load_workbook(io.BytesIO(arquivo.read()), data_only=True)
+    else:
+        wb = openpyxl.load_workbook(arquivo, data_only=True)
+        nome_arquivo = nome_arquivo or Path(arquivo).name
+    ws = wb.worksheets[0]
+    rows = [list(r) for r in ws.iter_rows(values_only=True)]
+
+    cab = Cabecalho(None, None, None, None, None)
+    linha_titulos = None
+    for i, r in enumerate(rows[:30]):
+        texto = " ".join(str(c) for c in r if c is not None)
+        m = re.search(r"(\d{5,6}/\d{4})\s*-\s*(\d{1,2})/(\d{4})", texto)
+        if m and not cab.rotulo:
+            cab.contrato = m.group(1)
+            cab.mes, cab.ano = int(m.group(2)), int(m.group(3))
+            cab.rotulo = f"{cab.mes:02d}/{cab.ano}"
+        if "HOSPITAL" in normalizar(texto) and not cab.hospital:
+            cab.hospital = texto.strip()
+        if any("NOME DO PACIENTE" in normalizar(c) for c in r):
+            linha_titulos = i
+            break
+    if linha_titulos is None:
+        raise ValueError("Não encontrei a linha de títulos (coluna 'NOME DO PACIENTE').")
+
+    titulos = [normalizar(c) for c in rows[linha_titulos]]
+    mapa = _achar_coluna(titulos)
+    faltando = [c for c in ("nome", "sigtap", "chave_sisreg", "aih", "valor") if c not in mapa]
+    avisos = [f"Coluna não encontrada: {c}" for c in faltando]
+    cols_valor = _colunas_do_titulo(ws, linha_titulos, mapa.get("valor"), titulos)
+
+    def ler_valor(r):
+        """O PDF convertido costuma separar 'R$' e o número em duas células sob o mesmo título.
+        Devolve o primeiro número encontrado; se não houver, o texto da primeira célula preenchida."""
+        texto = None
+        for col in cols_valor:
+            v = r[col] if col < len(r) else None
+            if v is None or str(v).strip() in ("", "R$"):
+                continue
+            try:
+                return para_valor(v)
+            except ValueError:
+                texto = texto or str(v)
+        return texto
+
+    linhas, total = [], None
+    for r in rows[linha_titulos + 1:]:
+        def g(c):
+            return r[mapa[c]] if c in mapa and mapa[c] < len(r) else None
+        nome = g("nome")
+        valor = ler_valor(r)
+        if (nome is None or str(nome).strip() == "") and valor is None:
+            continue   # linha vazia ou só com texto solto
+        if nome is None or "TOTAL" in normalizar(nome) or (str(nome).strip() == "" and valor is not None):
+            if isinstance(valor, float):
+                total = valor
+            continue
+        bruto = {c: g(c) for c in CAMPOS_PREVIA}
+        bruto["valor"] = valor
+        for c in ("sigtap", "chave_sisreg", "aih"):
+            if bruto[c] is not None:
+                bruto[c] = str(bruto[c]).strip()
+                if bruto[c].endswith(".0"):
+                    bruto[c] = bruto[c][:-2]
+        for c in ("data_consulta_pre", "data_admissao", "data_alta", "data_consulta_pos_1"):
+            try:
+                bruto[c] = para_data(bruto[c])
+            except ValueError:
+                bruto[c] = str(bruto[c])   # mantém o texto para a validação apontar
+        bruto["nome"] = str(bruto["nome"]).strip()
+        linhas.append(bruto)
+
+    return Leitura(cab, linhas, total, nome_arquivo or "planilha.xlsx", avisos)
+
+
+def itens_declarados(texto: str | None, pacote: Pacote) -> dict[str, int]:
+    """Lê a coluna OBSERVAÇÃO ("Foi cobrado consulta pre cirurgica, ...") por palavras-chave."""
+    t = normalizar(texto).lower()
+    if not t:
+        return {}
+    out: dict[str, int] = {}
+    consulta = 0
+    if re.search(r"pre[\s-]*(cirurg|operat)", t):
+        consulta += 1
+    if re.search(r"pre[\s-]*anest", t):
+        consulta += 1
+    m = re.search(r"(\d)\s*consultas?\s*pos", t)
+    if m:
+        consulta += int(m.group(1))
+    else:
+        consulta += len(re.findall(r"pos[\s-]*(cirurg|operat)", t))
+    sig_consulta = "03.01.01.007-2"
+    if consulta and pacote.item(sig_consulta):
+        out[sig_consulta] = consulta
+    if "risco" in t and pacote.tem_oci:
+        out["09.02.01.001-8"] = 1
+    if re.search(r"\bprocedimento\b|\bcirurgia\b(?![\s-]*(pre|pos))", t):
+        out[pacote.sigtap_principal] = 1
+    if pacote.id == 1 and ("duplo" in t or "retirada" in t or "extracao" in t):
+        out["04.09.01.015-4"] = 1
+    if pacote.id == 2 and "anatomo" in t:
+        out["02.03.02.003-0"] = 1
+    if pacote.id == 3 and "esperm" in t:
+        out["02.02.09.026-4"] = 1
+    return out
+
+
+def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote, data_ref: date) -> dict[str, int]:
+    """Dúvida 10: pacote cheio = todos os itens cobrados. Se o valor for diferente,
+    usa o que a OBSERVAÇÃO declara (se a soma bater); senão, todos os itens."""
+    cheio = {i.sigtap: i.qtd_prevista for i in pacote.itens}
+    if valor is None or abs(valor - pacote.valor_contratual(data_ref)) < 0.005 or valor > pacote.valor_contratual(data_ref):
+        return cheio
+    decl = itens_declarados(observacao, pacote)
+    soma = round(sum(q * pacote.item(s).valor(data_ref) for s, q in decl.items() if pacote.item(s)), 2)
+    if decl and abs(soma - valor) < 0.005:
+        return decl
+    return decl or cheio
+
+
+def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
+                   data_ref: date | None = None) -> list[list[tuple[str, str]]]:
+    """Para cada linha, lista de (nível, mensagem).
+
+    Só é 'erro' (impede gravar) o que torna a linha inutilizável: sem nome, SIGTAP fora do
+    contrato, valor ausente ou data ilegível. Problemas nos dados do hospital (chave/AIH
+    vazia ou repetida, datas faltando ou incoerentes) são 'alerta': a linha entra e as
+    regras da validação (R01, R04, R22, R23) apontam o problema para o auditor decidir."""
+    hoje = hoje or date.today()
+    chaves: dict[str, int] = {}
+    aihs: dict[str, int] = {}
+    resultado = []
+    for i, l in enumerate(linhas):
+        prob: list[tuple[str, str]] = []
+        if not (l.get("nome") or "").strip():
+            prob.append(("erro", "Nome obrigatório"))
+        pac = p.pacote_por_sigtap(str(l.get("sigtap") or ""))
+        if not pac:
+            prob.append(("erro", f"SIGTAP fora do contrato: {l.get('sigtap')}"))
+        chave = (str(l.get("chave_sisreg") or "")).strip()
+        if not chave:
+            prob.append(("alerta", "Chave SISREG vazia (R01 vai sinalizar)"))
+        elif chave in chaves:
+            prob.append(("alerta", f"Chave SISREG repetida (linha {chaves[chave] + 1}) — possível cobrança em duplicidade (R04)"))
+        else:
+            chaves[chave] = i
+        aih = str(l.get("aih") or "").strip()
+        if not aih:
+            prob.append(("alerta", "Nº da AIH vazio"))
+        elif aih in aihs:
+            prob.append(("alerta", f"AIH repetida (linha {aihs[aih] + 1}) — possível cobrança em duplicidade (R04)"))
+        else:
+            aihs[aih] = i
+        datas = {}
+        for c, nome in (("data_consulta_pre", "consulta pré"), ("data_admissao", "admissão"),
+                        ("data_alta", "alta"), ("data_consulta_pos_1", "consulta pós")):
+            v = l.get(c)
+            if v in (None, ""):
+                if c in ("data_admissao", "data_alta", "data_consulta_pre"):
+                    prob.append(("alerta", f"Data de {nome} vazia"))
+                continue
+            if isinstance(v, datetime):
+                v = v.date()
+            if not isinstance(v, date):
+                try:
+                    v = para_data(v)
+                except ValueError:
+                    prob.append(("erro", f"Data de {nome} inválida: {v}"))
+                    continue
+            datas[c] = v
+            if v > hoje:
+                prob.append(("alerta", f"Data de {nome} no futuro (R22 vai bloquear até corrigir)"))
+        if "data_alta" in datas and "data_admissao" in datas and datas["data_alta"] < datas["data_admissao"]:
+            prob.append(("alerta", "Alta antes da admissão (R22 vai bloquear até corrigir conforme prontuário)"))
+        if "data_consulta_pre" in datas and "data_admissao" in datas and datas["data_admissao"] < datas["data_consulta_pre"]:
+            prob.append(("alerta", "Admissão anterior à consulta pré (R14 vai sinalizar)"))
+        valor = l.get("valor")
+        if not isinstance(valor, (int, float)):
+            prob.append(("erro", "Valor do procedimento vazio" if valor in (None, "") else f"Valor inválido: {valor}"))
+        elif pac and abs(valor - pac.valor_contratual(data_ref or hoje)) > 0.005:
+            prob.append(("alerta", f"Valor diferente do pacote ({pac.valor_contratual(data_ref or hoje):.2f}) — R08"))
+        proc = normalizar(l.get("procedimento"))
+        if pac and proc and pac.palavra_chave_procedimento not in proc:
+            prob.append(("alerta", f"Procedimento '{l.get('procedimento')}' não corresponde ao SIGTAP"))
+        resultado.append(prob)
+    return resultado
+
+
+def avisos_de_preco(p: Parametros, data_ref: date) -> list[str]:
+    """Itens sem preço vigente na competência (plano M4): o cálculo usa o último preço já iniciado."""
+    out = []
+    for pac in p.pacotes.values():
+        for it in pac.itens_sem_preco_vigente(data_ref):
+            out.append(f"{pac.nome}: {it.descricao} sem preço vigente em {data_ref:%m/%Y}; "
+                       f"será usado R$ {it.valor(data_ref):.2f}. Confira parametros/pacotes.yaml.")
+    return out
+
+
+def conferir_total(linhas: list[dict], total_declarado: float | None) -> tuple[float, bool]:
+    soma = round(sum(l["valor"] for l in linhas if isinstance(l.get("valor"), (int, float))), 2)
+    return soma, (total_declarado is None or abs(soma - total_declarado) < 0.005)
+
+
+def _texto(v) -> str:
+    return "" if v is None or (isinstance(v, float) and v != v) else str(v).strip()
+
+
+def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arquivo: str,
+           total_declarado: float | None, processo_sei: str | None = None,
+           data_recebimento: str | None = None, reclamacoes: int = 0, por: str | None = None) -> int:
+    """Grava a competência e os atendimentos (ordem alfabética). Devolve o id da competência.
+    por: e-mail de quem importou (None = rotina interna/testes)."""
+    data_ref = date(leitura_cab.ano, leitura_cab.mes, 1)
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO competencia (mes, ano, rotulo, processo_sei, data_recebimento, reclamacoes_ouvidoria,"
+            " arquivo_importado, total_declarado, status, criado_em, importada_por) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (leitura_cab.mes, leitura_cab.ano, leitura_cab.rotulo, processo_sei, data_recebimento,
+             reclamacoes, arquivo, total_declarado, "aberta", agora(), normalizar_email(por) or None),
+        )
+        comp_id = cur.lastrowid
+        ordenadas = sorted(linhas, key=lambda l: normalizar(l["nome"]))
+        for n, l in enumerate(ordenadas, start=1):
+            pac = p.pacote_por_sigtap(str(l["sigtap"]))
+            def iso(v):
+                v = para_data(v) if v not in (None, "") else None
+                return v.isoformat() if v else None
+            cur = conn.execute(
+                "INSERT INTO atendimento (competencia_id, ordem, nome, chave_sisreg, aih_planilha, pacote_id,"
+                " sigtap_importado, procedimento_importado, valor_cobrado, data_consulta_pre, data_admissao,"
+                " data_alta, data_consulta_pos_1, itens_declarados, correcoes, status)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (comp_id, n, l["nome"].strip(), _texto(l.get("chave_sisreg")), _texto(l.get("aih")), pac.id,
+                 l["sigtap"], l.get("procedimento"), l["valor"], iso(l.get("data_consulta_pre")),
+                 iso(l.get("data_admissao")), iso(l.get("data_alta")), iso(l.get("data_consulta_pos_1")),
+                 l.get("observacao"), json.dumps({}), "nao_iniciado"),
+            )
+            at_id = cur.lastrowid
+            for sig, q in inferir_cobrados(l["valor"], l.get("observacao"), pac, data_ref).items():
+                it = pac.item(sig)
+                docs = docs_cobrados_padrao(pac, sig, q, l.get("observacao"))
+                conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado, documentos)"
+                             " VALUES (?,?,?,?,?)", (at_id, sig, q, round(q * it.valor(data_ref), 2), json.dumps(docs)))
+            for d in p.documentos_do_pacote(pac.id):
+                conn.execute("INSERT INTO verificacao_documento (atendimento_id, documento_id, status)"
+                             " VALUES (?,?,?)", (at_id, d.id, d.padrao))
+    registrar(conn, por, "importou_competencia", competencia_id=comp_id,
+              detalhe=f"{leitura_cab.rotulo} · {len(linhas)} pacientes · {arquivo}")
+    return comp_id

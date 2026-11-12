@@ -1,0 +1,388 @@
+"""Relatório Analítico da competência (texto para colar no Código-fonte do SEI).
+
+O texto-base é fixo (parametros/relatorio_base.html). Este módulo só junta os dados que a auditoria já
+gerou e troca as marcações {{campo}} do modelo. Campo sem valor sai em amarelo, como no modelo original.
+Só "conta regular". O sobrestado saiu do sistema (dúvida 23, Pedro 11/11/2026).
+"""
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .calculo import iniciais
+from .parametros import Parametros
+
+MODELO = Path(__file__).resolve().parent.parent / "parametros" / "relatorio_base.html"
+
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+         "outubro", "novembro", "dezembro"]
+
+# Dados do contrato que o relatório usa e que o auditor cadastra uma vez (rótulo = texto em amarelo).
+CAMPOS_CONTRATO = {
+    "sei_contrato": "DOC. SEI do contrato",
+    "sei_aditivo": "SEI do aditivo",
+    "vigencia": "Vigência (início do contrato a fim do aditivo)",
+    "servico": "Serviço (objeto do contrato)",
+    "edital_numero": "Nº do edital",
+    "sei_edital": "SEI do edital",
+    "sei_plano_fiscalizacao": "SEI do Plano de Fiscalização",
+}
+# Dados que mudam a cada competência.
+CAMPOS_COMPETENCIA = {
+    "memorando_numero": "Nº do memorando da GACAC",
+    "memorando_sei": "SEI do memorando",
+    "processo_sei": "Processo sigiloso SEI",
+    "sei_planilha_faturamento": "SEI da Planilha de Faturamento",
+    "sei_planilha_analise": "SEI da Planilha de Análise/Pagamento",
+}
+
+# Coluna "Indicador" e "Meta" da tabela do IMR, como no modelo.
+IMR_TABELA = {
+    1: ("Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia", "≤ 30 Dias"),
+    2: ("Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal", "≤ 3%"),
+    3: ("Percentual de quantidade dos itens do pacote executados", "100%"),
+    4: ("Percentual de complicações e infecções", "≤ 10%"),
+}
+
+
+# ------------------------------------------------------------------ modelo
+
+def carregar_modelo(caminho: Path | None = None) -> dict[str, str]:
+    texto = Path(caminho or MODELO).read_text(encoding="utf-8")
+    blocos = dict(re.findall(r"<!-- BLOCO (\w+) -->\n?(.*?)<!-- FIM \1 -->", texto, flags=re.S))
+    if "documento" not in blocos:
+        raise ValueError("Modelo do relatório sem o bloco 'documento'.")
+    return blocos
+
+
+def amarelo(rotulo: str) -> str:
+    return f'<span style="background-color:#ffff00;">[{html.escape(rotulo)}]</span>'
+
+
+def preencher(bloco: str, valores: dict[str, str]) -> str:
+    """Troca {{campo}}. Valores já vêm em HTML; campo desconhecido fica em amarelo para chamar atenção."""
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: valores.get(m.group(1), amarelo(m.group(1))), bloco)
+
+
+# ------------------------------------------------------------------ formatação
+
+def brl(v: float) -> str:
+    s = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"{'-' if v < 0 else ''}R$ {s}"
+
+
+def pct(fracao_ou_pct: float, ja_percentual: bool = False) -> str:
+    v = fracao_ou_pct if ja_percentual else fracao_ou_pct * 100
+    return f"{v:.2f}%".replace(".", ",")
+
+
+_UNID = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze",
+         "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"]
+_DEZ = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"]
+_CEM = ["", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos",
+        "oitocentos", "novecentos"]
+
+
+def _ate_mil(n: int) -> str:
+    if n == 100:
+        return "cem"
+    partes = []
+    c, r = divmod(n, 100)
+    if c:
+        partes.append(_CEM[c])
+    if r < 20:
+        if r or not partes:
+            partes.append(_UNID[r])
+    else:
+        d, u = divmod(r, 10)
+        partes.append(_DEZ[d] + (f" e {_UNID[u]}" if u else ""))
+    return " e ".join(partes)
+
+
+def _inteiro(n: int) -> str:
+    if n == 0:
+        return "zero"
+    grupos = []
+    while n:
+        n, g = divmod(n, 1000)
+        grupos.append(g)
+    nomes = [("", ""), ("mil", "mil"), ("milhão", "milhões"), ("bilhão", "bilhões")]
+    partes = []
+    for i in range(len(grupos) - 1, -1, -1):
+        g = grupos[i]
+        if not g:
+            continue
+        if i == 1 and g == 1:
+            txt = "mil"
+        else:
+            txt = _ate_mil(g) + (f" {nomes[i][0] if g == 1 else nomes[i][1]}" if i else "")
+        partes.append((txt, g, i))
+    out = partes[0][0]
+    for txt, g, i in partes[1:]:
+        # "e" antes do último grupo quando ele é < 100 ou centena redonda (ex.: mil e duzentos)
+        out += (" e " if (i == 0 and (g < 100 or g % 100 == 0)) else " ") + txt
+    return out
+
+
+def por_extenso(valor: float) -> str:
+    """231261.00 -> 'duzentos e trinta e um mil, duzentos e sessenta e um reais'."""
+    centavos_tot = round(abs(valor) * 100)
+    reais, cent = divmod(centavos_tot, 100)
+    partes = []
+    if reais:
+        sufixo = "real" if reais == 1 else "reais"
+        if reais >= 1_000_000 and reais % 1_000_000 == 0:
+            sufixo = "de reais"
+        partes.append(f"{_inteiro(reais)} {sufixo}")
+    if cent:
+        partes.append(f"{_inteiro(cent)} {'centavo' if cent == 1 else 'centavos'}")
+    return " e ".join(partes) if partes else "zero real"
+
+
+# ------------------------------------------------------------------ montagem
+
+@dataclass
+class Paciente:
+    numero: int
+    iniciais: str
+    analise: list[str]
+    motivo: list[str]
+    glosa: float
+    itens4: list[str] = field(default_factory=list)
+
+
+def _linhas(texto: str) -> list[str]:
+    out = []
+    for ln in (texto or "").splitlines():
+        ln = ln.strip().lstrip("-•").strip()
+        if ln:
+            out.append(ln)
+    return out
+
+
+def separar_observacao(texto: str, glosa: float, glosas_decididas: list[tuple[str, float]]) -> tuple[list[str], list[str]]:
+    """Divide a Observação em (análise, motivo de glosa).
+
+    Frase que fala em glosa vai para o motivo. Sem glosa decidida, essas frases saem do relatório
+    (o relatório só fala do que repercutiu financeiramente). Se houver glosa e nenhuma frase a explicar,
+    o motivo vem das próprias decisões."""
+    analise, motivo = [], []
+    for ln in _linhas(texto):
+        (motivo if re.search(r"glos", ln, re.I) else analise).append(ln)
+    if glosa <= 0:
+        return analise, []
+    if not motivo:
+        motivo = [f"{nome} ({brl(v)})." for nome, v in glosas_decididas if v > 0]
+    return analise, motivo
+
+
+@dataclass
+class Dados:
+    """Tudo o que o relatório precisa, já calculado pelo sistema."""
+    competencia: dict
+    contrato: dict               # campos de CAMPOS_CONTRATO (+ numero, hospital, especialidade)
+    pacientes: list[Paciente]
+    entendimentos: list[tuple[str, list[tuple[str, list[str]]]]]   # (bloco, [(rótulo, ["nº 3 – A.B.C.", ...])])
+    imr: object                  # ResultadoIMR
+    cobrado: float
+    glosado: float
+    rascunho: bool = False
+
+
+def _p(textos: list[str]) -> str:
+    return " ".join(html.escape(t) for t in textos)
+
+
+def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
+    b = modelo or carregar_modelo()
+    comp, con = d.competencia, d.contrato
+    mes, ano = int(comp["mes"]), int(comp["ano"])
+    mes_ano_texto = f"{MESES[mes - 1]}/{ano}"
+
+    def campo(chave: str, rotulos: dict) -> str:
+        v = (con if chave in CAMPOS_CONTRATO else comp).get(chave)
+        return html.escape(str(v).strip()) if v not in (None, "") and str(v).strip() else amarelo(rotulos[chave])
+
+    # item 4
+    blocos4 = []
+    numero_item4 = {}
+    for i, (bloco, listas) in enumerate(d.entendimentos, start=1):
+        numero = f"4.{i}"
+        linhas = "".join(preencher(b["ent_lista"], {"rotulo": html.escape(rot), "pacientes": html.escape("; ".join(pacs))})
+                         for rot, pacs in listas if pacs)
+        blocos4.append(preencher(b[bloco], {"numero": numero, "listas": linhas}))
+        for _, pacs in listas:
+            for p in pacs:
+                numero_item4.setdefault(p, []).append(numero)
+    if blocos4:
+        item4 = "".join(blocos4) + b["ent_rodape"]
+    else:
+        item4 = b["ent_nenhum"]
+
+    # item 5
+    blocos5 = []
+    for p in d.pacientes:
+        analise = _p(p.analise)
+        ver = sorted(set(numero_item4.get(rotulo_paciente(p.numero, p.iniciais), [])))
+        if ver:
+            analise = (analise + " " if analise else "") + preencher(b["analise_ver_item4"], {"itens": ", ".join(ver)}).strip()
+        if not analise:
+            analise = b["analise_sem_apontamento"].strip()
+        glosa = ""
+        if p.glosa > 0:
+            glosa = preencher(b["paciente_glosa"], {"motivo": _p(p.motivo), "valor": brl(p.glosa)})
+        blocos5.append(preencher(b["paciente"], {"numero": str(p.numero), "iniciais": html.escape(p.iniciais),
+                                                 "analise": analise, "glosa": glosa}))
+
+    # item 6 (IMR)
+    paragrafos, linhas_tab = [], []
+    for ind in d.imr.indicadores:
+        if ind.desconto == 0:
+            situacao = "Totalmente conforme"
+            chave = f"imr{ind.id}_ok"
+            if ind.id == 4 and ind.numerador:
+                chave = "imr4_ok_com_registro"
+        else:
+            parcial = ind.id == 3 and ind.resultado > 0 and ind.desconto < 0.02
+            situacao = "Parcialmente conforme" if parcial else "Não conforme"
+            chave = f"imr{ind.id}_desconto"
+        resultado = (f"{ind.resultado:.2f}".replace(".", ",") if ind.unidade == "dias"
+                     else pct(ind.resultado, ja_percentual=True))
+        valores = {"resultado": resultado, "numerador": f"{ind.numerador:g}", "denominador": f"{ind.denominador:g}",
+                   "desconto": pct(ind.desconto), "situacao": situacao.lower(), "mes_ano_texto": mes_ano_texto}
+        if chave in b:
+            paragrafos.append(preencher(b[chave], valores))
+        nome, meta = IMR_TABELA.get(ind.id, (ind.nome, ind.meta))
+        linhas_tab.append(preencher(b["imr_linha"], {"indicador": html.escape(nome), "meta": html.escape(meta),
+                                                     "situacao": situacao, "desconto": pct(ind.desconto)}))
+
+    a_pagar = d.imr.a_pagar
+    valores = {
+        "rascunho": b["rascunho"] if d.rascunho else "",
+        "especialidade": html.escape(con.get("especialidade", "")),
+        "especialidade_texto": html.escape(str(con.get("especialidade", "")).capitalize()),
+        "contratada": html.escape(con.get("hospital", "")),
+        "contrato_numero": html.escape(con.get("numero", "")),
+        "competencia": html.escape(comp.get("rotulo") or f"{mes:02d}/{ano}"),
+        "mes_ano_texto": mes_ano_texto,
+        "tipo_conta": "Processo Regular",
+        "tipo_conta_curto": "Conta Regular",
+        **{k: campo(k, CAMPOS_CONTRATO) for k in CAMPOS_CONTRATO},
+        **{k: campo(k, CAMPOS_COMPETENCIA) for k in CAMPOS_COMPETENCIA},
+        "processo_sigiloso": campo("processo_sei", CAMPOS_COMPETENCIA),
+        "entendimentos": item4,
+        "pacientes": "".join(blocos5),
+        "imr_paragrafos": "".join(paragrafos),
+        "imr_linhas": "".join(linhas_tab),
+        "imr_desconto_pct": pct(d.imr.percentual),
+        "imr_desconto_valor": brl(d.imr.desconto),
+        "valor_apresentado": brl(d.cobrado),
+        "valor_glosa": brl(d.glosado),
+        "valor_imr": brl(d.imr.desconto),
+        "valor_pagar": brl(a_pagar),
+        "valor_pagar_extenso": por_extenso(a_pagar),
+    }
+    return preencher(b["documento"], valores).strip() + "\n"
+
+
+def rotulo_paciente(numero, ini: str) -> str:
+    return f"nº {numero} – {ini}"
+
+
+def campos_faltando(d: Dados) -> list[str]:
+    """Rótulos dos campos cadastráveis ainda vazios (aparecem em amarelo no relatório)."""
+    falta = [r for k, r in CAMPOS_CONTRATO.items() if not str(d.contrato.get(k) or "").strip()]
+    falta += [r for k, r in CAMPOS_COMPETENCIA.items() if not str(d.competencia.get(k) or "").strip()]
+    return falta
+
+
+# ------------------------------------------------------------------ a partir do banco
+
+def padroes_contrato(p: Parametros) -> dict:
+    """Valores que já dá para tirar do cadastro do contrato (o auditor pode sobrescrever)."""
+    linha = p.contrato.get("linha_edital", "")
+    m_ed = re.search(r"Edital[^\d]*(\d+/\d{4})", linha)
+    m_vig = re.search(r"vig[eê]ncia\s+(\d{2}/\d{2}/\d{4})", linha)
+    return {"edital_numero": m_ed.group(1) if m_ed else "",
+            "vigencia_fim": m_vig.group(1) if m_vig else ""}
+
+
+def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
+    from . import servico   # import local: servico importa muita coisa
+
+    comp = servico.competencia(conn, comp_id)
+    linhas = servico.analise(conn, comp_id, p)
+    t = servico.totais(linhas)
+    imr = servico.calcular_imr(conn, comp_id, p, linhas)
+    contrato = {**p.contrato, **servico.dados_relatorio_contrato(conn, p)}
+
+    r02 = {r["atendimento_id"] for r in conn.execute(
+        "SELECT ap.atendimento_id FROM apontamento ap JOIN atendimento a ON a.id = ap.atendimento_id "
+        "WHERE a.competencia_id=? AND ap.regra='R02'", (comp_id,)).fetchall()}
+
+    apac_aus, apac_irr, tcle_aus, tcle_irr, chave = [], [], [], [], []
+    pacientes = []
+    for l in sorted(linhas, key=lambda x: (x.at["ordem"] is None, x.at["ordem"] or 0, x.at["id"])):
+        caso = l.caso
+        ini = iniciais(caso.at.get("nome") or l.at["nome"])
+        numero = l.at["ordem"] if l.at["ordem"] is not None else l.at["id"]
+        rot = rotulo_paciente(numero, ini)
+        if "apac_risco" in {d.id for d in p.documentos_do_pacote(caso.pacote.id)}:
+            st_apac = caso.status("apac_risco")
+            risco_cobrado = any(it.documentos and "risco_cirurgico" in it.documentos and caso.cobrados.get(it.sigtap)
+                                for it in caso.pacote.itens)
+            if risco_cobrado and st_apac == "ausente":
+                apac_aus.append(rot)
+            elif risco_cobrado and st_apac == "irregular":
+                apac_irr.append(rot)
+        st_tcle = caso.status("tcle")
+        if st_tcle == "ausente":
+            tcle_aus.append(rot)
+        elif st_tcle == "irregular":
+            tcle_irr.append(rot)
+        if l.at["id"] in r02:
+            chave.append(rot)
+
+        decs = servico.decisoes(conn, l.at["id"])
+        glosas = [(d["regra"], float(d["valor_final"] or 0)) for d in decs.values()
+                  if d["decisao"] == "glosar" and not d["orfa"]]
+        from .regras import nome_regra
+        analise, motivo = separar_observacao(l.observacao, l.resultado.glosa,
+                                             [(nome_regra(r), v) for r, v in glosas])
+        pacientes.append(Paciente(numero, ini, analise, motivo, round(l.resultado.glosa, 2)))
+
+    entend = []
+    if apac_aus or apac_irr:
+        entend.append(("ent_apac", [("Pacientes com APAC ausente", apac_aus),
+                                    ("Pacientes com APAC inconsistente", apac_irr)]))
+    if tcle_aus or tcle_irr:
+        entend.append(("ent_tcle", [("Pacientes com TCLE ausente", tcle_aus),
+                                    ("Pacientes com TCLE inconsistente", tcle_irr)]))
+    if chave:
+        entend.append(("ent_chave", [("Pacientes", chave)]))
+
+    return Dados(competencia=comp, contrato=contrato, pacientes=pacientes, entendimentos=entend, imr=imr,
+                 cobrado=t.cobrado, glosado=t.glosado, rascunho=rascunho)
+
+
+# Só para a prévia na tela (imita os estilos do SEI). Fica restrito ao quadro .rel-previa; não vai no texto copiado.
+PREVIA_CSS = """<style>
+.rel-previa{font-family:Calibri,Arial,sans-serif;font-size:12pt;color:#000;background:#fff;padding:8px 18px;counter-reset:item-n1}
+.rel-previa p{margin:6pt}
+.rel-previa p.I01_Justificado_Recuo_Primeira_Linha{text-indent:25mm;text-align:justify}
+.rel-previa p.I02_Justificado_12{text-align:justify}
+.rel-previa p.I03_Centralizado_12,.rel-previa p.I04_Centralizado_14,.rel-previa p.I16_Tabela_Texto_Centralizado{text-align:center}
+.rel-previa p.I04_Centralizado_14{font-size:14pt}
+.rel-previa p.I05_Item_Nivel1{text-transform:uppercase;background:#e6e6e6;counter-increment:item-n1;font-size:10pt}
+.rel-previa p.I05_Item_Nivel1:before{content:counter(item-n1) ".";display:inline-block;width:25mm;font-weight:normal}
+.rel-previa p.I15_Citacao{font-size:11pt;margin:4pt 2cm 4pt 4cm;text-align:justify}
+.rel-previa p.I16_Tabela_Texto_Centralizado{font-size:11pt;margin:0 3pt}
+.rel-previa table td,.rel-previa table th{padding:4px;border:1px solid #444}
+.rel-previa table{border-collapse:collapse}
+</style>"""
+
+
+def previa(texto_html: str) -> str:
+    return f'{PREVIA_CSS}<div class="rel-previa">{texto_html}</div>'

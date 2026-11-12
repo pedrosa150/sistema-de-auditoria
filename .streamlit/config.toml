@@ -1,0 +1,34 @@
+[server]
+headless = true
+port = 8501
+# O endereço NÃO fica aqui. No seu computador ele vem da configuração global do Streamlit
+# (C:/Users/<você>/.streamlit/config.toml, address = "127.0.0.1": só este computador acessa).
+# Na nuvem (Streamlit Community Cloud), a hospedagem define o endereço.
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
+
+# Padrão Apple, claro e escuro (o restante do visual está em ui_comum.py).
+# Segue o tema do sistema; para trocar, use o menu ⋮ › Settings › Theme.
+[theme]
+baseRadius = "12px"
+font = "sans-serif"
+
+[theme.light]
+primaryColor = "#7B3FE4"
+backgroundColor = "#F5F5F7"
+secondaryBackgroundColor = "#EBEBF0"
+textColor = "#1D1D1F"
+linkColor = "#6A2FD1"
+borderColor = "#D8D8DE"
+
+[theme.dark]
+primaryColor = "#9566F2"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#2C2C2E"
+textColor = "#F5F5F7"
+linkColor = "#B999FF"
+borderColor = "#38383A"

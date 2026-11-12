@@ -1,0 +1,117 @@
+# Pacotes e itens do Contrato 055041/2025 (seções 3.1 e 3.2 do planejamento).
+# Preços com vigência: para um reajuste (cl. 5.2), feche o "fim" do preço atual
+# e acrescente uma nova linha em "precos". Competências antigas continuam
+# usando o preço antigo.
+
+pacotes:
+  - id: 1
+    nome: Ureterolitotripsia + extração
+    nome_curto: Ureterolitotripsia          # filtros e etiquetas da tela
+    procedimento: URETEROLITOTRIPSIA TRANSURETEROSCÓPICA + EXTRAÇÃO ENDOSCÓPICA
+    titulo_gacac: CIRURGIA DE URETEROLITOTRIPSIA TRANSURETEROSCÓPICA + EXTRAÇÃO ENDOSCÓPICA DE CORPO ESTRANHO/CÁLCULO DE URETER
+    palavra_chave_procedimento: URETERO
+    sigtap_principal: "04.09.01.059-6"
+    valor_total: 8459.84
+    qtd_anual: 128
+    internacao_minima_h: 48
+    clausula_internacao: cl. 4.3.4.1.9
+    tem_oci: true
+    itens:
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica em atenção especializada
+        qtd_prevista: 3
+        precos: [{valor: 100.00, inicio: "2025-01-01"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1]
+        base: cl. 4.3.4.1.6; 7.3.1.1 IV
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-01-01"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.3.4.4.7
+      - sigtap: "04.09.01.059-6"
+        descricao: Ureterolitotripsia transureteroscópica (semi-rígida)
+        qtd_prevista: 1
+        precos: [{valor: 8000.00, inicio: "2025-01-01"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 7.3.1.1 VII
+      - sigtap: "04.09.01.015-4"
+        descricao: Extração endoscópica de corpo estranho / retirada do duplo J
+        qtd_prevista: 1
+        precos: [{valor: 29.84, inicio: "2025-01-01"}]
+        documentos: [retirada_duplo_j]
+        base: cl. 4.3.4.1.5 + HUEB
+
+  - id: 2
+    nome: Ressecção endoscópica de próstata
+    nome_curto: Próstata (RTU)          # filtros e etiquetas da tela
+    procedimento: RESSECÇÃO ENDOSCÓPICA DE PRÓSTATA
+    titulo_gacac: PACOTE - CIRURGIA DE RESSECÇÃO ENDOSCÓPICA DE PRÓSTATA
+    palavra_chave_procedimento: PROSTATA
+    sigtap_principal: "04.09.03.004-0"
+    valor_total: 7570.78
+    qtd_anual: 255
+    internacao_minima_h: 48
+    clausula_internacao: cl. 4.3.4.2.8
+    tem_oci: true
+    itens:
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica em atenção especializada
+        qtd_prevista: 4
+        precos: [{valor: 100.00, inicio: "2025-01-01"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1, consulta_pos_2]
+        base: cl. 4.3.4.2.5
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-01-01"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.3.4.4.7
+      - sigtap: "04.09.03.004-0"
+        descricao: Ressecção endoscópica de próstata
+        qtd_prevista: 1
+        precos: [{valor: 7000.00, inicio: "2025-01-01"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 7.3.1.1 VII
+      - sigtap: "02.03.02.003-0"
+        descricao: Exame anatomopatológico
+        qtd_prevista: 1
+        precos: [{valor: 40.78, inicio: "2025-01-01"}]
+        documentos: [anatomopatologico]
+        base: cl. 7.3.1.1 V
+
+  - id: 3
+    nome: Vasectomia
+    nome_curto: Vasectomia          # filtros e etiquetas da tela
+    procedimento: VASECTOMIA
+    titulo_gacac: PACOTE - CIRURGIA DE VASECTOMIA
+    palavra_chave_procedimento: VASECTOMIA
+    sigtap_principal: "04.09.04.024-0"
+    valor_total: 1213.11
+    qtd_anual: 1273
+    internacao_minima_h: 0
+    clausula_internacao: cl. 4.3.4.3.6
+    tem_oci: false
+    itens:
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica em atenção especializada
+        qtd_prevista: 3
+        precos: [{valor: 100.00, inicio: "2025-01-01"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1]
+        base: cl. 4.3.4.3.5
+      - sigtap: "04.09.04.024-0"
+        descricao: Vasectomia
+        qtd_prevista: 1
+        precos: [{valor: 908.31, inicio: "2025-01-01"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 7.3.1.1 VII
+      - sigtap: "02.02.09.026-4"
+        descricao: Pesquisa de espermatozoides
+        qtd_prevista: 1
+        precos: [{valor: 4.80, inicio: "2025-01-01"}]
+        documentos: [espermograma]
+        base: cl. 7.3.1.1 V
+
+# Itens que podem aparecer cobrados mas não fazem parte do pacote (regra R09).
+itens_fora_do_pacote:
+  "09.02.01.001-8": {descricao: OCI avaliação de risco cirúrgico, valor: 130.00}

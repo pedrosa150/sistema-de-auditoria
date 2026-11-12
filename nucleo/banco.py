@@ -1,0 +1,369 @@
+"""Banco SQLite: criação das 10 tabelas da seção 6 e acesso básico.
+
+Grupos:
+- Parâmetros (espelho dos YAML): pacote, item_pacote, documento_tipo
+- Lançamento: competencia, atendimento, item_cobrado, verificacao_documento, item_extra
+- Resultado: apontamento (descartável), decisao (permanente)
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+from .parametros import Parametros
+
+PASTA_DADOS = Path(__file__).resolve().parent.parent / "dados"
+CAMINHO_PADRAO = PASTA_DADOS / "fiscalizacao.db"
+VARIAVEL_BANCO = "FISCALIZACAO_DB"   # testes e outras instalações apontam o banco por aqui
+
+
+def caminho_padrao() -> Path:
+    """Banco usado quando nenhum caminho é passado: FISCALIZACAO_DB, se definida, senão dados/fiscalizacao.db.
+    Lida a cada chamada (a variável sobrevive à recarga automática dos módulos)."""
+    return Path(os.environ[VARIAVEL_BANCO]) if os.environ.get(VARIAVEL_BANCO) else CAMINHO_PADRAO
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS pacote (
+    id INTEGER PRIMARY KEY,
+    nome TEXT NOT NULL,
+    sigtap_principal TEXT NOT NULL,
+    valor_total REAL NOT NULL,
+    internacao_minima_h INTEGER NOT NULL,
+    tem_oci INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS item_pacote (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pacote_id INTEGER NOT NULL REFERENCES pacote(id),
+    sigtap TEXT NOT NULL,
+    descricao TEXT NOT NULL,
+    qtd_prevista INTEGER NOT NULL,
+    valor_unitario REAL NOT NULL,
+    vigencia_inicio TEXT NOT NULL,
+    vigencia_fim TEXT
+);
+
+CREATE TABLE IF NOT EXISTS documento_tipo (
+    id TEXT PRIMARY KEY,
+    nome TEXT NOT NULL,
+    pacotes TEXT NOT NULL,          -- lista JSON
+    item_sigtap TEXT,               -- NULL = geral
+    clausula TEXT,
+    ordem INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS competencia (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mes INTEGER NOT NULL,
+    ano INTEGER NOT NULL,
+    rotulo TEXT NOT NULL,           -- como veio no cabeçalho: "08/2026"
+    processo_sei TEXT,
+    data_recebimento TEXT,
+    reclamacoes_ouvidoria INTEGER DEFAULT 0,
+    arquivo_importado TEXT,
+    total_declarado REAL,
+    status TEXT NOT NULL DEFAULT 'aberta',   -- aberta, em_analise, fechada
+    criado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS atendimento (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    competencia_id INTEGER NOT NULL REFERENCES competencia(id) ON DELETE CASCADE,
+    ordem INTEGER,
+    nome TEXT NOT NULL,
+    chave_sisreg TEXT,
+    data_nascimento TEXT,
+    aih_planilha TEXT,
+    valor_aih REAL,
+    pacote_id INTEGER REFERENCES pacote(id),
+    sigtap_importado TEXT,
+    procedimento_importado TEXT,
+    valor_cobrado REAL,
+    data_autorizacao TEXT,
+    data_encaminhamento TEXT,
+    data_consulta_pre TEXT,
+    data_admissao TEXT,
+    data_alta TEXT,
+    data_resultado_ap TEXT,
+    data_consulta_pos_1 TEXT,
+    data_consulta_pos_2 TEXT,
+    houve_complicacao INTEGER DEFAULT 0,
+    houve_obito INTEGER DEFAULT 0,
+    risco_cardiologista INTEGER DEFAULT 1,
+    risco_indicou_uti INTEGER DEFAULT 0,
+    justificativa_alta_precoce TEXT,
+    itens_declarados TEXT,
+    correcoes TEXT DEFAULT '{}',    -- JSON: campo -> valor conforme prontuário (R17)
+    observacao_rascunho TEXT,
+    observacao_final TEXT,          -- NULL = usa o rascunho
+    status TEXT NOT NULL DEFAULT 'nao_iniciado'  -- nao_iniciado, em_conferencia, conferido, com_pendencia
+);
+CREATE INDEX IF NOT EXISTS ix_atend_chave ON atendimento(chave_sisreg);
+CREATE INDEX IF NOT EXISTS ix_atend_aih ON atendimento(aih_planilha);
+
+CREATE TABLE IF NOT EXISTS item_cobrado (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    sigtap TEXT NOT NULL,
+    qtd_cobrada INTEGER NOT NULL,
+    valor_cobrado REAL NOT NULL,
+    UNIQUE(atendimento_id, sigtap)
+);
+
+CREATE TABLE IF NOT EXISTS verificacao_documento (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    documento_id TEXT NOT NULL REFERENCES documento_tipo(id),
+    status TEXT,                    -- presente, ausente, irregular, nao_se_aplica (NULL = não conferido)
+    data_documento TEXT,
+    motivo_irregularidade TEXT,
+    observacao TEXT,
+    UNIQUE(atendimento_id, documento_id)
+);
+
+CREATE TABLE IF NOT EXISTS item_extra (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL,             -- tc, usg, complicacao, uti
+    sigtap TEXT,
+    qtd INTEGER NOT NULL DEFAULT 1,
+    valor_cobrado REAL NOT NULL DEFAULT 0,
+    tem_justificativa INTEGER NOT NULL DEFAULT 0,
+    data_exame_previo TEXT,
+    data_exame TEXT
+);
+
+CREATE TABLE IF NOT EXISTS apontamento (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    chave TEXT NOT NULL,            -- estável entre validações: regra|item|detalhe
+    regra TEXT NOT NULL,
+    efeito TEXT NOT NULL,           -- glosa_total, glosa_item, alerta, observacao, bloqueio
+    item_sigtap TEXT,
+    qtd INTEGER DEFAULT 0,
+    valor_em_risco REAL DEFAULT 0,
+    mensagem TEXT NOT NULL,
+    clausula TEXT,
+    docs TEXT,                      -- JSON: documentos envolvidos (usado na observação)
+    criado_em TEXT NOT NULL,
+    UNIQUE(atendimento_id, chave)
+);
+
+CREATE TABLE IF NOT EXISTS decisao (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+    chave_apontamento TEXT NOT NULL,
+    regra TEXT NOT NULL,
+    decisao TEXT NOT NULL,          -- glosar, aceitar (sobrestar: legado, recusado pelo serviço)
+    item_sigtap TEXT,
+    qtd INTEGER DEFAULT 0,
+    valor_final REAL DEFAULT 0,
+    justificativa TEXT,
+    decidido_em TEXT NOT NULL,
+    orfa INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(atendimento_id, chave_apontamento)
+);
+"""
+
+
+# Valores aceitos em cada coluna de situação (migração 6). NULL em verificacao_documento.status = não conferido.
+VALORES_VALIDOS = {
+    ("atendimento", "status"): ("nao_iniciado", "em_conferencia", "conferido", "com_pendencia"),
+    ("competencia", "status"): ("aberta", "em_analise", "fechada"),
+    ("verificacao_documento", "status"): ("presente", "ausente", "irregular", "nao_se_aplica"),
+    ("apontamento", "efeito"): ("glosa_total", "glosa_item", "alerta", "observacao", "bloqueio"),
+    ("decisao", "decisao"): ("glosar", "aceitar", "sobrestar"),
+}
+# Papéis de acesso (migração 10). Fora de VALORES_VALIDOS porque a tabela usuario só nasce na migração 10.
+PAPEIS = ("admin", "auditor")
+
+
+def _gatilhos_de_valor(tabela: str, coluna: str, valores: tuple[str, ...]) -> list[str]:
+    lista = ", ".join(f"'{v}'" for v in valores)
+    cond = f"NEW.{coluna} IS NOT NULL AND NEW.{coluna} NOT IN ({lista})"
+    msg = f"valor inválido em {tabela}.{coluna}"
+    return [f"CREATE TRIGGER IF NOT EXISTS chk_{tabela}_{coluna}_{op.lower()} BEFORE {op} "
+            f"{'OF ' + coluna + ' ' if op == 'UPDATE' else ''}ON {tabela} WHEN {cond} "
+            f"BEGIN SELECT RAISE(ABORT, '{msg}'); END" for op in ("INSERT", "UPDATE")]
+
+
+# Migrações: cada uma roda uma única vez, em ordem, e grava a versão em PRAGMA user_version.
+# ESQUEMA acima é a versão 1 (como o banco nasceu); toda mudança nova entra AQUI, nunca no ESQUEMA,
+# para que bancos já existentes recebam a mesma alteração que os novos.
+MIGRACOES: list[tuple[int, str, list[str]]] = [
+    (2, "Decisão guarda o valor proposto e pode ficar desatualizada (C1)", [
+        "ALTER TABLE decisao ADD COLUMN valor_proposto REAL",
+        "ALTER TABLE decisao ADD COLUMN qtd_proposta INTEGER",
+        "ALTER TABLE decisao ADD COLUMN desatualizada INTEGER NOT NULL DEFAULT 0",
+    ]),
+    (3, "Registro de fechamento e reabertura de competência (C4)", [
+        """CREATE TABLE IF NOT EXISTS evento_competencia (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            competencia_id INTEGER NOT NULL REFERENCES competencia(id) ON DELETE CASCADE,
+            tipo TEXT NOT NULL,             -- fechamento, reabertura
+            justificativa TEXT,
+            em TEXT NOT NULL
+        )""",
+    ]),
+    (4, "Data em que a competência foi validada (M8)", [
+        "ALTER TABLE competencia ADD COLUMN validada_em TEXT",
+    ]),
+    (5, "Rascunho de referência do texto final editado à mão (M7)", [
+        "ALTER TABLE atendimento ADD COLUMN observacao_base TEXT",
+    ]),
+    (6, "Só valores válidos em status, efeito e decisão (B3)", [
+        # Gatilhos fazem o papel de CHECK: o SQLite não acrescenta CHECK a tabela existente sem recriá-la.
+        sql for (tabela, coluna), valores in VALORES_VALIDOS.items() for sql in _gatilhos_de_valor(tabela, coluna, valores)
+    ]),
+    (7, "Item cobrado guarda quais documentos (consultas) o hospital cobrou", [
+        "ALTER TABLE item_cobrado ADD COLUMN documentos TEXT",   # lista JSON; NULL = deduzir da OBSERVAÇÃO
+    ]),
+    (8, "Versão das regras usada nos apontamentos gravados", [
+        "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT)",
+    ]),
+    (9, "Números SEI da competência para o Relatório Analítico", [
+        "ALTER TABLE competencia ADD COLUMN memorando_numero TEXT",
+        "ALTER TABLE competencia ADD COLUMN memorando_sei TEXT",
+        "ALTER TABLE competencia ADD COLUMN sei_planilha_faturamento TEXT",
+        "ALTER TABLE competencia ADD COLUMN sei_planilha_analise TEXT",
+    ]),
+    (10, "Login: usuários autorizados, registro de ações e autor de cada decisão", [
+        """CREATE TABLE IF NOT EXISTS usuario (
+            email TEXT PRIMARY KEY,         -- sempre em minúsculas
+            nome TEXT,
+            papel TEXT NOT NULL,            -- admin, auditor
+            ativo INTEGER NOT NULL DEFAULT 1,
+            criado_em TEXT NOT NULL,
+            criado_por TEXT,
+            ultimo_acesso TEXT
+        )""",
+        *_gatilhos_de_valor("usuario", "papel", PAPEIS),
+        # Sem chave estrangeira de propósito: o registro sobrevive à exclusão da competência.
+        """CREATE TABLE IF NOT EXISTS registro (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            em TEXT NOT NULL,
+            por TEXT,                       -- e-mail de quem fez (NULL = antes do login ou rotina interna)
+            acao TEXT NOT NULL,
+            competencia_id INTEGER,
+            atendimento_id INTEGER,
+            detalhe TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_registro_em ON registro(em)",
+        "ALTER TABLE decisao ADD COLUMN decidido_por TEXT",
+        "ALTER TABLE evento_competencia ADD COLUMN por TEXT",
+        "ALTER TABLE competencia ADD COLUMN importada_por TEXT",
+    ]),
+]
+VERSAO_ATUAL = MIGRACOES[-1][0]
+
+
+def migrar(conn: sqlite3.Connection) -> list[int]:
+    """Aplica as migrações pendentes. Devolve as versões aplicadas agora."""
+    versao = conn.execute("PRAGMA user_version").fetchone()[0] or 1
+    aplicadas = []
+    for v, _descricao, comandos in MIGRACOES:
+        if v <= versao:
+            continue
+        with conn:   # cada migração é atômica
+            for sql in comandos:
+                conn.execute(sql)
+            conn.execute(f"PRAGMA user_version = {v}")
+        aplicadas.append(v)
+    if not aplicadas and conn.execute("PRAGMA user_version").fetchone()[0] == 0:
+        conn.execute("PRAGMA user_version = 1")
+    return aplicadas
+
+
+def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
+    caminho = Path(caminho) if caminho else caminho_padrao()
+    if str(caminho) != ":memory:":
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(caminho), check_same_thread=False, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")   # com vários usuários, espera a vez em vez de dar "banco travado"
+    if str(caminho) != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")  # leituras não esperam as gravações de outra sessão
+    conn.executescript(ESQUEMA)
+    migrar(conn)
+    return conn
+
+
+def sincronizar_parametros(conn: sqlite3.Connection, p: Parametros) -> None:
+    """Espelha os YAML nas tabelas de parâmetros (fonte de verdade = YAML)."""
+    with conn:
+        conn.execute("DELETE FROM item_pacote")
+        for pac in p.pacotes.values():
+            conn.execute(
+                "INSERT OR REPLACE INTO pacote VALUES (?,?,?,?,?,?)",
+                (pac.id, pac.nome, pac.sigtap_principal, pac.valor_total,
+                 pac.internacao_minima_h, int(pac.tem_oci)),
+            )
+            for it in pac.itens:
+                for pr in it.precos:
+                    conn.execute(
+                        "INSERT INTO item_pacote (pacote_id, sigtap, descricao, qtd_prevista, valor_unitario,"
+                        " vigencia_inicio, vigencia_fim) VALUES (?,?,?,?,?,?,?)",
+                        (pac.id, it.sigtap, it.descricao, it.qtd_prevista, pr.valor,
+                         pr.inicio.isoformat(), pr.fim.isoformat() if pr.fim else None),
+                    )
+        for d in p.documentos.values():
+            item = None
+            if d.escopo == "item":
+                for pac in p.pacotes.values():
+                    it = pac.item_do_documento(d.id)
+                    if it:
+                        item = it.sigtap
+                        break
+            conn.execute(
+                "INSERT OR REPLACE INTO documento_tipo VALUES (?,?,?,?,?,?)",
+                (d.id, d.nome, json.dumps(list(d.pacotes)), item, d.clausula, d.ordem),
+            )
+
+
+def agora() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def linhas(conn, sql, params=()) -> list[dict]:
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def linha(conn, sql, params=()) -> dict | None:
+    r = conn.execute(sql, params).fetchone()
+    return dict(r) if r else None
+
+
+def caminho_do_banco(conn: sqlite3.Connection) -> Path | None:
+    """Arquivo da conexão (None para banco em memória)."""
+    arquivo = next((r[2] for r in conn.execute("PRAGMA database_list") if r[1] == "main"), "")
+    return Path(arquivo) if arquivo else None
+
+
+def backup(conn: sqlite3.Connection | None = None, sufixo: str = "") -> Path | None:
+    """Cópia consistente do banco (ao fechar ou excluir competência).
+
+    Usa a API de backup do SQLite, que copia com segurança mesmo com o banco aberto
+    (copiar o arquivo com shutil podia pegar uma escrita pela metade).
+    """
+    propria = conn is None   # conexão aberta aqui é fechada aqui (plano geral, opcionais)
+    if propria:
+        conn = sqlite3.connect(str(caminho_padrao()))
+    try:
+        caminho = caminho_do_banco(conn)
+        if caminho is None:
+            return None
+        destino = caminho.parent / "backups" / f"{caminho.stem}_{datetime.now():%Y%m%d_%H%M%S_%f}{sufixo}.db"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        alvo = sqlite3.connect(str(destino))
+        try:
+            conn.backup(alvo)
+        finally:
+            alvo.close()
+        return destino
+    finally:
+        if propria:
+            conn.close()

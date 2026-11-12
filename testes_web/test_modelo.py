@@ -1,0 +1,147 @@
+"""Modelo de dados (plano geral 3.1) e cadastro do contrato a partir dos YAML (3.2)."""
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm.exc import StaleDataError
+
+from app.auditoria.modelos import Atendimento, Decisao
+from app.competencias.modelos import Competencia, EventoCompetencia
+from app.contas.modelos import Usuario
+from app.contratos import servico as contratos
+from app.contratos.modelos import PrecoItem, RegraContrato, VersaoParametros
+
+POR = "teste@modo.local"
+
+
+def hueb(s):
+    c = contratos.carregar_de_yaml(s, POR)
+    s.commit()
+    return c
+
+
+def competencia(s, c, status="aberta"):
+    comp = Competencia(contrato_id=c.id, mes=7, ano=2026, rotulo="07/2026", status=status, criado_por=POR)
+    s.add(comp)
+    s.flush()
+    return comp
+
+
+def test_migracao_volta_e_vai(servidor_pg):
+    from alembic import command
+    cfg = servidor_pg["alembic"]
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+
+
+def test_hueb_carregado_com_valores_exatos(s):
+    c = hueb(s)
+    assert [p.valor_total for p in c.pacotes] == [Decimal("8459.84"), Decimal("7570.78"), Decimal("1213.11")]
+    for p in c.pacotes:   # Σ itens × preço = valor do pacote, em Decimal, sem tolerância
+        assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
+    assert len(c.documentos) == 18
+    regras = {r.regra: r for r in s.scalars(select(RegraContrato).where(RegraContrato.contrato_id == c.id))}
+    assert len(regras) == 25 and regras["R02"].parametros == {"autorizacao_validade_dias": 90}
+    assert regras["R15"].parametros == {"encaminhamento_consulta_dias": 15, "consulta_cirurgia_dias": 30}
+
+
+def test_versao_so_muda_quando_o_retrato_muda(s):
+    c = hueb(s)
+    v1 = contratos.versao_atual(s, c.id)
+    assert contratos.registrar_versao(s, c, "nada mudou", POR).id == v1.id
+    preco = s.scalars(select(PrecoItem)).first()
+    preco.valor = preco.valor + Decimal("0.01")
+    v2 = contratos.registrar_versao(s, c, "reajuste", POR)
+    assert (v2.numero, v2.assinatura != v1.assinatura) == (2, True)
+    assert s.scalar(select(VersaoParametros.numero).order_by(VersaoParametros.numero.desc()).limit(1)) == 2
+
+
+def test_contrato_duplicado_recusado(s):
+    hueb(s)
+    with pytest.raises(ValueError, match="já cadastrado"):
+        contratos.carregar_de_yaml(s, POR)
+
+
+@pytest.mark.parametrize("tabela,valor", [("usuario", "chefe"), ("competencia", "rascunho")])
+def test_check_nativo_recusa_valor_invalido(s, tabela, valor):
+    c = hueb(s)
+    with pytest.raises(IntegrityError):
+        if tabela == "usuario":
+            s.add(Usuario(email="x@y.com", papel=valor, criado_por=POR))
+            s.flush()
+        else:
+            competencia(s, c, status=valor)
+
+
+def test_decisao_sobrestar_nao_existe_mais(s):
+    c = hueb(s)
+    comp = competencia(s, c)
+    at = Atendimento(competencia_id=comp.id, pacote_id=c.pacotes[2].id, nome="FULANO")
+    s.add(at)
+    s.flush()
+    s.add(Decisao(atendimento_id=at.id, chave_apontamento="R05|x|", regra="R05", decisao="sobrestar",
+                  decidido_por=POR))
+    with pytest.raises(IntegrityError):
+        s.flush()
+
+
+def test_competencia_fechada_e_imutavel_no_banco(s):
+    c = hueb(s)
+    comp = competencia(s, c)
+    at = Atendimento(competencia_id=comp.id, pacote_id=c.pacotes[2].id, nome="FULANO",
+                     valor_cobrado=Decimal("1213.11"))
+    s.add(at)
+    s.commit()
+    s.execute(text("UPDATE competencia SET status='fechada' WHERE id=:i"), {"i": comp.id})
+    s.commit()
+    with pytest.raises(DBAPIError, match="fechada"):
+        s.execute(text("UPDATE atendimento SET nome='OUTRO' WHERE id=:i"), {"i": at.id})
+    s.rollback()
+    with pytest.raises(DBAPIError, match="fechada"):
+        s.execute(text("UPDATE competencia SET reclamacoes_ouvidoria=1 WHERE id=:i"), {"i": comp.id})
+    s.rollback()
+    # reabrir é permitido (o serviço exige o evento com justificativa)
+    s.execute(text("UPDATE competencia SET status='em_analise' WHERE id=:i"), {"i": comp.id})
+    s.execute(text("UPDATE atendimento SET nome='OUTRO' WHERE id=:i"), {"i": at.id})
+    s.commit()
+
+
+def test_reabertura_sem_justificativa_recusada(s):
+    c = hueb(s)
+    comp = competencia(s, c)
+    s.add(EventoCompetencia(competencia_id=comp.id, tipo="reabertura", justificativa="  ", por=POR))
+    with pytest.raises(IntegrityError):
+        s.flush()
+
+
+def test_historico_so_acrescenta(s):
+    c = hueb(s)
+    comp = competencia(s, c)
+    s.add(EventoCompetencia(competencia_id=comp.id, tipo="importacao", por=POR))
+    s.commit()
+    with pytest.raises(DBAPIError, match="só aceita inclusão"):
+        s.execute(text("UPDATE evento_competencia SET por='outro'"))
+    s.rollback()
+
+
+def test_edicao_simultanea_recusada(url_pg, s):
+    """Dois usuários abrem o mesmo paciente; o segundo a salvar é recusado (versão por atendimento)."""
+    c = hueb(s)
+    comp = competencia(s, c)
+    at = Atendimento(competencia_id=comp.id, pacote_id=c.pacotes[2].id, nome="FULANO")
+    s.add(at)
+    s.commit()
+    motor = create_engine(url_pg)
+    outra = sessionmaker(bind=motor, expire_on_commit=False)()
+    a1, a2 = s.get(Atendimento, at.id), outra.get(Atendimento, at.id)
+    a1.nome = "PELO AUDITOR 1"
+    s.commit()
+    a2.nome = "PELO AUDITOR 2"
+    with pytest.raises(StaleDataError):
+        outra.commit()
+    outra.close()
+    motor.dispose()
+    s.expire_all()
+    assert s.get(Atendimento, at.id).nome == "PELO AUDITOR 1"
