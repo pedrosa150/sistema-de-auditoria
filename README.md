@@ -47,7 +47,7 @@ confirmado pelo Google. A lista é conferida a cada clique: desativar alguém co
    app e e-mail de suporte. Escopos: só os básicos (openid, e-mail, perfil), que não exigem verificação do Google.
    Deixe o app em **Teste** e cadastre em **Usuários de teste** os e-mails da equipe (segunda barreira, até 100).
 3. **Credenciais › Criar credenciais › ID do cliente OAuth › Aplicativo da Web**. Em **URIs de redirecionamento
-   autorizados**, adicione `http://localhost:8501/oauth2callback` e, quando houver servidor,
+   autorizados**, adicione `http://127.0.0.1:8501/oauth2callback` e, quando houver servidor,
    `https://SEU-ENDERECO/oauth2callback`.
 4. Copie `.streamlit/secrets.example.toml` para `.streamlit/secrets.toml` e preencha `client_id`, `client_secret`,
    um `cookie_secret` aleatório (`python -c "import secrets; print(secrets.token_hex(32))"`) e o seu e-mail em
