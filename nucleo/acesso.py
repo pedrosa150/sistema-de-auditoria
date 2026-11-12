@@ -144,6 +144,18 @@ def garantir_admins(conn, emails) -> None:
                          " ON CONFLICT(email) DO UPDATE SET papel='admin', ativo=1", (e, agora(), "configuração"))
 
 
+def garantir_auditores(conn, emails) -> None:
+    """E-mails da configuração ([acesso] auditores no secrets.toml) entram como auditor ativo se ainda não
+    existirem. Quem já está cadastrado não muda: papel e situação continuam sendo definidos pela tela Usuários.
+    Serve para hospedagens em que o banco é recriado a cada reinício (Streamlit Community Cloud)."""
+    for e in {normalizar_email(x) for x in emails or []}:
+        if not email_valido(e):
+            continue
+        with conn:
+            conn.execute("INSERT INTO usuario (email, papel, ativo, criado_em, criado_por) VALUES (?, 'auditor', 1, ?, ?)"
+                         " ON CONFLICT(email) DO NOTHING", (e, agora(), "configuração"))
+
+
 def garantir_usuario_local(conn, email: str, papel: str, nome: str) -> dict:
     """Usuário de desenvolvimento (modo sem login): existe no banco para as travas funcionarem igual ao real.
     Usa o domínio .local, que nenhuma conta Google tem: no servidor, com login, ninguém entra com ele."""
