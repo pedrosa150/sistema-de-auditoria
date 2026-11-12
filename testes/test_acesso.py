@@ -169,3 +169,17 @@ def test_sem_login_nao_le_secrets():
     import ui_comum
     fonte = inspect.getsource(ui_comum.sem_login)
     assert "desenvolvimento" not in fonte and "_segredo" not in fonte
+
+
+# ---- auditores da configuração ([acesso] auditores): entram sozinhos, sem sobrepor a tela Usuários
+def test_auditores_da_configuracao_entram_sem_mudar_quem_ja_existe(conn):
+    acesso.adicionar(conn, "chefe@x.gov.br", "admin", por="configuração")
+    acesso.adicionar(conn, "desligado@x.gov.br", "auditor", por="chefe@x.gov.br")
+    acesso.alterar(conn, "desligado@x.gov.br", ativo=False, por="chefe@x.gov.br")
+    acesso.garantir_auditores(conn, ["Diretoria.Auditoria@Asor.adm.br", "chefe@x.gov.br", "desligado@x.gov.br", "lixo"])
+    novo = acesso.usuario(conn, "diretoria.auditoria@asor.adm.br")
+    assert (novo["papel"], novo["ativo"]) == ("auditor", 1)
+    assert acesso.autorizar(conn, "diretoria.auditoria@asor.adm.br", True)
+    assert acesso.usuario(conn, "chefe@x.gov.br")["papel"] == "admin"          # admin não vira auditor
+    assert not acesso.usuario(conn, "desligado@x.gov.br")["ativo"]             # desativado pela tela continua
+    assert acesso.usuario(conn, "lixo") is None

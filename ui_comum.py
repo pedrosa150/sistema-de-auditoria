@@ -690,6 +690,10 @@ def admins_configurados() -> list[str]:
     return list(_segredo("acesso").get("admins", []))
 
 
+def auditores_configurados() -> list[str]:
+    return list(_segredo("acesso").get("auditores", []))
+
+
 def sem_login() -> bool:
     """Modo local sem login: só com a variável FISCALIZACAO_SEM_LOGIN=1 e o servidor escutando apenas
     neste computador (server.address 127.0.0.1/localhost). O secrets.toml não liga este modo."""
@@ -758,6 +762,7 @@ def exigir_login() -> dict:
     conn = conexao()
     if not st.session_state.get("_admins_ok"):
         acesso.garantir_admins(conn, admins_configurados())
+        acesso.garantir_auditores(conn, auditores_configurados())
         st.session_state["_admins_ok"] = True
     email = acesso.normalizar_email(st.user.get("email"))
     verificado = bool(st.user.get("email_verified", False))
