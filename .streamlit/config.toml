@@ -1,8 +1,9 @@
 [server]
 headless = true
 port = 8501
-# Só este computador acessa (dados de saúde, LGPD). Acesso em rede exige login: fora da v1.
-address = "127.0.0.1"
+# O endereço NÃO fica aqui. No seu computador ele vem da configuração global do Streamlit
+# (C:/Users/<você>/.streamlit/config.toml, address = "127.0.0.1": só este computador acessa).
+# Na nuvem (Streamlit Community Cloud), a hospedagem define o endereço.
 
 [browser]
 gatherUsageStats = false
