@@ -15,7 +15,7 @@ from app.contratos.catalogo import INDICADORES, REGRAS
 from app.contratos.modelos import (Contrato, DocumentoTipo, Frase, IndicadorContrato, ItemForaDoPacote, ItemPacote,
                                    Pacote, PrecoItem, RegraContrato, VersaoParametros)
 
-PASTA_YAML = Path(__file__).resolve().parents[2] / "parametros"
+PASTA_YAML = Path(__file__).resolve().parents[2] / "parametros" / "contratos" / "055041-2025"   # HUEB
 INICIO_PADRAO = date(2025, 1, 1)   # vigência inicial das regras e indicadores carregados dos YAML
 CAMPOS_DOCUMENTO = {"id", "nome", "escopo", "pacotes", "clausula", "efeito", "fonte", "pede_data", "padrao"}
 
@@ -32,17 +32,24 @@ def _ler(pasta: Path, nome: str) -> dict:
         return yaml.safe_load(f)
 
 
+TIPOS_EXTRAS_PADRAO = ["tc", "usg", "complicacao", "uti"]
+
+
 def carregar_de_yaml(s: Session, por: str, pasta: Path = PASTA_YAML) -> Contrato:
-    """Cadastra o contrato descrito em parametros/*.yaml (o HUEB é o primeiro). Recusa se o número já existe."""
+    """Cadastra o contrato descrito em parametros/contratos/<pasta>/*.yaml (qualquer contrato; padrão: HUEB).
+    Recusa se o número já existe."""
+    pasta = Path(pasta)
     pac_raw, doc_raw = _ler(pasta, "pacotes.yaml"), _ler(pasta, "documentos.yaml")
     con_raw, frases = _ler(pasta, "contrato.yaml"), _ler(pasta, "frases.yaml")
     dados = con_raw["contrato"]
     if s.scalar(select(Contrato).where(Contrato.numero == str(dados["numero"]))):
         raise ValueError(f"Contrato {dados['numero']} já cadastrado.")
 
+    tipos = list(((con_raw.get("regras") or {}).get("tipos_extras") or {}).keys()) or TIPOS_EXTRAS_PADRAO
     c = Contrato(numero=str(dados["numero"]), hospital=dados["hospital"], especialidade=dados["especialidade"],
                  linha_edital=dados.get("linha_edital"),
-                 valor_total_clausula=dinheiro(dados["valor_total_cl_5_1"]) if dados.get("valor_total_cl_5_1") else None)
+                 valor_total_clausula=dinheiro(dados["valor_total_cl_5_1"]) if dados.get("valor_total_cl_5_1") else None,
+                 tipos_extras=tipos, pasta_parametros=pasta.name)
     s.add(c)
     s.flush()   # precisa do id para as tabelas ligadas só por contrato_id
 

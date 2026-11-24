@@ -75,7 +75,7 @@ secao("Exportar e fechar", "ios_share")
 liberado = not problemas
 forcar = st.toggle("Gerar mesmo com pendências (rascunho, não é a versão oficial)", value=False, disabled=liberado)
 pode = liberado or forcar
-nome_base = f"HUEB_{comp['rotulo'].replace('/', '-')}"
+nome_base = f"{P.contrato.get('prefixo_arquivos') or P.contrato_id}_{comp['rotulo'].replace('/', '-')}"
 sufixo = "" if liberado else "_RASCUNHO"
 MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 c1, c2, c3 = st.columns(3)

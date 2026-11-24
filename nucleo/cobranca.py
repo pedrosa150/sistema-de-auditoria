@@ -31,7 +31,7 @@ def consultas_declaradas(texto: str | None, pacote: Pacote) -> list[str]:
     m = re.search(r"(\d)\s*consultas?\s*pos", t)
     n_pos = int(m.group(1)) if m else len(re.findall(r"pos[\s-]*(cirurg|operat)", t))
     docs += ["consulta_pos_1", "consulta_pos_2"][:n_pos]
-    consulta = pacote.item("03.01.01.007-2")
+    consulta = pacote.item(pacote.item_consulta)
     return [d for d in docs if consulta and d in consulta.documentos]
 
 
@@ -87,7 +87,7 @@ def linhas_do_pacote(pacote: Pacote, status_docs: dict[str, str | None], docs_co
             st = status_docs.get(doc)
             cobrado = doc in marcados
             out.append({"sigtap": it.sigtap, "doc": doc, "rotulo": rotulo, "unit": unit, "cobrado": cobrado,
-                        "status": st, "consulta": it.sigtap == SIG_CONSULTA,
+                        "status": st, "consulta": it.sigtap == pacote.item_consulta,
                         "aprovado": unit if cobrado and st == "presente" else 0.0,
                         "glosa": unit if cobrado and st != "presente" else 0.0})
         excesso = cobrados.get(it.sigtap, 0) - it.qtd_prevista

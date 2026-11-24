@@ -123,6 +123,30 @@ def _colunas_do_titulo(ws, linha_titulos: int, col: int | None, titulos: list[st
     return cols
 
 
+MESES_POR_NOME = {"JANEIRO": 1, "FEVEREIRO": 2, "MARCO": 3, "ABRIL": 4, "MAIO": 5, "JUNHO": 6, "JULHO": 7,
+                  "AGOSTO": 8, "SETEMBRO": 9, "OUTUBRO": 10, "NOVEMBRO": 11, "DEZEMBRO": 12}
+
+
+def ler_contrato_competencia(texto: str) -> tuple[str | None, int | None, int | None]:
+    """Contrato e mês do cabeçalho da planilha. Aceita os dois jeitos que os hospitais escrevem:
+    "055041/2025 - 08/2026" (HUEB) e "CONTRATO Nº 0550522025 - AGOSTO 2026" (HC Ceilândia).
+    O número sai sempre como "055052/2025"."""
+    t = normalizar(texto)
+    numero = r"(\d{5,6}/\d{4}|\d{9,10})"
+    m = re.search(numero + r"\s*-\s*(\d{1,2})/(\d{4})", t)
+    if m:
+        mes, ano = int(m.group(2)), int(m.group(3))
+    else:
+        m = re.search(numero + r"\s*-\s*([A-Z]+)\s*(?:/|DE)?\s*(\d{4})", t)
+        if not m or m.group(2) not in MESES_POR_NOME:
+            return None, None, None
+        mes, ano = MESES_POR_NOME[m.group(2)], int(m.group(3))
+    contrato = m.group(1)
+    if "/" not in contrato:            # 0550522025 -> 055052/2025
+        contrato = f"{contrato[:-4]}/{contrato[-4:]}"
+    return contrato, mes, ano
+
+
 def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     if isinstance(arquivo, (bytes, bytearray)):
         wb = openpyxl.load_workbook(io.BytesIO(arquivo), data_only=True)
@@ -138,18 +162,18 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     linha_titulos = None
     for i, r in enumerate(rows[:30]):
         texto = " ".join(str(c) for c in r if c is not None)
-        m = re.search(r"(\d{5,6}/\d{4})\s*-\s*(\d{1,2})/(\d{4})", texto)
-        if m and not cab.rotulo:
-            cab.contrato = m.group(1)
-            cab.mes, cab.ano = int(m.group(2)), int(m.group(3))
-            cab.rotulo = f"{cab.mes:02d}/{cab.ano}"
+        if not cab.rotulo:
+            contrato, mes, ano = ler_contrato_competencia(texto)
+            if contrato:
+                cab.contrato, cab.mes, cab.ano = contrato, mes, ano
+                cab.rotulo = f"{mes:02d}/{ano}"
         if "HOSPITAL" in normalizar(texto) and not cab.hospital:
             cab.hospital = texto.strip()
-        if any("NOME DO PACIENTE" in normalizar(c) for c in r):
+        if any(re.search(r"\bNOME (DO )?PACIENTE\b", normalizar(c)) for c in r):   # HUEB: "do"; vascular: sem
             linha_titulos = i
             break
     if linha_titulos is None:
-        raise ValueError("Não encontrei a linha de títulos (coluna 'NOME DO PACIENTE').")
+        raise ValueError("Não encontrei a linha de títulos (coluna 'NOME DO PACIENTE' ou 'NOME PACIENTE').")
 
     titulos = [normalizar(c) for c in rows[linha_titulos]]
     mapa = _achar_coluna(titulos)
@@ -217,19 +241,18 @@ def itens_declarados(texto: str | None, pacote: Pacote) -> dict[str, int]:
         consulta += int(m.group(1))
     else:
         consulta += len(re.findall(r"pos[\s-]*(cirurg|operat)", t))
-    sig_consulta = "03.01.01.007-2"
+    sig_consulta = pacote.item_consulta
     if consulta and pacote.item(sig_consulta):
         out[sig_consulta] = consulta
     if "risco" in t and pacote.tem_oci:
-        out["09.02.01.001-8"] = 1
+        out[pacote.item_oci] = 1
     if re.search(r"\bprocedimento\b|\bcirurgia\b(?![\s-]*(pre|pos))", t):
         out[pacote.sigtap_principal] = 1
-    if pacote.id == 1 and ("duplo" in t or "retirada" in t or "extracao" in t):
-        out["04.09.01.015-4"] = 1
-    if pacote.id == 2 and "anatomo" in t:
-        out["02.03.02.003-0"] = 1
-    if pacote.id == 3 and "esperm" in t:
-        out["02.02.09.026-4"] = 1
+    # Demais itens: palavras definidas por pacote em pacotes.yaml (palavras_itens), ex.: duplo J, AP, Doppler.
+    for sigtap, palavras in pacote.palavras_itens.items():
+        item = pacote.item(sigtap)
+        if item and any(normalizar(w).lower() in t for w in palavras):
+            out[sigtap] = item.qtd_prevista
     return out
 
 

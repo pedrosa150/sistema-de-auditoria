@@ -40,13 +40,13 @@ def sessao_db(url_pg):
 
 @pytest.fixture
 def local(url_pg):
-    return TestClient(criar(cfg(True), url_pg))
+    return TestClient(criar(cfg(True), url_pg, com_front=False))
 
 
 @pytest.fixture
 def com_login(url_pg):
     """App com login de verdade; uma rota só de teste põe o e-mail na sessão (o que o retorno do Google faz)."""
-    app = criar(cfg(False), url_pg)
+    app = criar(cfg(False), url_pg, com_front=False)   # sem o front: a rota de teste não é engolida pelo SPA
 
     @app.get("/teste/entrar/{email}")
     def _entrar(email: str, request: Request):
@@ -107,17 +107,24 @@ def test_admin_gerencia_usuarios_e_nunca_fica_sem_admin(com_login, sessao_db):
     assert "Adicionou usuário" in acoes
 
 
-def test_auditor_so_ve_contrato_liberado(com_login, sessao_db, sqlite_antigo):  # noqa: F811
-    from app.contas.modelos import UsuarioContrato
+def test_auditor_ve_todos_os_contratos_ativos(com_login, sessao_db, sqlite_antigo, tmp_path):  # noqa: F811
+    """Decisão 5 (Pedro, 13/11/2026): todo auditor ativo vê todos os contratos ativos, sem vínculo por contrato.
+    A tabela usuario_contrato fica sem uso, guardada para uma restrição futura."""
+    from app.contratos.modelos import Contrato
+    from testes_web.test_importacao import _sqlite_vascular
     importar(sessao_db, sqlite_antigo, "chefe@saude.df.gov.br")
-    fiscal = acesso.adicionar(sessao_db, "fiscal@saude.df.gov.br", "auditor", None, por="chefe@saude.df.gov.br")
+    importar(sessao_db, _sqlite_vascular(tmp_path), "chefe@saude.df.gov.br", contrato_id="055052-2025")
+    acesso.adicionar(sessao_db, "fiscal@saude.df.gov.br", "auditor", None, por="chefe@saude.df.gov.br")
     sessao_db.commit()
     com_login.get("/teste/entrar/fiscal@saude.df.gov.br")
-    assert com_login.get("/api/contratos").json() == []
-    assert com_login.get("/api/contratos/1/competencias").status_code == 403
-    sessao_db.add(UsuarioContrato(usuario_id=fiscal.id, contrato_id=1))
+    assert sorted(c["numero"] for c in com_login.get("/api/contratos").json()) == ["055041/2025", "055052/2025"]
+    from sqlalchemy import select
+    vasc = sessao_db.scalar(select(Contrato).where(Contrato.numero == "055052/2025"))
+    assert com_login.get(f"/api/contratos/{vasc.id}/competencias").status_code == 200
+    vasc.ativo = False                                          # contrato desativado some para todos
     sessao_db.commit()
     assert [c["numero"] for c in com_login.get("/api/contratos").json()] == ["055041/2025"]
+    assert com_login.get(f"/api/contratos/{vasc.id}/competencias").status_code == 403
 
 
 def test_lista_e_fechamento_batem_com_o_sistema_atual(local, sessao_db, sqlite_antigo):  # noqa: F811
@@ -140,3 +147,149 @@ def test_lista_e_fechamento_batem_com_o_sistema_atual(local, sessao_db, sqlite_a
     assert Decimal(f["imr"]["a_pagar"]) == Decimal(repr(imr.a_pagar))
     assert f["pendencias"] == [] and len(f["pacientes"]) == 83
     assert [e["tipo"] for e in f["eventos"]][-1] == "importacao"
+
+
+# ------------------------------------------------------------------ revisão v3, 3.1: lista = Fechamento
+@pytest.fixture
+def sqlite_extra_e_glosa_total(tmp_path):
+    """Um paciente com item extra cobrado e, ao mesmo tempo, glosa total (AIH ausente) e glosa de item."""
+    from nucleo.importar import Cabecalho, gravar
+    from nucleo.regras import DECISAO_PROPOSTA
+    p = carregar()
+    caminho = tmp_path / "extra.db"
+    conn = banco_antigo.conectar(caminho, "055041-2025")
+    banco_antigo.sincronizar_parametros(conn, p)
+    pac = p.pacotes[3]
+    linha = {"nome": "PACIENTE FICTICIO", "sigtap": pac.sigtap_principal, "chave_sisreg": "1", "aih": "2",
+             "data_consulta_pre": date(2026, 8, 1), "data_admissao": date(2026, 8, 10), "data_alta": date(2026, 8, 10),
+             "data_consulta_pos_1": date(2026, 8, 20), "procedimento": "VASECTOMIA", "valor": pac.valor_total,
+             "observacao": None}
+    cid = gravar(conn, Cabecalho("055041/2025", "08/2026", 8, 2026, None), [linha], p, "extra.xlsx", None)
+    at = servico_antigo.atendimentos(conn, cid)[0]
+    docs = {d.id: {"status": "nao_se_aplica" if d.padrao else "presente"} for d in p.documentos_do_pacote(3)}
+    docs["descricao_cirurgica"]["data_documento"] = "2026-08-10"
+    docs["aih"] = {"status": "ausente"}
+    docs["espermograma"] = {"status": "ausente"}
+    servico_antigo.salvar_documentos(conn, at["id"], docs)
+    servico_antigo.salvar_extras(conn, at["id"], [{"tipo": "complicacao", "qtd": 1, "valor_cobrado": 250.0,
+                                                   "tem_justificativa": 1}])
+    servico_antigo.salvar_atendimento(conn, at["id"], {"status": "conferido"})
+    servico_antigo.validar_competencia(conn, cid, p, hoje=date(2026, 11, 16))
+    for ap in servico_antigo.apontamentos(conn, at["id"]):
+        if ap["efeito"] != "bloqueio":
+            servico_antigo.decidir(conn, at["id"], ap, DECISAO_PROPOSTA[ap["efeito"]], p=p)
+    conn.close()
+    return caminho
+
+
+def test_v3_3_1_lista_de_competencias_bate_com_o_fechamento(local, sessao_db, sqlite_extra_e_glosa_total):
+    importar(sessao_db, sqlite_extra_e_glosa_total, "chefe@saude.df.gov.br")
+    sessao_db.commit()
+    comp = local.get("/api/contratos/1/competencias").json()[0]
+    f = local.get(f"/api/competencias/{comp['id']}/fechamento").json()
+    assert Decimal(comp["cobrado"]) == Decimal(f["totais"]["cobrado"]) == Decimal("1463.11")   # 1.213,11 + extra
+    assert Decimal(comp["glosa_decidida"]) == Decimal(f["totais"]["glosado"]) == Decimal("1463.11")   # sem somar 2×
+
+
+# ------------------------------------------------------------------ revisão v3, 3.2: fechamento do vascular no web
+def test_v3_3_2_fechamento_do_vascular_igual_ao_streamlit(local, sessao_db, tmp_path):
+    from app.auditoria.modelos import Atendimento
+    from nucleo.regras import DECISAO_PROPOSTA
+    from testes_web.test_importacao import _sqlite_vascular
+    v = carregar("055052-2025")
+    caminho = _sqlite_vascular(tmp_path)
+    conn = banco_antigo.conectar(caminho, "055052-2025")
+    cid = banco_antigo.linha(conn, "SELECT id FROM competencia")["id"]
+    at = servico_antigo.atendimentos(conn, cid)[0]
+    docs = {d.id: {"status": "nao_se_aplica" if d.padrao else "presente"} for d in v.documentos_do_pacote(1)}
+    docs["descricao_cirurgica"]["data_documento"] = "2026-09-08"
+    servico_antigo.salvar_documentos(conn, at["id"], docs)
+    servico_antigo.salvar_extras(conn, at["id"], [{"tipo": "exame", "qtd": 1, "valor_cobrado": 80.0,
+                                                   "tem_justificativa": 1}])
+    servico_antigo.salvar_atendimento(conn, at["id"], {"status": "conferido",
+                                                      "correcoes": '{"lateralidade": "direita"}'})
+    servico_antigo.validar_competencia(conn, cid, v, hoje=date(2026, 11, 16))
+    for ap in servico_antigo.apontamentos(conn, at["id"]):
+        if ap["efeito"] != "bloqueio":
+            servico_antigo.decidir(conn, at["id"], ap, DECISAO_PROPOSTA[ap["efeito"]], p=v)
+    t = servico_antigo.totais(servico_antigo.analise(conn, cid, v))
+    conn.close()
+
+    importar(sessao_db, caminho, "chefe@saude.df.gov.br", contrato_id="055052-2025")
+    sessao_db.commit()
+    from sqlalchemy import select
+    a = sessao_db.scalars(select(Atendimento)).first()
+    assert a.lateralidade == "direita" and "lateralidade" not in (a.correcoes or {})
+    cont = next(c for c in local.get("/api/contratos").json() if c["numero"] == "055052/2025")
+    comp = local.get(f"/api/contratos/{cont['id']}/competencias").json()[0]
+    f = local.get(f"/api/competencias/{comp['id']}/fechamento").json()
+    assert Decimal(f["totais"]["glosado"]) == Decimal(repr(t.glosado)) == Decimal("2089.40")
+    assert Decimal(f["totais"]["aprovado"]) == Decimal(repr(t.aprovado)) == Decimal("1433.41")   # 1.353,41 + exame
+
+
+# ------------------------------------------------------------------ revisão v3, 3.4: isolamento entre contratos
+@pytest.fixture
+def dois_contratos_mesmo_paciente(sessao_db, tmp_path):
+    """HUEB e vascular com a MESMA chave SISREG e o MESMO nome de paciente (decisões 7 e 8)."""
+    from nucleo.importar import Cabecalho, gravar
+    from testes_web.test_importacao import _sqlite_vascular
+    p = carregar()
+    caminho = tmp_path / "hueb.db"
+    conn = banco_antigo.conectar(caminho, "055041-2025")
+    banco_antigo.sincronizar_parametros(conn, p)
+    pac = p.pacotes[3]
+    linha = {"nome": "PACIENTE FICTICIO", "sigtap": pac.sigtap_principal, "chave_sisreg": "111", "aih": "77",
+             "data_consulta_pre": date(2026, 9, 1), "data_admissao": date(2026, 9, 10), "data_alta": date(2026, 9, 10),
+             "data_consulta_pos_1": None, "procedimento": "VASECTOMIA", "valor": pac.valor_total, "observacao": None}
+    gravar(conn, Cabecalho("055041/2025", "09/2026", 9, 2026, None), [linha], p, "hueb.xlsx", None)
+    conn.close()
+    pasta_v = tmp_path / "v"
+    pasta_v.mkdir()
+    importar(sessao_db, caminho, "chefe@saude.df.gov.br")
+    importar(sessao_db, _sqlite_vascular(pasta_v), "chefe@saude.df.gov.br", contrato_id="055052-2025")
+    sessao_db.commit()
+    from sqlalchemy import select
+
+    from app.contratos.modelos import Contrato
+    return {n: c.id for n, c in ((c.numero, c) for c in sessao_db.scalars(select(Contrato)))}
+
+
+def test_v3_3_4_nenhuma_rota_de_um_contrato_devolve_dado_do_outro(local, dois_contratos_mesmo_paciente):
+    ids = dois_contratos_mesmo_paciente
+    for numero, outro in (("055041/2025", "055052/2025"), ("055052/2025", "055041/2025")):
+        comps = local.get(f"/api/contratos/{ids[numero]}/competencias").json()
+        assert len(comps) == 1
+        f = local.get(f"/api/competencias/{comps[0]['id']}/fechamento").json()
+        assert len(f["pacientes"]) == 1
+        pacote = f["pacientes"][0]["pacote"]
+        assert ("arizes" in pacote) == (numero == "055052/2025")       # cada um com o pacote do próprio contrato
+
+
+def test_v3_3_4_duplicidade_so_no_mesmo_contrato(sessao_db, dois_contratos_mesmo_paciente):
+    from app.auditoria.duplicidade import historico_do_contrato
+    ids = dois_contratos_mesmo_paciente
+    for numero in ids:
+        hist = historico_do_contrato(sessao_db, ids[numero])
+        assert len(hist) == 1 and hist[0]["chave_sisreg"] == "111"
+    # a R04 do núcleo, com o histórico do contrato, não acusa o paciente do outro contrato
+    from nucleo.calculo import montar_caso
+    from nucleo.regras import Contexto, aplicar_regras
+    v = carregar("055052-2025")
+    pac = v.pacotes[1]
+    c = montar_caso({"id": -1, "nome": "PACIENTE FICTICIO", "chave_sisreg": "111", "aih_planilha": "999",
+                     "valor_cobrado": 3442.81, "status": "nao_iniciado"}, pac, {}, {}, [], date(2026, 9, 1))
+    hist = historico_do_contrato(sessao_db, ids["055052/2025"])
+    r04 = [a for a in aplicar_regras(c, Contexto(v, date(2026, 11, 16), hist)) if a.regra == "R04"]
+    assert len(r04) == 1 and "09/2026" in r04[0].mensagem                     # só o do próprio contrato
+
+
+def test_v3_3_4_exportacao_por_contrato_nao_leva_o_outro(sessao_db, dois_contratos_mesmo_paciente, tmp_path):
+    import json
+
+    from app.competencias.exportacao import exportar_contrato
+    ids = dois_contratos_mesmo_paciente
+    dados = exportar_contrato(sessao_db, ids["055052/2025"])
+    texto = json.dumps(dados, default=str)
+    assert dados["contrato"]["numero"] == "055052/2025"
+    assert len(dados["competencias"]) == 1 and len(dados["competencias"][0]["atendimentos"]) == 1
+    assert "VASECTOMIA" not in texto.upper() and "04.09.04.024-0" not in texto

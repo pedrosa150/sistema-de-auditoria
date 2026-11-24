@@ -5,10 +5,10 @@ import pandas as pd
 import streamlit as st
 
 from nucleo import acesso
-from ui_comum import (admins_configurados, cabecalho, conexao, icone, mensagem, pode, por, secao, tag,
-                      usuario_atual)
+from ui_comum import (admins_configurados, cabecalho, conexao_acesso, contratos, icone, mensagem,
+                      params_do_contrato, pode, por, secao, tag, usuario_atual)
 
-conn = conexao()
+conn = conexao_acesso()   # a lista de pessoas vale para todos os contratos
 if not pode("gerenciar_usuarios"):   # o menu já esconde a página; isto barra quem chegar pelo endereço
     mensagem("<b>Acesso restrito.</b> Só administradores gerenciam usuários.", "erro")
     st.stop()
@@ -91,10 +91,13 @@ for n, u in enumerate(usuarios):
 
 # ------------------------------------------------------------------ registro
 secao("Registro de acessos e ações", "history")
-c1, c2, _ = st.columns([2, 2, 2])
+# Todas as ações de todos os contratos ficam no banco de acesso; o contrato vem no começo do detalhe (v3, 1.1).
+c1, c2, c3 = st.columns([2, 2, 2])
 quem = c1.selectbox("Pessoa", [""] + sorted({u["email"] for u in usuarios}), format_func=lambda e: e or "Todas")
 qual = c2.selectbox("Ação", [""] + list(acesso.ACOES), format_func=lambda a: acesso.ACOES.get(a, "Todas"))
-regs = acesso.registros(conn, limite=500, por=quem or None, acao=qual or None)
+do_contrato = c3.selectbox("Contrato", [""] + contratos(),
+                           format_func=lambda c: params_do_contrato(c).rotulo_contrato if c else "Todos")
+regs = acesso.registros(conn, limite=500, por=quem or None, acao=qual or None, contrato=do_contrato or None)
 if not regs:
     st.caption("Nada registrado ainda.")
 else:
@@ -102,9 +105,7 @@ else:
         "Quando": r["em"].replace("T", " ")[:16],
         "Quem": r["nome"] or r["por"] or "—",
         "Ação": acesso.ACOES.get(r["acao"], r["acao"]),
-        "Competência": r["competencia"] or "",
-        "Paciente": r["paciente"] or "",
-        "Detalhe": r["detalhe"] or "",
+        "Detalhe (contrato · competência · paciente)": r["detalhe"] or "",
     } for r in regs]), hide_index=True, width="stretch")
     st.caption(f"Mostrando os {len(regs)} registros mais recentes.")
 st.markdown(f'<div class="gx-lin-sub" style="margin-top:6px">{icone("info", 16)} O registro guarda também as '

@@ -1,15 +1,56 @@
-# Sistema de Apoio à Fiscalização — Contrato 055041/2025 (HUEB) · v1
+# Sistema de Apoio à Fiscalização — contratos de cirurgias eletivas SES/DF · v1
 
-Ferramenta local para analisar a prestação de contas mensal do contrato SES/DF × Hospital HUEB.
-O sistema calcula e aponta; o auditor confere os documentos e decide.
+Ferramenta local para analisar a prestação de contas mensal dos contratos da SES/DF: HUEB (055041/2025, urologia)
+e HC Ceilândia (055052/2025, cirurgia vascular). O sistema calcula e aponta; o auditor confere os documentos e decide.
 
 ## Como rodar
 
-```bash
+```powershell
 pip install -r requirements.txt
 streamlit run app.py          # abre em http://localhost:8501 (só neste computador)
-python -m pytest testes -q    # testes do núcleo (o de gabarito precisa de FISCALIZACAO_GABARITO)
+powershell -ExecutionPolicy Bypass -File scripts\testar.ps1   # COMANDO OFICIAL de testes (ver "Testes")
 ```
+
+## Onde ficam os dados (revisão v3, 1.1)
+
+Cada contrato tem o seu banco; usuários, login e o registro de todas as ações ficam num banco à parte:
+
+```
+C:\Users\osrod\fiscalizacao-dados\          <- FISCALIZACAO_DADOS
+  acesso.db                                 usuários, login e registro (o detalhe começa com o contrato)
+  contratos\055041-2025\fiscalizacao.db     HUEB          (+ backups\ na mesma pasta)
+  contratos\055052-2025\fiscalizacao.db     HC Ceilândia  (+ backups\)
+  dev\                                      cópia para DESENVOLVIMENTO, na mesma organização
+```
+
+- `FISCALIZACAO_DADOS` aponta a pasta raiz. Sem ela, mas com a antiga `FISCALIZACAO_DB`, o sistema usa a
+  **organização antiga** (o banco do HUEB guarda os usuários; os outros contratos ficam ao lado,
+  `fiscalizacao_055052-2025.db`) e mostra um aviso.
+- Cada banco grava de qual contrato é (`meta.contrato_id`); abrir o banco de um contrato como se fosse de outro
+  para com erro (1.2).
+- **Passar da organização antiga para a nova:** feche o sistema e rode
+  `python scripts/organizar_bancos.py C:\Users\osrod\fiscalizacao-dados\fiscalizacao.db C:\Users\osrod\fiscalizacao-dados`
+  (sem `--gravar` só simula; com `--gravar` copia, confere tabela a tabela e cria o `acesso.db`). Nada é apagado:
+  o script lista o que pode ser apagado depois do aceite. Em seguida `setx FISCALIZACAO_DADOS "C:\Users\osrod\fiscalizacao-dados"`.
+- **Desenvolvimento nunca usa os dados reais (0.1):** no terminal de desenvolvimento,
+  `$env:FISCALIZACAO_DADOS = "C:\Users\osrod\fiscalizacao-dados\dev"` (cópia feita com
+  `organizar_bancos.py ... dev --gravar --copia-dev`). O topo de toda tela mostra **BANCO REAL** (vermelho) ou
+  **BANCO DE DESENVOLVIMENTO** (verde).
+- **Uso do dia a dia** roda de uma versão fixa, aprovada pelo Pedro: `C:\Users\osrod\sistema-glosa-uso`
+  (`git worktree`). Atualizar só quando uma versão for aprovada:
+  `git -C C:\Users\osrod\sistema-glosa-uso checkout --detach <commit aprovado>`. O código em edição (esta pasta)
+  recarrega sozinho a cada mudança; por isso não deve rodar com os dados reais.
+
+## Testes
+
+`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os dois gabaritos** e falha
+se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
+
+- `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
+- `FISCALIZACAO_GABARITO_VASCULAR` = a planilha de análise do vascular (Setembro/26).
+
+Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
+(antes até das fixtures de módulo).
 
 O sistema exige login (veja **Login** abaixo). Para desenvolver neste computador sem configurar o Google:
 
@@ -58,6 +99,7 @@ confirmado pelo Google. A lista é conferida a cada clique: desativar alguém co
 
 | Passo | Tela | O que acontece |
 | --- | --- | --- |
+| 0 | Contratos | Escolhe o contrato (HUEB, HC Ceilândia...). As demais telas só aparecem com um contrato escolhido |
 | 1 | Competências | Importa o Excel, mostra prévia editável com erros, confere o total e grava |
 | 2 | Conferência | Lista de pacientes e página de cada um: checklist (recebido/irregular e data), datas e conferência com o prontuário, itens cobrados, extras e observação. "Salvar" mantém em conferência; "Concluir conferência" marca conferido |
 | 3–4 | Validação | Roda as regras, lista apontamentos; o auditor glosa ou aceita (justificativa obrigatória quando contraria o proposto); ação em lote |
@@ -67,14 +109,17 @@ confirmado pelo Google. A lista é conferida a cada clique: desativar alguém co
 
 ```
 app.py, ui_comum.py      interface (Streamlit) e portão de login
-paginas/                 as 4 telas + Usuários (só admin)
-parametros/*.yaml        pacotes, preços com vigência, documentos, frases, IMR  ← mudar preço = editar YAML
+paginas/                 Contratos + as 4 telas + Usuários (só admin)
+parametros/contratos/<nº>/*.yaml  um contrato por pasta: pacotes, preços com vigência, documentos, frases, prazos,
+                         regras desligadas/textos próprios, IMR  ← mudar preço = editar YAML; contrato novo = pasta nova
+                         (055041-2025 = HUEB, 055052-2025 = HC Ceilândia vascular; ver docs/plano_contrato_vascular.md)
+parametros/relatorio_base.html  texto-base do relatório analítico (o mesmo para todos os contratos)
 nucleo/                  regras de negócio, sem Streamlit (dá para trocar a interface depois)
   parametros.py          leitura dos YAML
   banco.py               SQLite (tabelas da seção 6) e migrações de esquema (PRAGMA user_version)
   importar.py            planilha de entrada (8.1)
   calculo.py             cálculo base (4.1) e consolidação das decisões
-  regras.py              R00–R24 (na tela aparecem pelo nome)
+  regras.py              R00–R28 (na tela aparecem pelo nome); cada contrato liga/desliga pelo contrato.yaml
   observacao.py          rascunho da coluna OBSERVAÇÕES (4.4)
   imr.py                 IMR (5)
   servico.py             orquestra banco + regras + decisões
@@ -82,7 +127,11 @@ nucleo/                  regras de negócio, sem Streamlit (dá para trocar a in
   saida_analise.py       saída 1 (8.2)
   saida_gacac.py         saída 2 (8.3)
 testes/                  pytest
-dados/                   o .db fica aqui (fora do Git); FISCALIZACAO_DB aponta outro banco
+dados/                   sem variável de dados, a organização nova fica aqui (fora do Git); ver "Onde ficam os dados"
+scripts/organizar_bancos.py  organização antiga -> nova (simula sem --gravar; nunca apaga)
+scripts/testar.ps1       comando oficial de testes (exige os dois gabaritos)
+scripts/montar_entrada_vascular.py  refaz a planilha de entrada de um mês a partir da análise dos auditores (gabarito)
+scripts/exportar_contrato_pg.py  cópia de segurança de UM contrato do PostgreSQL (JSON)
 scripts/auditoria_c3.py  consulta só leitura de glosas em dobro antigas (R08 + R07/R09)
 scripts/auditoria_r12_r14.py  consulta só leitura de glosas R12/R14 sobre consulta não cobrada (competências fechadas)
 scripts/retrato_competencia.py  retrato de uma competência para o gabarito (grava fora do repositório)
@@ -95,7 +144,18 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
 - **Sobrestado** saiu do sistema (dúvida 23, decisão do Pedro em 11/11/2026): a decisão é só glosar ou aceitar.
 - **Extras** entram no "VALOR EMPRESA" (coluna S) e aparecem como linhas extras no bloco da GACAC.
 - **R05 × R06 × R11:** um item faltante gera só um apontamento — R06 se o documento estava irregular, R11 para o duplo J, R05 nos demais.
-- **R15:** como a entrada não tem data dos exames, o prazo consulta → cirurgia usa 30 dias (15 + 15).
+- **R15:** como a entrada não tem data dos exames, o prazo consulta → cirurgia usa 30 dias (15 + 15). O prazo de
+  15 dias até a 1ª consulta conta da **autorização do SISREG** (cliente, 13/11/2026: é a data do encaminhamento).
+  O campo "data do encaminhamento" saiu da tela; a data digitada antes continua no banco, mas é **ignorada**.
+- **Decisões do Pedro de 13/11/2026 (revisão v3):** Julho/26 fica aberta de propósito (para ver o que muda a cada
+  versão das regras; comparar sempre com o retrato do gabarito, nunca com o banco vivo); os alertas R15 novos de
+  Julho/26 foram aprovados (gabarito v2); todo auditor vê todos os contratos (Streamlit e web); o vascular não tem
+  lacre de OPME nem e-mail do CRDF no checklist; a duplicidade (R04) só procura dentro do mesmo contrato;
+  Streamlit com um banco por contrato, web com um PostgreSQL só e o contrato em cada competência.
+- **R22 e a descrição cirúrgica (Pedro, 16/11/2026):** a data da descrição NÃO entra nas datas impossíveis (R22
+  como era antes da revisão v3). A R27 não glosa quando a descrição está no futuro, antes da admissão ou depois da alta.
+- **Admissão vazia (cliente, 16/11/2026):** vale a data da autorização do SISREG nas datas impossíveis e nos prazos.
+- **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da
   prevista ou OCI na vasectomia). "Valor acima do contrato" (R08) fica só com a sobra que nenhum item explica.
@@ -133,18 +193,21 @@ Pendências de negócio do plano de correção (não implementadas até haver re
   tem dados de saúde:
 
   ```powershell
-  python scripts/retrato_competencia.py <banco.db> 07/2026 <pasta fora do OneDrive>
+  python scripts/retrato_competencia.py <banco.db> 07/2026 <pasta fora do OneDrive> [--revalidar]
   $env:FISCALIZACAO_GABARITO = "<pasta>"; python -m pytest testes/test_gabarito.py
   python testes/test_gabarito.py <pasta>     # lista as diferenças de forma legível
   ```
 
   O teste revalida uma cópia do banco do retrato com as regras atuais e compara centavo a centavo.
+  Versões: `v1_gabarito` (11/11/2026) e **`v2_gabarito` (16/11/2026, a que vale)**, gerada com `--revalidar` a
+  partir de uma cópia do banco real: muda as observações, traz os 12 alertas R15 aprovados e os 7 bloqueios de
+  data da descrição cirúrgica (ver revisão v3). O v1 continua guardado.
 - **Fase 6:** uso em paralelo com a planilha manual.
 - Itens da v2 (seção 11): leitura do PDF, preço automático dos extras, multiusuário.
 
 ## LGPD
 
-Dados de saúde são sensíveis (art. 11). O banco fica em `dados/`, fora do Git. Não use dados reais
+Dados de saúde são sensíveis (art. 11). Os bancos ficam fora do Git e do OneDrive (`fiscalizacao-dados`). Não use dados reais
 antes de confirmar a autorização, e mantenha o disco criptografado.
 
 ## Sistema web (etapa 3, em construção na branch `sistema-web`)
@@ -167,4 +230,13 @@ uvicorn app.main:criar --factory --port 8000         # abre em http://127.0.0.1:
 - **Trazer os dados do sistema atual:** `python scripts/importar_sqlite.py <banco.db> <seu e-mail>` simula e mostra o
   relatório; com `--gravar`, grava. Os totais de cada competência são conferidos antes e depois.
 - **Desenvolver o front:** `cd web; npm run dev` (Vite em http://127.0.0.1:5173, encaminhando `/api` para a porta 8000).
-- **Testes:** `python -m pytest testes_web` (sobe um PostgreSQL temporário) e `cd web; npx vitest run`.
+- **Testes:** `py -3.12 -m pytest testes_web` (sobe um PostgreSQL temporário; já está no `scripts\testar.ps1`) e
+  `cd web; npx vitest run`. Os testes criam o app sem o front (`criar(..., com_front=False)`), então a pasta
+  `web/dist` não atrapalha mais.
+- **Vários contratos (revisão v3, fase 3):** migração 0002 (tipos de item extra por contrato, com gatilho; lado
+  operado em coluna própria; pasta dos parâmetros no contrato). O cálculo (espelho do núcleo) serve qualquer
+  contrato de `parametros/contratos/`. Todo usuário ativo vê todos os contratos ativos (a tabela
+  `usuario_contrato` fica sem uso). A lista de competências usa a mesma conta do Fechamento.
+- **Importar do Streamlit:** `python scripts/importar_sqlite.py <banco do contrato> <e-mail> --contrato <id>
+  --acesso <acesso.db> [--gravar]`. Recusa banco de outro contrato (ou sem `meta.contrato_id`: rode antes o
+  `organizar_bancos.py`) e competência já importada (salvo `--permitir-repetida`).

@@ -110,13 +110,6 @@ documentos:
     clausula: cl. 7.3.1.1 VI
     efeito: alerta
     fonte: Contrato (efeito em aberto, dúvida 5)
-  - id: relatorio_internacao
-    nome: Relatório de internação e resumo de alta
-    escopo: geral
-    pacotes: [1, 2, 3]
-    clausula: cl. 7.3.1.1 VIII e IX
-    efeito: alerta
-    fonte: Contrato (efeito em aberto, dúvida 5)
   - id: declaracao_obito
     nome: Declaração de óbito (se houver óbito)
     escopo: geral

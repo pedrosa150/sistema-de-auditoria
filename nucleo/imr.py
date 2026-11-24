@@ -85,7 +85,9 @@ def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros
     pct3 = round(exec_ / prev * 100, 2) if prev else 100.0
     if pct3 >= 100:
         d3 = 0.0
-    elif pct3 > cfg[3]["faixa_intermediaria_minimo"]:
+    elif pct3 > cfg[3]["faixa_intermediaria_minimo"] or (
+            cfg[3].get("faixa_intermediaria_inclui_minimo") and pct3 >= cfg[3]["faixa_intermediaria_minimo"]):
+        # HUEB: acima de 79%; vascular: a partir de 85% inclusive (contrato.yaml)
         d3 = cfg[3]["desconto_intermediario"]
     else:
         d3 = cfg[3]["desconto_baixo"]

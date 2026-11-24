@@ -284,7 +284,14 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 # de pacientes já conferidos. 2 = consultas comparadas com o próprio documento (09/11/2026).
 # 3 = R12/R14 só glosam consulta cobrada; alerta R08 "soma_itens" sem falso positivo; decisão
 #     desatualizada não soma (plano geral 1.2 a 1.4, 11/11/2026).
-VERSAO_REGRAS = 3
+# 4 = vários contratos: regras lidas dos parâmetros de cada contrato; R27 (cirurgia fora da competência, todos os
+#     contratos), R26/R28 (unilateral / nenhum lado, vascular); R15 com prazo dos exames (13/11/2026).
+# 5 = revisão v3: R22 bloqueia data da descrição cirúrgica impossível ou ausente (a R27 não glosa com ela);
+#     cláusulas de cada contrato (sem texto do HUEB no vascular); SIGTAP da consulta/OCI por pacote (16/11/2026).
+# 6 = admissão vazia: as datas impossíveis (R22) e os prazos R13/R15 usam a autorização do SISREG (16/11/2026).
+# 7 = R22 volta a não olhar a data da descrição cirúrgica (como antes da v3); a R27 continua sem glosar descrição
+#     incoerente com admissão/alta (Pedro, 16/11/2026).
+VERSAO_REGRAS = 7
 
 
 def assinatura_regras(p: Parametros) -> str:

@@ -1,0 +1,55 @@
+# Pacote do Contrato 055052/2025 — HC Ceilândia, Cirurgia Vascular (docs/plano_contrato_vascular.md, seção 1).
+# Preços com vigência: para um reajuste, feche o "fim" do preço atual e acrescente uma nova linha em "precos".
+
+pacotes:
+  - id: 1
+    nome: Tratamento cirúrgico de varizes bilateral
+    nome_curto: Varizes bilateral          # filtros e etiquetas da tela
+    procedimento: TRATAMENTO CIRÚRGICO DE VARIZES BILATERAL
+    titulo_gacac: PACOTE - TRATAMENTO CIRÚRGICO DE VARIZES BILATERAL
+    palavra_chave_procedimento: VARIZES
+    sigtap_principal: "04.06.02.056-6"
+    valor_total: 3442.81
+    qtd_anual: 1161
+    internacao_minima_h: 0               # o contrato não exige internação mínima (R16 desligada)
+    clausula_internacao: "-"
+    tem_oci: true
+    # R13: consulta pós até 30 dias após a cirurgia — só alerta (cliente, 13/11/2026)
+    prazo_consulta_pos: {documento: consulta_pos_1, dias: 30, clausula: cl. 4.3.3.3 f e 4.3.4.1.8}
+    # R26/R28: unilateral vale o pacote unilateral (procedimento pelo SIGTAP, R$ 692,19; os demais itens iguais).
+    # Glosa = pacote bilateral − pacote unilateral = 2.781,59 − 692,19 = 2.089,40 (cliente, 13/11/2026).
+    variante_unilateral:
+      item: "04.06.02.056-6"
+      sigtap: "04.06.02.057-4"
+      descricao: tratamento cirúrgico de varizes (unilateral)
+      valor: 692.19
+      clausula: cl. 4.3.4.1.3
+    palavras_itens: {"02.05.01.004-0": [doppler]}     # coluna OBSERVAÇÃO da planilha
+    itens:
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica em atenção especializada
+        qtd_prevista: 3
+        precos: [{valor: 100.00, inicio: "2025-08-15"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1]
+        base: cl. 4.3.4.1; 4.3.4.1.9
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-08-15"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.3.4.1.11 c; 4.3.4.1.13
+      - sigtap: "04.06.02.056-6"
+        descricao: Tratamento cirúrgico de varizes (bilateral)
+        qtd_prevista: 1
+        precos: [{valor: 2781.59, inicio: "2025-08-15"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.3.4.1; 7.3.1.1 f
+      - sigtap: "02.05.01.004-0"
+        descricao: Ultrassonografia Doppler colorido de vasos
+        qtd_prevista: 2
+        precos: [{valor: 115.61, inicio: "2025-08-15"}]
+        documentos: [doppler_direita, doppler_esquerda]     # um laudo por perna (cliente, 13/11/2026)
+        base: cl. 4.3.4.1.11 b
+
+# Itens que podem aparecer cobrados mas não fazem parte do pacote (regra R09). Aqui a OCI faz parte do pacote.
+itens_fora_do_pacote: {}

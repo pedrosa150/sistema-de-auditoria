@@ -17,13 +17,90 @@ from .parametros import Parametros
 
 PASTA_DADOS = Path(__file__).resolve().parent.parent / "dados"
 CAMINHO_PADRAO = PASTA_DADOS / "fiscalizacao.db"
-VARIAVEL_BANCO = "FISCALIZACAO_DB"   # testes e outras instalações apontam o banco por aqui
+VARIAVEL_BANCO = "FISCALIZACAO_DB"     # organização antiga: o banco do HUEB (com os usuários dentro)
+VARIAVEL_DADOS = "FISCALIZACAO_DADOS"  # organização nova (revisão v3, 1.1): a pasta raiz dos dados
+NOME_BANCO = "fiscalizacao.db"
+NOME_ACESSO = "acesso.db"
+PASTA_DADOS_REAL = Path.home() / "fiscalizacao-dados"   # onde ficam os dados de verdade neste computador
+
+
+class ContratoErrado(RuntimeError):
+    """O banco aberto é de outro contrato (meta.contrato_id): parar antes de calcular com os preços errados."""
+
+
+# Organização dos bancos (revisão v3, 1.1). Lida a cada chamada: as variáveis sobrevivem à recarga dos módulos.
+#
+#   nova (FISCALIZACAO_DADOS):  <raiz>\acesso.db                         usuários, login e registro de ações
+#                               <raiz>\contratos\<contrato>\fiscalizacao.db   um banco por contrato (+ backups\)
+#   antiga (só FISCALIZACAO_DB): o banco do HUEB guarda também os usuários; os outros contratos ficam ao lado
+#                                (fiscalizacao_055052-2025.db). Aceita na transição, com aviso na tela.
+#   sem variável nenhuma:        organização nova dentro de dados\ do projeto (Streamlit Cloud, testes manuais).
+
+def organizacao_antiga() -> bool:
+    return not os.environ.get(VARIAVEL_DADOS) and bool(os.environ.get(VARIAVEL_BANCO))
+
+
+def raiz_dados() -> Path:
+    """Pasta raiz da organização nova (FISCALIZACAO_DADOS, ou dados\\ do projeto)."""
+    return Path(os.environ[VARIAVEL_DADOS]) if os.environ.get(VARIAVEL_DADOS) else PASTA_DADOS
+
+
+def caminho_contrato(contrato_id: str) -> Path:
+    """Banco de um contrato. Cada contrato tem o seu arquivo; o esquema é o mesmo (congelado na migração 10)."""
+    from .parametros import CONTRATO_PADRAO
+    if organizacao_antiga():
+        base = Path(os.environ[VARIAVEL_BANCO])
+        if contrato_id == CONTRATO_PADRAO:
+            return base
+        return base.parent / f"{base.stem}_{contrato_id}{base.suffix or '.db'}"
+    return raiz_dados() / "contratos" / contrato_id / NOME_BANCO
+
+
+def caminho_acesso() -> Path:
+    """Banco dos usuários, do login e do registro de todas as ações (fora de qualquer contrato)."""
+    from .parametros import CONTRATO_PADRAO
+    if organizacao_antiga():
+        return caminho_contrato(CONTRATO_PADRAO)
+    return raiz_dados() / NOME_ACESSO
 
 
 def caminho_padrao() -> Path:
-    """Banco usado quando nenhum caminho é passado: FISCALIZACAO_DB, se definida, senão dados/fiscalizacao.db.
-    Lida a cada chamada (a variável sobrevive à recarga automática dos módulos)."""
-    return Path(os.environ[VARIAVEL_BANCO]) if os.environ.get(VARIAVEL_BANCO) else CAMINHO_PADRAO
+    """Banco usado quando nenhum caminho é passado: o do contrato padrão (HUEB)."""
+    from .parametros import CONTRATO_PADRAO
+    return caminho_contrato(CONTRATO_PADRAO)
+
+
+def contrato_do_caminho(caminho: Path | None) -> str | None:
+    """Contrato de um arquivo de banco pela posição dele (organização nova ou antiga). None se não der para saber."""
+    if caminho is None:
+        return None
+    from .parametros import CONTRATO_PADRAO, contratos_disponiveis
+    caminho = Path(caminho)
+    if caminho.parent.parent.name == "contratos" and caminho.parent.name in contratos_disponiveis():
+        return caminho.parent.name
+    for cid in contratos_disponiveis():
+        if caminho.stem.endswith(f"_{cid}"):
+            return cid
+    if organizacao_antiga() and _mesmo_arquivo(caminho, Path(os.environ[VARIAVEL_BANCO])):
+        return CONTRATO_PADRAO
+    return None
+
+
+def _mesmo_arquivo(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return False
+
+
+def dados_reais(caminho: Path | None = None) -> bool:
+    """O banco em uso é o de verdade (na pasta fiscalizacao-dados, fora de dev\\)? Para a faixa do topo (0.1)."""
+    caminho = Path(caminho or caminho_acesso())
+    try:
+        rel = caminho.resolve().relative_to(PASTA_DADOS_REAL.resolve())
+    except (ValueError, OSError):
+        return False
+    return not rel.parts or rel.parts[0].lower() != "dev"
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS pacote (
@@ -175,6 +252,8 @@ VALORES_VALIDOS = {
     ("competencia", "status"): ("aberta", "em_analise", "fechada"),
     ("verificacao_documento", "status"): ("presente", "ausente", "irregular", "nao_se_aplica"),
     ("apontamento", "efeito"): ("glosa_total", "glosa_item", "alerta", "observacao", "bloqueio"),
+    # "sobrestar" ainda passa pelo gatilho do banco (migração 6) porque o esquema está congelado na migração 10.
+    # Inofensivo: servico.decidir só aceita glosar/aceitar e a importação para o web recusa (revisão v3, 4.3).
     ("decisao", "decisao"): ("glosar", "aceitar", "sobrestar"),
 }
 # Papéis de acesso (migração 10). Fora de VALORES_VALIDOS porque a tabela usuario só nasce na migração 10.
@@ -277,7 +356,10 @@ def migrar(conn: sqlite3.Connection) -> list[int]:
     return aplicadas
 
 
-def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
+def conectar(caminho: Path | str | None = None, contrato_id: str | None = None) -> sqlite3.Connection:
+    """Abre (e cria, se preciso) um banco. Com contrato_id (revisão v3, 1.2): banco novo grava meta.contrato_id;
+    banco que já diz ser de outro contrato levanta ContratoErrado. Banco antigo sem a marca só é marcado se
+    ainda estiver vazio; os com dados recebem a marca pelo scripts/organizar_bancos.py."""
     caminho = Path(caminho) if caminho else caminho_padrao()
     if str(caminho) != ":memory:":
         caminho.parent.mkdir(parents=True, exist_ok=True)
@@ -289,7 +371,28 @@ def conectar(caminho: Path | str | None = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode = WAL")  # leituras não esperam as gravações de outra sessão
     conn.executescript(ESQUEMA)
     migrar(conn)
+    if contrato_id:
+        try:
+            conferir_contrato(conn, contrato_id)
+        except ContratoErrado:
+            conn.close()
+            raise
     return conn
+
+
+def contrato_gravado(conn: sqlite3.Connection) -> str | None:
+    r = conn.execute("SELECT valor FROM meta WHERE chave='contrato_id'").fetchone()
+    return r[0] if r else None
+
+
+def conferir_contrato(conn: sqlite3.Connection, contrato_id: str) -> None:
+    gravado = contrato_gravado(conn)
+    if gravado and gravado != contrato_id:
+        raise ContratoErrado(f"Este banco é do contrato {gravado}, não do {contrato_id}: "
+                             f"{caminho_do_banco(conn)}. Confira FISCALIZACAO_DADOS / FISCALIZACAO_DB.")
+    if not gravado and not conn.execute("SELECT 1 FROM competencia LIMIT 1").fetchone():
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('contrato_id', ?)", (contrato_id,))
 
 
 def sincronizar_parametros(conn: sqlite3.Connection, p: Parametros) -> None:
@@ -352,6 +455,7 @@ def backup(conn: sqlite3.Connection | None = None, sufixo: str = "") -> Path | N
     propria = conn is None   # conexão aberta aqui é fechada aqui (plano geral, opcionais)
     if propria:
         conn = sqlite3.connect(str(caminho_padrao()))
+    # o backup fica em backups\ ao lado do próprio arquivo: na organização nova, dentro da pasta do contrato
     try:
         caminho = caminho_do_banco(conn)
         if caminho is None:

@@ -47,10 +47,18 @@ NOMES_REGRAS = {
     "R22": "Datas impossíveis",
     "R23": "Espelho da AIH ausente",
     "R24": "Documento com foto ausente",
+    "R26": "Cirurgia unilateral cobrada como bilateral",
+    "R27": "Cirurgia fora da competência",
+    "R28": "Cirurgia sem nenhum lado comprovado",
 }
 
 
-def nome_regra(codigo: str) -> str:
+def nome_regra(codigo: str, p: Parametros | None = None) -> str:
+    """Nome da regra; o contrato pode trocar (contrato.yaml, regras.nomes — ex.: prazo da consulta pós)."""
+    if p is not None:
+        proprio = (p.regras.get("nomes") or {}).get(codigo)
+        if proprio:
+            return proprio
     return NOMES_REGRAS.get(codigo, codigo)
 
 
@@ -89,6 +97,22 @@ class Contexto:
 
 
 # ---------------------------------------------------------------- utilitários
+
+PADRAO_CLAUSULA = "padrão SES/DF"
+
+
+def _cl(ctx: "Contexto", codigo: str) -> str:
+    """Cláusula da regra no contrato (contrato.yaml, regras.clausulas). Sem ela, o padrão neutro: nunca a
+    cláusula de outro contrato (revisão v3, 2.1)."""
+    return ctx.p.clausula(codigo, PADRAO_CLAUSULA)
+
+
+def admissao(caso: "Caso"):
+    """Data de admissão para as datas impossíveis (R22, e a proteção da R27) e os prazos admissão × consulta
+    (R13, R15). Cliente (16/11/2026): a admissão é a data da autorização do SISREG; o campo continua na tela e,
+    preenchido, vale ele; vazio, vale a autorização."""
+    return caso.at.get("data_admissao") or caso.at.get("data_autorizacao")
+
 
 def _dias(a: date | None, b: date | None) -> int | None:
     if a is None or b is None:
@@ -130,14 +154,14 @@ def r01_sisreg(caso: Caso, ctx: Contexto):
     out = []
     if not (caso.at.get("chave_sisreg") or "").strip():
         out.append(Apontamento("R01", "glosa_total", "Chave SISREG ausente na cobrança.",
-                               "cl. 4.3.3.1, 4.3.5.2, 7.3.1.1 II; Ap. I 5",
+                               _cl(ctx, "R01"),
                                valor_em_risco=caso.total_cobrado, detalhe="chave"))
     elif caso.conferido and caso.status("sisreg") is None:
         out.append(_nao_marcado("R01", "Folha de rosto SISREG", "sisreg", "folha"))
     elif caso.conferido and caso.status("sisreg") in ("ausente", "irregular"):
         st = caso.status("sisreg")
         out.append(Apontamento("R01", "glosa_total", f"Folha de rosto SISREG {st}.",
-                               "cl. 7.3.1.1 II; Ap. I 5", valor_em_risco=caso.total_cobrado,
+                               _cl(ctx, "R01"), valor_em_risco=caso.total_cobrado,
                                detalhe="folha", docs=["sisreg"]))
     return out
 
@@ -148,7 +172,7 @@ def r02_autorizacao_vencida(caso: Caso, ctx: Contexto):
     lim = ctx.p.prazos["autorizacao_validade_dias"]
     if d is not None and d > lim:
         return [Apontamento("R02", "alerta", f"Chave vencida há {d - lim} dias (cirurgia {d} dias após a autorização).",
-                            "cl. 4.3.3.2 IV")]
+                            _cl(ctx, "R02"))]
     return []
 
 
@@ -159,7 +183,7 @@ def r03_menor_idade(caso: Caso, ctx: Contexto):
     idade = cir.year - nasc.year - ((cir.month, cir.day) < (nasc.month, nasc.day))
     if idade < ctx.p.prazos["idade_minima"]:
         return [Apontamento("R03", "glosa_total", f"Paciente com {idade} anos na data da cirurgia.",
-                            "cl. 4.3.5.2", valor_em_risco=caso.total_cobrado)]
+                            _cl(ctx, "R03"), valor_em_risco=caso.total_cobrado)]
     return []
 
 
@@ -173,17 +197,18 @@ def r04_duplicidade(caso: Caso, ctx: Contexto):
         if chave and (h.get("chave_sisreg") or "").strip() == chave:
             out.append(Apontamento("R04", "alerta",
                                    f"Mesma chave SISREG {chave} em {h['nome']} (competência {h['rotulo']}).",
-                                   "Ap. I 6", detalhe=f"chave-{h['id']}"))
+                                   _cl(ctx, "R04"), detalhe=f"chave-{h['id']}"))
         if aih and (h.get("aih_planilha") or "").strip() == aih:
             out.append(Apontamento("R04", "alerta",
                                    f"Mesma AIH {aih} em {h['nome']} (competência {h['rotulo']}).",
-                                   "Ap. I 6", detalhe=f"aih-{h['id']}"))
+                                   _cl(ctx, "R04"), detalhe=f"aih-{h['id']}"))
     return out
 
 
-# Itens que têm regra própria e por isso saem da R05.
+# Itens que têm regra própria e por isso saem da R05 (pacotes.yaml, item_regra_propria: hoje o duplo J, R11).
 def _tem_regra_propria(caso: Caso, sigtap: str) -> bool:
-    return caso.pacote.id == 1 and sigtap == "04.09.01.015-4"  # R11
+    proprio = caso.pacote.item_regra_propria
+    return bool(proprio) and proprio["sigtap"] == sigtap
 
 
 def r05_r06_item_sem_comprovacao(caso: Caso, ctx: Contexto):
@@ -204,19 +229,19 @@ def r05_r06_item_sem_comprovacao(caso: Caso, ctx: Contexto):
             motivos = "; ".join(f"{_doc_nome(ctx, d)}: {(caso.docs.get(d) or {}).get('motivo_irregularidade') or 'irregular'}"
                                 for d in docs)
             out.append(Apontamento("R06", "glosa_item", f"Documento irregular — {motivos}.",
-                                   "cl. 7.3.1.1 IV e VI", item_sigtap=ic.sigtap, qtd=q_irreg,
+                                   _cl(ctx, "R06"), item_sigtap=ic.sigtap, qtd=q_irreg,
                                    valor_em_risco=round(q_irreg * ic.valor_unitario, 2), docs=docs))
         if q_aus and not _tem_regra_propria(caso, ic.sigtap):
             docs = [d for d in cobrados_docs if caso.status(d) not in ("presente", "irregular")]
             nomes = ", ".join(_doc_nome(ctx, d) for d in docs)
             out.append(Apontamento("R05", "glosa_item",
                                    f"{ic.descricao}: {q_aus} cobrada(s) sem comprovação ({nomes}).",
-                                   f"Ap. I 1–3; {it.base}", item_sigtap=ic.sigtap, qtd=q_aus,
+                                   f"{_cl(ctx, 'R05')}; {it.base}", item_sigtap=ic.sigtap, qtd=q_aus,
                                    valor_em_risco=round(q_aus * ic.valor_unitario, 2), docs=docs))
     return out
 
 
-SIG_OCI = "09.02.01.001-8"
+SIG_OCI = "09.02.01.001-8"   # padrão; cada pacote diz o seu (Pacote.item_oci)
 
 
 def excesso_por_item(caso: Caso, ctx: Contexto) -> dict[str, dict]:
@@ -234,15 +259,16 @@ def excesso_por_item(caso: Caso, ctx: Contexto) -> dict[str, dict]:
             exc = cob - it.qtd_prevista
             out[it.sigtap] = {"regra": "R07", "qtd": exc, "valor": round(exc * it.valor(caso.data_ref), 2),
                               "descricao": it.descricao, "cobrada": cob, "prevista": it.qtd_prevista}
-    if not caso.pacote.tem_oci and caso.cobrados.get(SIG_OCI, 0) > 0:
-        q = caso.cobrados[SIG_OCI]
-        out[SIG_OCI] = {"regra": "R09", "qtd": q, "valor": round(q * _unit(ctx, caso, SIG_OCI), 2)}
+    oci = caso.pacote.item_oci
+    if not caso.pacote.tem_oci and caso.cobrados.get(oci, 0) > 0:
+        q = caso.cobrados[oci]
+        out[oci] = {"regra": "R09", "qtd": q, "valor": round(q * _unit(ctx, caso, oci), 2)}
     return out
 
 
 def r07_qtd_acima_prevista(caso: Caso, ctx: Contexto):
     return [Apontamento("R07", "glosa_item", f"{e['descricao']}: cobradas {e['cobrada']}, previstas {e['prevista']}.",
-                        "Ap. I 4", item_sigtap=sig, qtd=e["qtd"], valor_em_risco=e["valor"], detalhe="excedente")
+                        _cl(ctx, "R07"), item_sigtap=sig, qtd=e["qtd"], valor_em_risco=e["valor"], detalhe="excedente")
             for sig, e in excesso_por_item(caso, ctx).items() if e["regra"] == "R07"]
 
 
@@ -282,104 +308,133 @@ def r08_valor_acima(caso: Caso, ctx: Contexto):
                    f"além dos itens já glosados ({brl(c.explicado)}).")
         else:
             msg = f"Valor cobrado {brl(c.cobrado)} acima do contratual {brl(c.contratual)}."
-        out.append(Apontamento("R08", "glosa_item", msg, "cl. 5.1; Ap. I 6", valor_em_risco=c.sobra,
+        out.append(Apontamento("R08", "glosa_item", msg, _cl(ctx, "R08"), valor_em_risco=c.sobra,
                                detalhe="diferenca"))
     if not c.itens_explicam:
         out.append(Apontamento("R08", "alerta",
                                f"Itens marcados como cobrados somam {brl(c.soma_itens)}, mas o valor cobrado é "
                                f"{brl(c.cobrado)}. Ajuste os itens cobrados na conferência.",
-                               "cl. 5.1", detalhe="soma_itens"))
+                               _cl(ctx, "R08"), detalhe="soma_itens"))
     return out
 
 
 def r09_oci_vasectomia(caso: Caso, ctx: Contexto):
-    e = excesso_por_item(caso, ctx).get(SIG_OCI)
+    e = excesso_por_item(caso, ctx).get(caso.pacote.item_oci)
     if not e:
         return []
     return [Apontamento("R09", "glosa_item", "OCI de risco cirúrgico cobrada em pacote sem OCI.",
-                        "cl. 4.3.4.4.5 II", item_sigtap=SIG_OCI, qtd=e["qtd"], valor_em_risco=e["valor"])]
+                        _cl(ctx, "R09"), item_sigtap=caso.pacote.item_oci, qtd=e["qtd"], valor_em_risco=e["valor"])]
 
 
 def r10_risco_cardiologista(caso: Caso, ctx: Contexto):
-    sig = "09.02.01.001-8"
+    sig = caso.pacote.item_oci
     if caso.pacote.tem_oci and caso.cobrados.get(sig, 0) and caso.presente("risco_cirurgico") \
             and not caso.at.get("risco_cardiologista", 1):
         return [Apontamento("R10", "glosa_item", "Risco cirúrgico feito por médico sem especialidade em cardiologia.",
-                            "cl. 4.3.4.4.7", item_sigtap=sig, qtd=1,
+                            _cl(ctx, "R10"), item_sigtap=sig, qtd=1,
                             valor_em_risco=_unit(ctx, caso, sig), docs=["risco_cirurgico"])]
     return []
 
 
 def r11_duplo_j(caso: Caso, ctx: Contexto):
-    sig = "04.09.01.015-4"
-    if caso.pacote.id != 1 or not caso.conferido or not caso.cobrados.get(sig, 0):
+    """Item glosado por regra própria quando o registro dele falta (pacotes.yaml, item_regra_propria: duplo J)."""
+    proprio = caso.pacote.item_regra_propria
+    if not proprio or not caso.conferido or not caso.cobrados.get(proprio["sigtap"], 0):
         return []
-    if caso.status("retirada_duplo_j") in (None, "ausente"):
+    sig, doc = proprio["sigtap"], proprio["documento"]
+    if caso.status(doc) in (None, "ausente"):
         return [Apontamento("R11", "glosa_item", "Retirada do duplo J não descrita.",
-                            "cl. 4.3.4.1.5", item_sigtap=sig, qtd=1,
-                            valor_em_risco=_unit(ctx, caso, sig), docs=["retirada_duplo_j"])]
+                            proprio.get("clausula", PADRAO_CLAUSULA), item_sigtap=sig, qtd=1,
+                            valor_em_risco=_unit(ctx, caso, sig), docs=[doc])]
     return []
+
+
+SIG_CONSULTA = "03.01.01.007-2"   # padrão; cada pacote diz o seu (Pacote.item_consulta)
 
 
 def _consulta_cobrada(caso: Caso, doc_id: str) -> bool:
     """A consulta comprovada por doc_id está entre as consultas cobradas (cobranca.docs_cobrados)?
     Regra só glosa o que foi cobrado (plano geral 1.2). Não cobrada e fora de prazo: só observação (dúvida 26)."""
-    return doc_id in caso.docs_cobrados.get("03.01.01.007-2", [])
+    return doc_id in caso.docs_cobrados.get(caso.pacote.item_consulta, [])
 
 
 def r12_segunda_pos_antes_ap(caso: Caso, ctx: Contexto):
-    if caso.pacote.id != 2 or not caso.presente("consulta_pos_2"):
+    """Consulta que só vale depois de um laudo (pacotes.yaml, consulta_apos_resultado: no HUEB, a 2ª consulta
+    pós da próstata depois do anatomopatológico)."""
+    cfg = caso.pacote.consulta_apos_resultado
+    if not cfg:
         return []
-    sig = "03.01.01.007-2"
-    pos2 = caso.at.get("data_consulta_pos_2") or (caso.docs.get("consulta_pos_2") or {}).get("data_documento")
-    from .calculo import para_data
-    ap = caso.at.get("data_resultado_ap") or (caso.docs.get("anatomopatologico") or {}).get("data_documento")
+    from .calculo import DATA_DO_DOCUMENTO, para_data
+    doc_consulta, doc_resultado = cfg["consulta"], cfg["resultado"]
+    if not caso.presente(doc_consulta):
+        return []
+    sig = caso.pacote.item_consulta
+    pos2 = caso.at.get(DATA_DO_DOCUMENTO.get(doc_consulta, "")) or (caso.docs.get(doc_consulta) or {}).get("data_documento")
+    ap = caso.at.get(DATA_DO_DOCUMENTO.get(doc_resultado, "")) or (caso.docs.get(doc_resultado) or {}).get("data_documento")
     pos2, ap = para_data(pos2), para_data(ap)
     if not (pos2 and ap and pos2 < ap):
         return []
     msg = f"2ª consulta pós ({pos2:%d/%m/%Y}) anterior ao resultado do AP ({ap:%d/%m/%Y})."
-    if not _consulta_cobrada(caso, "consulta_pos_2"):
-        return [Apontamento("R12", "observacao", msg[:-1] + "; consulta não cobrada, sem glosa.", "cl. 4.3.4.2.5",
-                            detalhe="nao_cobrada", docs=["consulta_pos_2"])]
-    return [Apontamento("R12", "glosa_item", msg, "cl. 4.3.4.2.5", item_sigtap=sig, qtd=1,
-                        valor_em_risco=_unit(ctx, caso, sig), docs=["consulta_pos_2"])]
+    if not _consulta_cobrada(caso, doc_consulta):
+        return [Apontamento("R12", "observacao", msg[:-1] + "; consulta não cobrada, sem glosa.", cfg.get("clausula", PADRAO_CLAUSULA),
+                            detalhe="nao_cobrada", docs=[doc_consulta])]
+    return [Apontamento("R12", "glosa_item", msg, cfg.get("clausula", PADRAO_CLAUSULA), item_sigtap=sig, qtd=1,
+                        valor_em_risco=_unit(ctx, caso, sig), docs=[doc_consulta])]
 
 
-def r13_vasectomia_pos_15(caso: Caso, ctx: Contexto):
-    if caso.pacote.id != 3:
+def r13_consulta_pos_prazo(caso: Caso, ctx: Contexto):
+    """Consulta pós até N dias após a cirurgia (pacotes.yaml, prazo_consulta_pos). Só alerta."""
+    cfg = caso.pacote.prazo_consulta_pos
+    if not cfg:
         return []
-    d = _dias(caso.at.get("data_admissao"), caso.at.get("data_consulta_pos_1"))
-    lim = ctx.p.prazos["vasectomia_consulta_pos_dias"]
+    from .calculo import DATA_DO_DOCUMENTO
+    campo = DATA_DO_DOCUMENTO.get(cfg["documento"], "data_consulta_pos_1")
+    d = _dias(admissao(caso), caso.at.get(campo))
+    lim = int(cfg["dias"])
     if d is not None and d > lim:
         return [Apontamento("R13", "alerta", f"Consulta pós {d} dias após a cirurgia (limite {lim}).",
-                            "cl. 4.3.4.3.5")]
+                            cfg.get("clausula", ""))]
     return []
 
 
 def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
     pre, cir = caso.at.get("data_consulta_pre"), caso.at.get("data_admissao")
-    if not (pre and cir and pre > cir and caso.presente("anamnese_pre")):
+    doc_pre = caso.pacote.documento_consulta_pre
+    if not (pre and cir and pre > cir and caso.presente(doc_pre)):
         return []
     msg = f"Consulta pré-op ({pre:%d/%m/%Y}) posterior à cirurgia ({cir:%d/%m/%Y})."
-    if not _consulta_cobrada(caso, "anamnese_pre"):
+    if not _consulta_cobrada(caso, doc_pre):
         return [Apontamento("R14", "observacao", msg[:-1] + "; consulta não cobrada, sem glosa.",
-                            "lógica do fluxo + HUEB", detalhe="nao_cobrada", docs=["anamnese_pre"])]
-    sig = "03.01.01.007-2"
-    return [Apontamento("R14", "glosa_item", msg, "lógica do fluxo + HUEB", item_sigtap=sig, qtd=1,
-                        valor_em_risco=_unit(ctx, caso, sig), docs=["anamnese_pre"])]
+                            _cl(ctx, "R14"), detalhe="nao_cobrada", docs=[doc_pre])]
+    sig = caso.pacote.item_consulta
+    return [Apontamento("R14", "glosa_item", msg, _cl(ctx, "R14"), item_sigtap=sig, qtd=1,
+                        valor_em_risco=_unit(ctx, caso, sig), docs=[doc_pre])]
 
 
 def r15_prazos(caso: Caso, ctx: Contexto):
     out = []
-    enc, pre, cir = caso.at.get("data_encaminhamento"), caso.at.get("data_consulta_pre"), caso.at.get("data_admissao")
+    # O encaminhamento é a autorização do SISREG (cliente, 13/11/2026); o campo "data do encaminhamento" saiu da tela.
+    enc, pre, cir = caso.at.get("data_autorizacao"), caso.at.get("data_consulta_pre"), admissao(caso)
     d1, d2 = _dias(enc, pre), _dias(pre, cir)
     l1, l2 = ctx.p.prazos["encaminhamento_consulta_dias"], ctx.p.prazos["consulta_cirurgia_dias"]
     if d1 is not None and d1 > l1:
-        out.append(Apontamento("R15", "alerta", f"1ª consulta {d1} dias após o encaminhamento (limite {l1}).",
-                               "cl. 4.3.3.3 I", detalhe="enc"))
+        out.append(Apontamento("R15", "alerta", f"1ª consulta {d1} dias após a autorização do SISREG (limite {l1}).",
+                               _cl(ctx, "R15"), detalhe="enc"))
     if d2 is not None and d2 > l2:
         out.append(Apontamento("R15", "alerta", f"Cirurgia {d2} dias após a consulta pré (limite {l2}: exames + cirurgia).",
-                               "cl. 4.3.3.3 II–III", detalhe="cir"))
+                               _cl(ctx, "R15"), detalhe="cir"))
+    # Exames pré-operatórios até N dias após a 1ª consulta (contrato.yaml, prazos exames_pre_*; vascular: Doppler)
+    l3 = ctx.p.prazos.get("exames_pre_consulta_dias")
+    if l3 is not None and pre is not None:
+        from .calculo import para_data
+        for doc in ctx.p.prazos.get("exames_pre_documentos") or []:
+            if not caso.presente(doc):
+                continue
+            d3 = _dias(pre, para_data((caso.docs.get(doc) or {}).get("data_documento")))
+            if d3 is not None and d3 > l3:
+                out.append(Apontamento("R15", "alerta",
+                                       f"{_doc_nome(ctx, doc)}: {d3} dias após a 1ª consulta (limite {l3}).",
+                                       _cl(ctx, "R15"), detalhe=f"exame-{doc}", docs=[doc]))
     return out
 
 
@@ -411,42 +466,51 @@ def r17_divergencia(caso: Caso, ctx: Contexto):
             rotulo = CAMPOS_CORRIGIVEIS.get(campo, campo.replace("data_", "data ").replace("_", " "))
             out.append(Apontamento("R17", "observacao",
                                    f"{rotulo}: planilha '{fmt(original)}' × prontuário '{fmt(atual)}'.",
-                                   "prática Agosto/26", detalhe=campo))
+                                   _cl(ctx, "R17"), detalhe=campo))
     return out
 
-def _extra_nome(e: dict) -> str:
-    return {"tc": "Tomografia de abdome total", "usg": "USG de próstata", "complicacao": "Complicação/intercorrência",
-            "uti": "Diária de UTI"}.get(e.get("tipo"), e.get("tipo") or "Extra")
+TIPOS_EXTRAS_PADRAO = {"tc": "Tomografia de abdome total", "usg": "USG de próstata",
+                       "complicacao": "Complicação/intercorrência", "uti": "Diária de UTI"}
+
+
+def tipos_extras(p: Parametros) -> dict[str, str]:
+    """Itens extras (fora do pacote) que o contrato aceita: tipo -> nome (contrato.yaml, regras.tipos_extras)."""
+    return dict(p.regras.get("tipos_extras") or TIPOS_EXTRAS_PADRAO)
+
+
+def _extra_nome(e: dict, p: Parametros | None = None) -> str:
+    nomes = {**TIPOS_EXTRAS_PADRAO, **(tipos_extras(p) if p else {})}
+    return nomes.get(e.get("tipo"), e.get("tipo") or "Extra")
 
 
 def r18_r19_extras(caso: Caso, ctx: Contexto):
     out = []
     for e in caso.extras:
-        nome = _extra_nome(e)
+        nome = _extra_nome(e, ctx.p)
         valor = float(e.get("valor_cobrado") or 0)
         det = f"extra-{e.get('id')}"
         if not e.get("tem_justificativa"):
             out.append(Apontamento("R18", "glosa_item", f"{nome} cobrado sem justificativa.",
-                                   "cl. 4.3.4.1.10, 4.3.4.4.9", item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}",
+                                   _cl(ctx, "R18"), item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}",
                                    qtd=int(e.get("qtd") or 1), valor_em_risco=valor, detalhe=det))
             continue
         from .calculo import para_data
         previo = para_data(e.get("data_exame_previo"))
         ref = para_data(e.get("data_exame")) or caso.at.get("data_admissao")
         d = _dias(previo, ref)
-        lim = {"tc": ctx.p.prazos["tc_previa_dias"], "usg": ctx.p.prazos["usg_previa_dias"]}.get(e.get("tipo"))
+        lim = {"tc": ctx.p.prazos.get("tc_previa_dias"), "usg": ctx.p.prazos.get("usg_previa_dias")}.get(e.get("tipo"))
         if lim and d is not None and d <= lim:
             out.append(Apontamento("R19", "glosa_item", f"{nome} com exame prévio de {d} dias (pago só acima de {lim}).",
-                                   "cl. 4.3.4.1.7, 4.3.4.2.6", item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}",
+                                   _cl(ctx, "R19"), item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}",
                                    qtd=int(e.get("qtd") or 1), valor_em_risco=valor, detalhe=det))
     return out
 
 
 def r20_uti(caso: Caso, ctx: Contexto):
     if caso.at.get("risco_indicou_uti"):
-        return [Apontamento("R20", "alerta",
-                            "Risco cirúrgico indicou UTI: verificar se o paciente voltou à regulação (pagar só o realizado).",
-                            "cl. 4.3.4.4.6")]
+        texto = ctx.p.texto_regra("R20", "Risco cirúrgico indicou UTI: verificar se o paciente voltou à regulação "
+                                         "(pagar só o realizado).")
+        return [Apontamento("R20", "alerta", texto, _cl(ctx, "R20"))]
     return []
 
 
@@ -473,7 +537,8 @@ def r21_documentos_gerais(caso: Caso, ctx: Contexto):
 def r22_datas_impossiveis(caso: Caso, ctx: Contexto):
     a = caso.at
     problemas = []
-    if a.get("data_alta") and a.get("data_admissao") and a["data_alta"] < a["data_admissao"]:
+    adm = admissao(caso)
+    if a.get("data_alta") and adm and a["data_alta"] < adm:
         problemas.append("alta antes da admissão")
     if a.get("data_autorizacao") and a.get("data_admissao") and a["data_admissao"] < a["data_autorizacao"]:
         problemas.append("cirurgia antes da autorização")
@@ -483,6 +548,7 @@ def r22_datas_impossiveis(caso: Caso, ctx: Contexto):
               "data_autorizacao", "data_resultado_ap"):
         if a.get(c) and a[c] > ctx.hoje:
             problemas.append(f"{c.replace('data_', '').replace('_', ' ')} no futuro")
+    # 16/11/2026 (Pedro): a data da descrição cirúrgica NÃO entra nas datas impossíveis (voltou como era antes da v3)
     if problemas:
         return [Apontamento("R22", "bloqueio", "Datas impossíveis: " + "; ".join(problemas) + ".", "consistência")]
     return []
@@ -494,7 +560,7 @@ def r23_aih(caso: Caso, ctx: Contexto):
     if caso.conferido and caso.status("aih") in ("ausente", "irregular"):
         st = caso.status("aih")
         txt = {"ausente": "não encaminhado", "irregular": "de outro paciente ou irregular"}[st]
-        return [Apontamento("R23", "glosa_total", f"Espelho da AIH {txt}.", "cl. 7.3.1.1 III + prática Agosto/26",
+        return [Apontamento("R23", "glosa_total", f"Espelho da AIH {txt}.", _cl(ctx, "R23"),
                             valor_em_risco=caso.total_cobrado, docs=["aih"])]
     return []
 
@@ -518,17 +584,73 @@ def r24_documento_glosa_total(caso: Caso, ctx: Contexto):
     return out
 
 
+LADOS = ("bilateral", "direita", "esquerda", "nenhuma")
+
+
+def lado_comprovado(caso: Caso) -> str:
+    """Lado operado conforme a descrição cirúrgica, marcado pelo auditor na conferência (só em pacote com
+    variante unilateral). Fica no JSON de correções, porque o banco do Streamlit não ganha colunas novas."""
+    lado = (caso.at.get("lateralidade") or "bilateral").strip().lower()
+    return lado if lado in LADOS else "bilateral"
+
+
+def r26_unilateral(caso: Caso, ctx: Contexto):
+    """Cobrou o pacote bilateral, mas a descrição cirúrgica comprova só um lado (vascular, cl. 4.3.4.1.3).
+    O devido é o pacote unilateral: a glosa é a diferença no procedimento principal (pacotes.yaml, variante_unilateral)."""
+    v = caso.pacote.variante_unilateral
+    lado = lado_comprovado(caso)
+    if not v or lado not in ("direita", "esquerda"):
+        return []
+    item = caso.pacote.item(v["item"])
+    if item is None or not caso.cobrados.get(item.sigtap, 0) or not all(caso.presente(d) for d in item.documentos):
+        return []   # sem a descrição cirúrgica, quem glosa o item inteiro é a R05/R06
+    dif = round(item.valor(caso.data_ref) - float(v["valor"]), 2)
+    if dif <= 0:
+        return []
+    return [Apontamento("R26", "glosa_item",
+                        f"Descrição cirúrgica comprova só o lado {lado}: o procedimento vale como {v['descricao']} "
+                        f"({v['sigtap']}, {brl(float(v['valor']))}); glosa da diferença.",
+                        v.get("clausula", ""), item_sigtap=item.sigtap, qtd=0, valor_em_risco=dif,
+                        detalhe="unilateral", docs=list(item.documentos))]
+
+
+def r27_fora_da_competencia(caso: Caso, ctx: Contexto):
+    """Cirurgia (data da descrição cirúrgica) fora do mês da competência cobrada: glosa total, em todos os
+    contratos (decisão do cliente, 13/11/2026)."""
+    data = caso.at.get("data_cirurgia")
+    ref = caso.data_ref
+    if data is None or (data.year, data.month) == (ref.year, ref.month):
+        return []
+    adm, alta = admissao(caso), caso.at.get("data_alta")
+    if data > ctx.hoje or (adm and data < adm) or (alta and data > alta):
+        return []   # data da descrição incoerente com admissão/alta: não vira glosa total (pode ser digitação)
+    return [Apontamento("R27", "glosa_total",
+                        f"Cirurgia em {data:%d/%m/%Y} (descrição cirúrgica), fora da competência {ref:%m/%Y}.",
+                        _cl(ctx, "R27"), valor_em_risco=caso.total_cobrado, docs=["descricao_cirurgica"])]
+
+
+def r28_nenhum_lado(caso: Caso, ctx: Contexto):
+    """A descrição cirúrgica não comprova a cirurgia em nenhum dos lados: glosa total (decisão do cliente, 13/11/2026)."""
+    v = caso.pacote.variante_unilateral
+    if not v or lado_comprovado(caso) != "nenhuma":
+        return []
+    return [Apontamento("R28", "glosa_total", "Descrição cirúrgica não comprova a cirurgia em nenhum dos lados.",
+                        v.get("clausula", ""), valor_em_risco=caso.total_cobrado, docs=["descricao_cirurgica"])]
+
+
 REGRAS = [
     r00_nao_conferido, r01_sisreg, r02_autorizacao_vencida, r03_menor_idade, r04_duplicidade,
     r05_r06_item_sem_comprovacao, r07_qtd_acima_prevista, r08_valor_acima, r09_oci_vasectomia,
-    r10_risco_cardiologista, r11_duplo_j, r12_segunda_pos_antes_ap, r13_vasectomia_pos_15,
+    r10_risco_cardiologista, r11_duplo_j, r12_segunda_pos_antes_ap, r13_consulta_pos_prazo,
     r14_pre_depois_cirurgia, r15_prazos, r16_internacao_curta, r17_divergencia, r18_r19_extras,
     r20_uti, r21_documentos_gerais, r22_datas_impossiveis, r23_aih, r24_documento_glosa_total,
+    r26_unilateral, r27_fora_da_competencia, r28_nenhum_lado,
 ]
 
 
 def aplicar_regras(caso: Caso, ctx: Contexto) -> list[Apontamento]:
+    """Roda o catálogo. Regras desligadas no contrato saem (cada regra já pega a cláusula do próprio contrato)."""
     out: list[Apontamento] = []
     for regra in REGRAS:
-        out.extend(regra(caso, ctx))
+        out.extend(ap for ap in regra(caso, ctx) if ctx.p.regra_ligada(ap.regra))
     return out

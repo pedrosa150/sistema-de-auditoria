@@ -16,6 +16,8 @@ pacotes:
     internacao_minima_h: 48
     clausula_internacao: cl. 4.3.4.1.9
     tem_oci: true
+    item_regra_propria: {sigtap: "04.09.01.015-4", documento: retirada_duplo_j, clausula: cl. 4.3.4.1.5}   # R11
+    palavras_itens: {"04.09.01.015-4": [duplo, retirada, extracao]}           # coluna OBSERVAÇÃO da planilha
     itens:
       - sigtap: "03.01.01.007-2"
         descricao: Consulta médica em atenção especializada
@@ -54,6 +56,8 @@ pacotes:
     internacao_minima_h: 48
     clausula_internacao: cl. 4.3.4.2.8
     tem_oci: true
+    consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.3.4.2.5}   # R12
+    palavras_itens: {"02.03.02.003-0": [anatomo]}
     itens:
       - sigtap: "03.01.01.007-2"
         descricao: Consulta médica em atenção especializada
@@ -92,6 +96,8 @@ pacotes:
     internacao_minima_h: 0
     clausula_internacao: cl. 4.3.4.3.6
     tem_oci: false
+    prazo_consulta_pos: {documento: consulta_pos_1, dias: 15, clausula: cl. 4.3.4.3.5}   # R13
+    palavras_itens: {"02.02.09.026-4": [esperm]}
     itens:
       - sigtap: "03.01.01.007-2"
         descricao: Consulta médica em atenção especializada

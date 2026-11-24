@@ -41,7 +41,7 @@ FMT_DATA = "DD/MM/YYYY"
 
 def ultima_pos(l: LinhaAnalise):
     a = l.caso.at
-    if l.caso.pacote.id == 2 and a.get("data_consulta_pos_2"):
+    if l.caso.pacote.consulta_pos_final() == "consulta_pos_2" and a.get("data_consulta_pos_2"):
         return a["data_consulta_pos_2"]
     return a.get("data_consulta_pos_1")
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from . import banco as _banco
 from .banco import PAPEIS, agora, linha, linhas
 
 ROTULO_PAPEL = {"admin": "Administrador", "auditor": "Auditor"}
@@ -183,23 +184,77 @@ def marcar_entrada(conn, email: str, nome: str | None = None) -> None:
     registrar(conn, email, "entrou")
 
 
+# ------------------------------------------------------------------ banco de acesso (revisão v3, 1.1)
+# Usuários e registro ficam num banco só (acesso.db), fora dos contratos. As funções daqui aceitam a conexão
+# de um contrato: conferem a permissão e gravam o registro no banco de acesso. Conexão em memória (testes de
+# unidade) ou o próprio banco de acesso: usa a conexão recebida, como antes.
+
+def _conexao_de_acesso(conn):
+    """(conexão com o banco de acesso, contrato da conexão recebida, se a conexão foi aberta aqui)."""
+    atual = _banco.caminho_do_banco(conn)
+    if atual is None:
+        return conn, None, False
+    alvo = _banco.caminho_acesso()
+    if _banco._mesmo_arquivo(atual, alvo):
+        return conn, None, False
+    contrato = _banco.contrato_gravado(conn) or _banco.contrato_do_caminho(atual)
+    return _banco.conectar(alvo), contrato, True
+
+
 def exigir(conn, email: str | None, acao: str) -> None:
-    """Levanta AcessoNegado se o usuário (ativo) não puder fazer a ação."""
-    u = usuario(conn, email)
+    """Levanta AcessoNegado se o usuário (ativo) não puder fazer a ação. A lista de pessoas é a do banco de acesso."""
+    ac, _, propria = _conexao_de_acesso(conn)
+    try:
+        u = usuario(ac, email)
+    finally:
+        if propria:
+            ac.close()
     if not u or not u["ativo"] or not pode(u["papel"], acao):
         raise AcessoNegado("Você não tem permissão para esta ação.")
 
 
 # ------------------------------------------------------------------ registro
 
+def _identificacao(conn, contrato: str | None, competencia_id: int | None, atendimento_id: int | None) -> str:
+    """'055052-2025 · 09/2026 · paciente nº 3 (A.B.C.)': o esquema está congelado, então o contrato, a competência
+    e o paciente vão no texto do detalhe (os ids não valem no banco de acesso)."""
+    partes = [contrato] if contrato else []
+    if atendimento_id and competencia_id is None:
+        r = linha(conn, "SELECT competencia_id FROM atendimento WHERE id=?", (atendimento_id,))
+        competencia_id = r["competencia_id"] if r else None
+    if competencia_id:
+        r = linha(conn, "SELECT rotulo FROM competencia WHERE id=?", (competencia_id,))
+        if r:
+            partes.append(r["rotulo"])
+    if atendimento_id:
+        r = linha(conn, "SELECT ordem, nome FROM atendimento WHERE id=?", (atendimento_id,))
+        if r:
+            partes.append(f"paciente nº {r['ordem']} ({iniciais(r['nome'])})")
+    return " · ".join(p for p in partes if p)
+
+
 def registrar(conn, por: str | None, acao: str, competencia_id: int | None = None,
               atendimento_id: int | None = None, detalhe: str | None = None) -> None:
-    with conn:
-        conn.execute("INSERT INTO registro (em, por, acao, competencia_id, atendimento_id, detalhe) VALUES (?,?,?,?,?,?)",
-                     (agora(), normalizar_email(por) or None, acao, competencia_id, atendimento_id, detalhe))
+    ac, contrato, propria = _conexao_de_acesso(conn)
+    try:
+        if ac is not conn:   # ação num contrato: vai para o banco de acesso, identificada no texto
+            ident = _identificacao(conn, contrato, competencia_id, atendimento_id)
+            partes = [p for p in f"{ident} · {detalhe or ''}".split(" · ") if p]
+            detalhe = " · ".join(p for i, p in enumerate(partes) if i == 0 or p != partes[i - 1]) or None
+            competencia_id = atendimento_id = None
+        with ac:
+            ac.execute("INSERT INTO registro (em, por, acao, competencia_id, atendimento_id, detalhe)"
+                       " VALUES (?,?,?,?,?,?)",
+                       (agora(), normalizar_email(por) or None, acao, competencia_id, atendimento_id, detalhe))
+    finally:
+        if propria:
+            ac.close()
 
 
-def registros(conn, limite: int = 500, por: str | None = None, acao: str | None = None) -> list[dict]:
+def registros(conn, limite: int = 500, por: str | None = None, acao: str | None = None,
+              contrato: str | None = None) -> list[dict]:
+    """Registro de ações (do banco de acesso). contrato: só as ações daquele contrato (pelo início do detalhe)."""
+    ac, _, propria = _conexao_de_acesso(conn)
     cond, args = [], []
     if por:
         cond.append("r.por=?")
@@ -207,9 +262,13 @@ def registros(conn, limite: int = 500, por: str | None = None, acao: str | None 
     if acao:
         cond.append("r.acao=?")
         args.append(acao)
+    if contrato:
+        cond.append("r.detalhe LIKE ?")
+        args.append(f"{contrato}%")
     where = f"WHERE {' AND '.join(cond)}" if cond else ""
-    return linhas(conn, "SELECT r.*, u.nome, c.rotulo AS competencia, a.nome AS paciente FROM registro r"
-                        " LEFT JOIN usuario u ON u.email=r.por"
-                        " LEFT JOIN competencia c ON c.id=r.competencia_id"
-                        " LEFT JOIN atendimento a ON a.id=r.atendimento_id"
-                        f" {where} ORDER BY r.id DESC LIMIT ?", (*args, int(limite)))
+    try:
+        return linhas(ac, "SELECT r.*, u.nome FROM registro r LEFT JOIN usuario u ON u.email=r.por"
+                          f" {where} ORDER BY r.em DESC, r.id DESC LIMIT ?", (*args, int(limite)))
+    finally:
+        if propria:
+            ac.close()

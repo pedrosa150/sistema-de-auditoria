@@ -13,7 +13,7 @@ import os
 import streamlit as st
 
 from nucleo import acesso, banco, servico
-from nucleo.parametros import brl, carregar
+from nucleo.parametros import CONTRATO_PADRAO, brl, carregar, contratos_disponiveis
 
 # Paleta (os mesmos valores estão como variáveis CSS em :root)
 ROXO = "#7B3FE4"
@@ -283,6 +283,18 @@ button:focus-visible, a:focus-visible { outline: none; box-shadow: 0 0 0 3px var
   box-shadow: 0 3px 8px rgba(0,0,0,.10), 0 0 0 .5px rgba(0,0,0,.04); }
 [data-baseweb="tab-highlight"], [data-baseweb="tab-border"] { display: none; }
 
+/* Conferência: quadrados de Recebido, Irregular e Cobrado (e o "?" ao lado) com o dobro do tamanho, para acertar
+   o clique sem esforço (cliente, 13/11/2026). zoom aumenta o desenho E a área de clique; a linha continua
+   centralizada porque a coluna já alinha ao centro. Só nestes campos (chaves rec_, irr_, cob_). */
+/* o quadrado é o div logo depois do <span> com o input escondido (Streamlit 1.67) */
+[class*="st-key-rec_"] [data-testid="stCheckbox"] label > span + div,
+[class*="st-key-irr_"] [data-testid="stCheckbox"] label > span + div,
+[class*="st-key-cob_"] [data-testid="stCheckbox"] label > span + div { zoom: 2; }
+[class*="st-key-irr_"] [data-testid="stTooltipIcon"] { zoom: 1.6; }
+[class*="st-key-rec_"] [data-testid="stCheckbox"] label,
+[class*="st-key-irr_"] [data-testid="stCheckbox"] label,
+[class*="st-key-cob_"] [data-testid="stCheckbox"] label { align-items: center; min-height: 40px; }
+
 /* ======================================================================
    Expansores, tabelas, pílulas, progresso
    ====================================================================== */
@@ -412,6 +424,11 @@ div[class*="st-key-lin_"]:hover { box-shadow: var(--sombra-2); }
   padding: 5px 14px; border-radius: 100em; font-size: .75rem; font-weight: 600; color: var(--amarelo-txt);
   background: var(--amarelo-tinta); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   box-shadow: 0 0 0 .5px var(--linha); pointer-events: none; }
+/* Revisão v3, 0.1: qual banco está em uso (real em vermelho, desenvolvimento em verde) */
+.gx-faixa-banco { margin: -6px 0 10px; padding: 5px 14px; border-radius: 10px; font-size: .75rem; font-weight: 700;
+  letter-spacing: .04em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-faixa-banco.real { color: var(--vermelho-txt); background: rgba(255,59,48,.12); box-shadow: 0 0 0 1px rgba(255,59,48,.35); }
+.gx-faixa-banco.dev { color: #248A3D; background: rgba(52,199,89,.12); box-shadow: 0 0 0 1px rgba(52,199,89,.35); }
 
 /* ======================================================================
    Acessibilidade: menos movimento, menos transparência, mais contraste
@@ -513,22 +530,40 @@ def icone(nome: str, tamanho: int | None = None) -> str:
     return f'<span class="gx-ic"{estilo}>{_e(nome)}</span>'
 
 
-def topo(contrato: str = "055041/2025") -> None:
+def faixa_banco() -> None:
+    """Revisão v3, 0.1: deixa claro, em toda tela, se o sistema está gravando nos dados de verdade.
+    Organização antiga (só FISCALIZACAO_DB): aviso para rodar scripts/organizar_bancos.py."""
+    real = banco.dados_reais()
+    st.markdown(f'<div class="gx-faixa-banco {"real" if real else "dev"}">'
+                f'{"BANCO REAL" if real else "BANCO DE DESENVOLVIMENTO"} · {_e(banco.caminho_acesso().parent)}</div>',
+                unsafe_allow_html=True)
+    if banco.organizacao_antiga():
+        mensagem("<b>Bancos na organização antiga</b> (só FISCALIZACAO_DB): os usuários ainda ficam no banco do HUEB. "
+                 "Rode <b>scripts/organizar_bancos.py</b> e defina FISCALIZACAO_DADOS.", "alerta")
+
+
+def topo() -> None:
+    """Faixa do topo: marca e, com um contrato escolhido, o número e o hospital dele."""
+    cid = contrato_atual()
+    chips = ""
+    if cid:
+        p = params_do_contrato(cid)
+        chips = (f'<span class="gx-chip">{icone("description")} Contrato {_e(p.contrato["numero"])}</span>'
+                 f'<span class="gx-chip">{icone("local_hospital")} {_e(p.rotulo_contrato)}</span>')
     st.markdown(f"""
 <div class="gx-topo gx-vidro">
   <div class="gx-marca">
     <div class="gx-logo">{icone("verified")}</div>
     <div class="gx-nome">Fiscalização de Contratos<small>SES/DF · Sistema de Apoio à Fiscalização</small></div>
   </div>
-  <div class="gx-chips">
-    <span class="gx-chip">{icone("description")} Contrato {_e(contrato)}</span>
-    <span class="gx-chip">{icone("local_hospital")} Hospital HUEB · Urologia</span>
-  </div>
+  <div class="gx-chips">{chips}</div>
 </div>""", unsafe_allow_html=True)
 
 
 def etapas(atual: int) -> None:
-    """Indicador das 4 etapas; as outras etapas são clicáveis."""
+    """Indicador das 4 etapas; as outras etapas são clicáveis (só existem com um contrato escolhido)."""
+    if contrato_atual() is None:
+        return
     with st.container(key="gx_etapas"):
         cols = st.columns(len(ETAPAS))
         for i, ((nome, pagina, ic), col) in enumerate(zip(ETAPAS, cols), start=1):
@@ -611,36 +646,109 @@ def tag(texto: str, tipo: str = "") -> str:
     return f'<span class="gx-tag {tipo}">{_e(texto)}</span>'
 
 
-CHAVE_CONEXAO = "_conexao_banco"
+CHAVE_CONEXAO = "_conexao_banco"          # (contrato, conexão) do contrato escolhido
+CHAVE_CONEXAO_ACESSO = "_conexao_acesso"  # banco do contrato padrão: usuários e login
+CHAVE_CONTRATO = "contrato_id"
+PAGINA_CONTRATOS = "paginas/contratos.py"
+
+
+# ------------------------------------------------------------------ contrato escolhido (aba Contratos)
+def contratos() -> list[str]:
+    return contratos_disponiveis()
+
+
+def contrato_atual() -> str | None:
+    """Contrato escolhido na aba Contratos (vale para a sessão do navegador)."""
+    cid = st.session_state.get(CHAVE_CONTRATO)
+    return cid if cid in contratos() else None
+
+
+def escolher_contrato(cid: str) -> None:
+    """Troca de contrato: a competência e o paciente abertos eram do outro banco, então saem da sessão."""
+    if st.session_state.get(CHAVE_CONTRATO) != cid:
+        for chave in ("comp_id", "sel_competencia", "at_id", "lista_ids"):
+            st.session_state.pop(chave, None)
+    st.session_state[CHAVE_CONTRATO] = cid
+
+
+def exigir_contrato() -> str:
+    """Telas de trabalho só abrem com um contrato escolhido; sem ele, mostram o caminho para a aba Contratos."""
+    cid = contrato_atual()
+    if cid is None:
+        mensagem("Escolha primeiro o contrato na aba <b>Contratos</b>.")
+        st.page_link(PAGINA_CONTRATOS, label="Ir para Contratos", icon=":material/arrow_forward:")
+        st.stop()
+    return cid
+
+
+def _fechar(conn) -> None:
+    try:
+        conn.close()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def conexao():
-    """Uma conexão por sessão do navegador (plano M9).
+    """Uma conexão por sessão do navegador (plano M9), com o banco do contrato escolhido.
 
-    Antes era uma só para todas as sessões (cache_resource), dividida entre threads.
-    Se o código mudou de versão de esquema enquanto a sessão estava aberta, aplica a migração.
+    Trocar de contrato fecha a conexão do anterior. Se o código mudou de versão de esquema enquanto a sessão
+    estava aberta, aplica a migração.
     """
-    conn = st.session_state.get(CHAVE_CONEXAO)
+    cid = exigir_contrato()
+    atual = st.session_state.get(CHAVE_CONEXAO)
+    if atual is not None and atual[0] != cid:
+        _fechar(atual[1])
+        atual = None
+    if atual is None:
+        p = params()   # garante os parâmetros sincronizados no banco
+        conn = banco.conectar(banco.caminho_contrato(cid), cid)   # banco de outro contrato: ContratoErrado (v3, 1.2)
+        servico.atualizar_regras(conn, p)   # regras novas: refaz apontamentos e rascunhos
+        st.session_state[CHAVE_CONEXAO] = (cid, conn)
+        return conn
+    conn = atual[1]
+    if conn.execute("PRAGMA user_version").fetchone()[0] < banco.VERSAO_ATUAL:
+        banco.migrar(conn)
+    return conn
+
+
+def conexao_acesso():
+    """Conexão com o banco de acesso (acesso.db): usuários, login e o registro de todas as ações, fora de qualquer
+    contrato (revisão v3, 1.1). Na organização antiga (só FISCALIZACAO_DB), ainda é o banco do HUEB."""
+    conn = st.session_state.get(CHAVE_CONEXAO_ACESSO)
     if conn is None:
-        params()   # garante os parâmetros sincronizados no banco
-        conn = banco.conectar()
-        servico.atualizar_regras(conn, params())   # regras novas: refaz apontamentos e rascunhos
-        st.session_state[CHAVE_CONEXAO] = conn
+        conn = banco.conectar(banco.caminho_acesso())
+        st.session_state[CHAVE_CONEXAO_ACESSO] = conn
     elif conn.execute("PRAGMA user_version").fetchone()[0] < banco.VERSAO_ATUAL:
         banco.migrar(conn)
     return conn
 
 
 @st.cache_resource
-def params():
-    """Lê os YAML e espelha no banco uma vez por processo (conexão própria, fechada em seguida)."""
-    p = carregar()
-    conn = banco.conectar()
+def params_do_contrato(cid: str):
+    """Lê os YAML de um contrato e espelha no banco dele, uma vez por processo (conexão própria, fechada)."""
+    p = carregar(cid)
+    conn = banco.conectar(banco.caminho_contrato(cid), cid)
     try:
         banco.sincronizar_parametros(conn, p)
     finally:
         conn.close()
     return p
+
+
+def params():
+    """Parâmetros do contrato escolhido."""
+    return params_do_contrato(exigir_contrato())
+
+
+def resumo_contrato(cid: str) -> dict:
+    """Números do cartão de um contrato na aba Contratos (competências e a mais recente)."""
+    conn = banco.conectar(banco.caminho_contrato(cid), cid)
+    try:
+        comps = banco.linhas(conn, "SELECT rotulo, status FROM competencia ORDER BY ano DESC, mes DESC, id DESC")
+    finally:
+        conn.close()
+    return {"competencias": len(comps), "ultima": comps[0] if comps else None,
+            "abertas": sum(1 for c in comps if c["status"] != "fechada")}
 
 
 def competencia_ativa(obrigatoria: bool = True) -> dict | None:
@@ -744,7 +852,7 @@ def exigir_login() -> dict:
         papel = st.session_state.get(CHAVE_PAPEL_LOCAL) or "admin"
         dados = USUARIOS_LOCAIS[papel]
         if st.session_state.get("_local_ok") != papel:   # grava uma vez por troca, não a cada clique
-            acesso.garantir_usuario_local(conexao(), dados["email"], papel, dados["nome"])
+            acesso.garantir_usuario_local(conexao_acesso(), dados["email"], papel, dados["nome"])
             st.session_state["_local_ok"] = papel
         usuario = {**dados, "papel": papel, "local": True}
         st.session_state[CHAVE_USUARIO] = usuario
@@ -759,7 +867,7 @@ def exigir_login() -> dict:
         _tela_login()
         st.stop()
 
-    conn = conexao()
+    conn = conexao_acesso()
     if not st.session_state.get("_admins_ok"):
         acesso.garantir_admins(conn, admins_configurados())
         acesso.garantir_auditores(conn, auditores_configurados())
@@ -823,6 +931,7 @@ def usuario_lateral() -> None:
         st.logout()
 
 
-__all__ = ["aviso_fechada", "conexao", "params", "competencia_ativa", "brl", "aplicar_estilo", "topo", "cabecalho",
-           "cartoes", "mensagem", "secao", "tag", "icone", "etapas", "exigir_login", "usuario_atual", "por", "pode",
-           "usuario_lateral", "admins_configurados"]
+__all__ = ["aviso_fechada", "conexao", "conexao_acesso", "params", "params_do_contrato", "competencia_ativa", "brl",
+           "aplicar_estilo", "topo", "cabecalho", "cartoes", "mensagem", "secao", "tag", "icone", "etapas",
+           "exigir_login", "usuario_atual", "por", "pode", "usuario_lateral", "admins_configurados",
+           "contratos", "contrato_atual", "escolher_contrato", "exigir_contrato", "resumo_contrato", "faixa_banco"]
