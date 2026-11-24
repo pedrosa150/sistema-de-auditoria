@@ -16,16 +16,23 @@ powershell -ExecutionPolicy Bypass -File scripts\testar.ps1   # COMANDO OFICIAL 
 Cada contrato tem o seu banco; usuários, login e o registro de todas as ações ficam num banco à parte:
 
 ```
-C:\Users\osrod\fiscalizacao-dados\          <- FISCALIZACAO_DADOS
+C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   acesso.db                                 usuários, login e registro (o detalhe começa com o contrato)
-  contratos\055041-2025\fiscalizacao.db     HUEB          (+ backups\ na mesma pasta)
-  contratos\055052-2025\fiscalizacao.db     HC Ceilândia  (+ backups\)
-  dev\                                      cópia para DESENVOLVIMENTO, na mesma organização
+  contratos\055041-2025\fiscalizacao.db     HUEB Urologia      (+ backups\ na mesma pasta)
+  contratos\055052-2025\fiscalizacao.db     HC Ceilândia       (+ backups\)
+  contratos\058167-2026\fiscalizacao.db     HUEB Ginecologia   (+ backups\)
+C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesma organização
 ```
 
-- `FISCALIZACAO_DADOS` aponta a pasta raiz. Sem ela, mas com a antiga `FISCALIZACAO_DB`, o sistema usa a
-  **organização antiga** (o banco do HUEB guarda os usuários; os outros contratos ficam ao lado,
-  `fiscalizacao_055052-2025.db`) e mostra um aviso.
+- **A organização nova é a única suportada (revisão v4, 0.3).** `FISCALIZACAO_DADOS` aponta a pasta raiz.
+  Se só a antiga `FISCALIZACAO_DB` estiver definida e a organização nova existir ao lado (`dados\contratos\` ou
+  `acesso.db`), o sistema **para** com a mensagem "a organização nova já existe; defina FISCALIZACAO_DADOS", em vez
+  de abrir os bancos velhos. A `FISCALIZACAO_DB` pode ser apagada (`reg delete HKCU\Environment /v FISCALIZACAO_DB`)
+  e os arquivos antigos guardados em `backups\organizacao_antiga_2026-11-24\` (autorizado pelo Pedro em 24/11).
+- **Cópias antigas de usuários e registro (0.4):** os bancos de contrato que vieram da organização antiga ainda têm
+  as tabelas `usuario` e `registro` (o sistema usa só o `acesso.db`). `python scripts/limpar_copias_acesso.py`
+  confere que tudo está no `acesso.db` (sem `--gravar` só simula); com `--gravar`, com o sistema fechado, faz backup
+  e esvazia as cópias.
 - Cada banco grava de qual contrato é (`meta.contrato_id`); abrir o banco de um contrato como se fosse de outro
   para com erro (1.2).
 - **Passar da organização antiga para a nova:** feche o sistema e rode
@@ -132,8 +139,9 @@ scripts/organizar_bancos.py  organização antiga -> nova (simula sem --gravar; 
 scripts/testar.ps1       comando oficial de testes (exige os dois gabaritos)
 scripts/montar_entrada_vascular.py  refaz a planilha de entrada de um mês a partir da análise dos auditores (gabarito)
 scripts/exportar_contrato_pg.py  cópia de segurança de UM contrato do PostgreSQL (JSON)
-scripts/auditoria_c3.py  consulta só leitura de glosas em dobro antigas (R08 + R07/R09)
-scripts/auditoria_r12_r14.py  consulta só leitura de glosas R12/R14 sobre consulta não cobrada (competências fechadas)
+scripts/limpar_copias_acesso.py  esvazia usuario/registro antigos nos bancos de contrato (simula sem --gravar; backup)
+scripts/auditoria_c3.py  consulta só leitura de glosas em dobro antigas (R08 + R07/R09); --contrato <id>
+scripts/auditoria_r12_r14.py  consulta só leitura de glosas R12/R14 sobre consulta não cobrada; --contrato <id>
 scripts/retrato_competencia.py  retrato de uma competência para o gabarito (grava fora do repositório)
 docs/                    inventários para o sistema novo (arredondamentos, SQL das telas)
 ```
@@ -142,11 +150,18 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
 
 - **R00 (nova):** paciente não conferido vira *bloqueio*. Sem isso, um paciente sem checklist geraria glosa de tudo.
 - **Sobrestado** saiu do sistema (dúvida 23, decisão do Pedro em 11/11/2026): a decisão é só glosar ou aceitar.
+  Continua fora também na Ginecologia (Pedro, 24/11/2026): o comprovante de fechamento da chave no SISREG ausente
+  (cl. 4.5.30, "sob pena de sobrestamento") é só observação.
 - **Extras** entram no "VALOR EMPRESA" (coluna S) e aparecem como linhas extras no bloco da GACAC.
 - **R05 × R06 × R11:** um item faltante gera só um apontamento — R06 se o documento estava irregular, R11 para o duplo J, R05 nos demais.
 - **R15:** como a entrada não tem data dos exames, o prazo consulta → cirurgia usa 30 dias (15 + 15). O prazo de
   15 dias até a 1ª consulta conta da **autorização do SISREG** (cliente, 13/11/2026: é a data do encaminhamento).
   O campo "data do encaminhamento" saiu da tela; a data digitada antes continua no banco, mas é **ignorada**.
+- **R14 (Pedro, 24/11/2026; revisão v4, 1.3):** a consulta pré é comparada com a **data da cirurgia** da descrição
+  cirúrgica; sem ela, com a admissão; nunca com a autorização do SISREG. Cobrada → glosa; não cobrada → observação.
+  Comparação em 24/11, sobre cópias dos bancos: nenhum paciente mudou (Julho/26 v2, Agosto/26, vascular).
+- **Feriados (revisão v4, 1.2):** `parametros/feriados.yaml` entra na assinatura dos parâmetros; incluir um feriado
+  avulso revalida os prazos em dias úteis das competências abertas.
 - **Decisões do Pedro de 13/11/2026 (revisão v3):** Julho/26 fica aberta de propósito (para ver o que muda a cada
   versão das regras; comparar sempre com o retrato do gabarito, nunca com o banco vivo); os alertas R15 novos de
   Julho/26 foram aprovados (gabarito v2); todo auditor vê todos os contratos (Streamlit e web); o vascular não tem
@@ -232,7 +247,11 @@ uvicorn app.main:criar --factory --port 8000         # abre em http://127.0.0.1:
 - **Banco:** sem `FISCALIZACAO_PG_URL`, usa um PostgreSQL embutido (pacote `pgserver`) em
   `C:\Users\<você>\fiscalizacao-dados\pg-dev`, fora do OneDrive. Em servidor, sempre `FISCALIZACAO_PG_URL`.
 - **Login:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FISCALIZACAO_SESSAO` (segredo do cookie) e
-  `FISCALIZACAO_ADMINS` (e-mails separados por vírgula). Sem o modo local, a API não sobe sem `FISCALIZACAO_SESSAO`.
+  `FISCALIZACAO_ADMINS` (e-mails separados por vírgula). Sem o modo local, a API não sobe sem `FISCALIZACAO_SESSAO`
+  nem com ele curto (menos de 32 caracteres; revisão v4, 0.1).
+- **Trocar o segredo da sessão** (se ele aparecer em algum lugar; revisão v4, 0.1):
+  `python -c "import secrets; print(secrets.token_hex(32))"`, depois `setx FISCALIZACAO_SESSAO <novo>` e abrir um
+  terminal novo. As sessões abertas caem; é só entrar de novo. Nunca imprima o valor em listagem de variáveis.
 - **Trazer os dados do sistema atual:** `python scripts/importar_sqlite.py <banco.db> <seu e-mail>` simula e mostra o
   relatório; com `--gravar`, grava. Os totais de cada competência são conferidos antes e depois.
 - **Desenvolver o front:** `cd web; npm run dev` (Vite em http://127.0.0.1:5173, encaminhando `/api` para a porta 8000).

@@ -6,11 +6,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from functools import lru_cache
 
-import yaml
-
-from .parametros import PASTA_PARAMETROS
-
-ARQUIVO = PASTA_PARAMETROS / "feriados.yaml"
+from . import parametros as _parametros
 
 
 def pascoa(ano: int) -> date:
@@ -28,15 +24,29 @@ def pascoa(ano: int) -> date:
     return date(ano, mes, dia)
 
 
-@lru_cache(maxsize=1)
-def _config() -> dict:
-    with open(ARQUIVO, encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+def _versao_arquivo() -> tuple:
+    """Muda quando o feriados.yaml muda (caminho, data de gravação e tamanho): o cache relê o arquivo, como a
+    assinatura dos parâmetros (revisão v4, 1.2)."""
+    arq = _parametros.ARQUIVO_FERIADOS
+    try:
+        st = arq.stat()
+        return (str(arq), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (str(arq), None, None)
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=8)
+def _config(versao: tuple) -> dict:
+    return _parametros._feriados_raw()
+
+
 def feriados(ano: int) -> frozenset[date]:
-    cfg = _config()
+    return _feriados_do_ano(ano, _versao_arquivo())
+
+
+@lru_cache(maxsize=128)
+def _feriados_do_ano(ano: int, versao: tuple) -> frozenset[date]:
+    cfg = _config(versao)
     out = set()
     for dm in (cfg.get("fixos") or {}):
         mes, dia = (int(x) for x in str(dm).split("-"))

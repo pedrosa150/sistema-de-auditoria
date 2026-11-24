@@ -5,8 +5,9 @@ competências FECHADAS, indicando se a consulta glosada estava entre as consulta
 correção 1.2 essas regras só glosam consulta cobrada; competências fechadas não são revalidadas, então
 cada caso marcado "NÃO COBRADA" precisa ser revisto pelo auditor.
 
-Uso:  python scripts/auditoria_r12_r14.py [caminho/do/banco.db] [--todas]
+Uso:  python scripts/auditoria_r12_r14.py [--contrato 055041-2025] [caminho/do/banco.db] [--todas]
       --todas  inclui competências abertas e em análise (que já são revalidadas pelo sistema)
+      Sem caminho: o banco do contrato na organização em uso (banco.caminho_contrato; revisão v4, 2.1).
 """
 import sqlite3
 import sys
@@ -14,18 +15,25 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from nucleo import servico   # noqa: E402
-from nucleo.parametros import carregar   # noqa: E402
+from nucleo import banco, servico   # noqa: E402
+from nucleo.parametros import CONTRATO_PADRAO, carregar   # noqa: E402
 
 DOC_DA_REGRA = {"R12": "consulta_pos_2", "R14": "anamnese_pre"}
-SIG_CONSULTA = "03.01.01.007-2"
 
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
-todas = "--todas" in sys.argv
-caminho = Path(args[0]) if args else Path(__file__).resolve().parent.parent / "dados" / "fiscalizacao.db"
+argv = sys.argv[1:]
+contrato = CONTRATO_PADRAO
+if "--contrato" in argv:
+    i = argv.index("--contrato")
+    contrato = argv[i + 1]
+    del argv[i:i + 2]
+args = [a for a in argv if not a.startswith("--")]
+todas = "--todas" in argv
+caminho = Path(args[0]) if args else banco.caminho_contrato(contrato)
+print(f"Banco (só leitura): {caminho}")
 conn = sqlite3.connect(f"file:{caminho.as_posix()}?mode=ro", uri=True)   # nunca grava
 conn.row_factory = sqlite3.Row
-p = carregar()
+p = carregar(contrato)
+SIG_CONSULTA = p.pacotes[min(p.pacotes)].item_consulta
 
 filtro = "" if todas else "AND c.status = 'fechada'"
 linhas = conn.execute(f"""

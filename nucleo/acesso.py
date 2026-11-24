@@ -9,6 +9,7 @@ Sem Streamlit (como o resto do núcleo). A tela de login fica em ui_comum.py; aq
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from . import banco as _banco
 from .banco import PAPEIS, agora, linha, linhas
@@ -189,11 +190,17 @@ def marcar_entrada(conn, email: str, nome: str | None = None) -> None:
 # de um contrato: conferem a permissão e gravam o registro no banco de acesso. Conexão em memória (testes de
 # unidade) ou o próprio banco de acesso: usa a conexão recebida, como antes.
 
-def _conexao_de_acesso(conn):
-    """(conexão com o banco de acesso, contrato da conexão recebida, se a conexão foi aberta aqui)."""
+def _conexao_de_acesso(conn, conn_acesso=None):
+    """(conexão com o banco de acesso, contrato da conexão recebida, se a conexão foi aberta aqui).
+    conn_acesso (revisão v4, 1.5): a conexão de acesso que a tela já tem (ui_comum.conexao_acesso); evita abrir o
+    acesso.db de novo a cada ação. Sem ela, abre uma conexão (leve, banco.conectar) e fecha no fim."""
     atual = _banco.caminho_do_banco(conn)
     if atual is None:
         return conn, None, False
+    if conn_acesso is not None and conn_acesso is not conn:
+        if _banco._mesmo_arquivo(atual, _banco.caminho_do_banco(conn_acesso) or Path()):
+            return conn, None, False
+        return conn_acesso, _banco.contrato_gravado(conn) or _banco.contrato_do_caminho(atual), False
     alvo = _banco.caminho_acesso()
     if _banco._mesmo_arquivo(atual, alvo):
         return conn, None, False
@@ -201,9 +208,9 @@ def _conexao_de_acesso(conn):
     return _banco.conectar(alvo), contrato, True
 
 
-def exigir(conn, email: str | None, acao: str) -> None:
+def exigir(conn, email: str | None, acao: str, conn_acesso=None) -> None:
     """Levanta AcessoNegado se o usuário (ativo) não puder fazer a ação. A lista de pessoas é a do banco de acesso."""
-    ac, _, propria = _conexao_de_acesso(conn)
+    ac, _, propria = _conexao_de_acesso(conn, conn_acesso)
     try:
         u = usuario(ac, email)
     finally:
@@ -234,8 +241,8 @@ def _identificacao(conn, contrato: str | None, competencia_id: int | None, atend
 
 
 def registrar(conn, por: str | None, acao: str, competencia_id: int | None = None,
-              atendimento_id: int | None = None, detalhe: str | None = None) -> None:
-    ac, contrato, propria = _conexao_de_acesso(conn)
+              atendimento_id: int | None = None, detalhe: str | None = None, conn_acesso=None) -> None:
+    ac, contrato, propria = _conexao_de_acesso(conn, conn_acesso)
     try:
         if ac is not conn:   # ação num contrato: vai para o banco de acesso, identificada no texto
             ident = _identificacao(conn, contrato, competencia_id, atendimento_id)
@@ -252,9 +259,9 @@ def registrar(conn, por: str | None, acao: str, competencia_id: int | None = Non
 
 
 def registros(conn, limite: int = 500, por: str | None = None, acao: str | None = None,
-              contrato: str | None = None) -> list[dict]:
+              contrato: str | None = None, conn_acesso=None) -> list[dict]:
     """Registro de ações (do banco de acesso). contrato: só as ações daquele contrato (pelo início do detalhe)."""
-    ac, _, propria = _conexao_de_acesso(conn)
+    ac, _, propria = _conexao_de_acesso(conn, conn_acesso)
     cond, args = [], []
     if por:
         cond.append("r.por=?")

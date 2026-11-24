@@ -36,8 +36,22 @@ class ContratoErrado(RuntimeError):
 #                                (fiscalizacao_055052-2025.db). Aceita na transição, com aviso na tela.
 #   sem variável nenhuma:        organização nova dentro de dados\ do projeto (Streamlit Cloud, testes manuais).
 
+class OrganizacaoNovaJaExiste(RuntimeError):
+    """Só FISCALIZACAO_DB definida, mas a organização nova já existe ao lado (revisão v4, 0.3): abrir os bancos
+    antigos faria o auditor trabalhar sobre dados velhos."""
+
+
 def organizacao_antiga() -> bool:
-    return not os.environ.get(VARIAVEL_DADOS) and bool(os.environ.get(VARIAVEL_BANCO))
+    if os.environ.get(VARIAVEL_DADOS) or not os.environ.get(VARIAVEL_BANCO):
+        return False
+    pasta = Path(os.environ[VARIAVEL_BANCO]).parent
+    nova = [p for p in (pasta / "dados" / "contratos", pasta / "contratos", pasta / NOME_ACESSO,
+                        pasta / "dados" / NOME_ACESSO) if p.exists()]
+    if nova:
+        raise OrganizacaoNovaJaExiste(
+            f"A organização nova dos bancos já existe ({nova[0]}); defina FISCALIZACAO_DADOS com a pasta dela "
+            f"(ex.: setx FISCALIZACAO_DADOS \"{pasta / 'dados'}\") e abra um terminal novo. Nenhum banco foi aberto.")
+    return True
 
 
 def raiz_dados() -> Path:
@@ -361,16 +375,20 @@ def conectar(caminho: Path | str | None = None, contrato_id: str | None = None) 
     banco que já diz ser de outro contrato levanta ContratoErrado. Banco antigo sem a marca só é marcado se
     ainda estiver vazio; os com dados recebem a marca pelo scripts/organizar_bancos.py."""
     caminho = Path(caminho) if caminho else caminho_padrao()
-    if str(caminho) != ":memory:":
+    em_memoria = str(caminho) == ":memory:"
+    if not em_memoria:
         caminho.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(caminho), check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 10000")   # com vários usuários, espera a vez em vez de dar "banco travado"
-    if str(caminho) != ":memory:":
-        conn.execute("PRAGMA journal_mode = WAL")  # leituras não esperam as gravações de outra sessão
-    conn.executescript(ESQUEMA)
-    migrar(conn)
+    # Abertura leve (revisão v4, 1.5): banco que já está na versão atual não roda o esquema nem as migrações de novo
+    # (o registro de ações abre o acesso.db a cada ação). journal_mode WAL fica gravado no arquivo.
+    if em_memoria or conn.execute("PRAGMA user_version").fetchone()[0] != VERSAO_ATUAL:
+        if not em_memoria:
+            conn.execute("PRAGMA journal_mode = WAL")  # leituras não esperam as gravações de outra sessão
+        conn.executescript(ESQUEMA)
+        migrar(conn)
     if contrato_id:
         try:
             conferir_contrato(conn, contrato_id)

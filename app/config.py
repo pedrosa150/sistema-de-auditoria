@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ENDERECOS_LOCAIS = {"127.0.0.1", "localhost", "::1"}
+TAMANHO_MINIMO_SEGREDO = 32
 PG_DIR_PADRAO = Path.home() / "fiscalizacao-dados" / "pg-dev"
 
 
@@ -49,6 +50,10 @@ def carregar() -> Config:
         if not sem_login:
             raise RuntimeError("Defina FISCALIZACAO_SESSAO (texto aleatório longo) para assinar o cookie de sessão.")
         segredo = "segredo-de-desenvolvimento-local"   # só no modo local, preso a 127.0.0.1
+    elif not sem_login and len(segredo) < TAMANHO_MINIMO_SEGREDO:
+        # revisão v4, 0.1: segredo curto é fácil de adivinhar e de forjar sessão. O valor nunca é mostrado.
+        raise RuntimeError(f"FISCALIZACAO_SESSAO curto demais (mínimo {TAMANHO_MINIMO_SEGREDO} caracteres). Gere um "
+                           "com: python -c \"import secrets; print(secrets.token_hex(32))\"")
     return Config(
         pg_url=os.environ.get("FISCALIZACAO_PG_URL") or None,
         pg_dir=Path(os.environ.get("FISCALIZACAO_PG_DIR") or PG_DIR_PADRAO),

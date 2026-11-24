@@ -10,7 +10,8 @@ from nucleo.banco import linhas as q
 from nucleo.regras import DECISAO_PROPOSTA, EFEITOS, nome_regra
 from nucleo.saida_analise import MESES
 from nucleo import acesso
-from ui_comum import aviso_fechada, brl, cabecalho, cartoes, competencia_ativa, conexao, mensagem, params, por, secao
+from ui_comum import (aviso_fechada, brl, cabecalho, cartoes, competencia_ativa, conexao, conexao_acesso, mensagem,
+                      params, por, secao)
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -104,7 +105,7 @@ if confirmaveis:
                     except ValueError as e:
                         erros.append(f"{a['ordem']}. {a['nome']}: {e}")
             acesso.registrar(conn, por(), "decidiu_em_lote", competencia_id=cid,
-                             detalhe=f"{ok} confirmados com a decisão proposta")
+                             detalhe=f"{ok} confirmados com a decisão proposta", conn_acesso=conexao_acesso())
             st.session_state["_aviso_val"] = f"{ok} apontamento(s) confirmados com a decisão proposta."
             if erros:
                 st.session_state["_erros_val"] = erros
@@ -155,7 +156,7 @@ with st.expander("Decidir em lote (ex.: espermograma ausente em todas as vasecto
                     except ValueError as e:
                         erros.append(f"{a['ordem']}. {a['nome']}: {e}")
                 acesso.registrar(conn, por(), "decidiu_em_lote", competencia_id=cid,
-                                 detalhe=f"{ok} · {nome_regra(regra)} · {dec}")
+                                 detalhe=f"{ok} · {nome_regra(regra)} · {dec}", conn_acesso=conexao_acesso())
                 st.session_state["_aviso_val"] = f"{ok} apontamentos decididos em lote."
                 if erros:   # guardados para sobreviver ao recarregamento da página
                     st.session_state["_erros_val"] = erros

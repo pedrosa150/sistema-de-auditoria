@@ -5,13 +5,26 @@ glosada junto com "Quantidade acima da prevista" (R07) ou "OCI cobrada na
 vasectomia" (R09) — a glosa em dobro corrigida no C3. Serve para revisar
 competências fechadas, que não são revalidadas.
 
-Uso:  python scripts/auditoria_c3.py [caminho/do/banco.db]
+Uso:  python scripts/auditoria_c3.py [--contrato 055041-2025] [caminho/do/banco.db]
+      Sem caminho: o banco do contrato na organização em uso (banco.caminho_contrato; revisão v4, 2.1).
 """
 import sqlite3
 import sys
 from pathlib import Path
 
-caminho = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "dados" / "fiscalizacao.db"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from nucleo import banco   # noqa: E402
+from nucleo.parametros import CONTRATO_PADRAO   # noqa: E402
+
+argv = sys.argv[1:]
+contrato = CONTRATO_PADRAO
+if "--contrato" in argv:
+    i = argv.index("--contrato")
+    contrato = argv[i + 1]
+    del argv[i:i + 2]
+caminho = Path(argv[0]) if argv else banco.caminho_contrato(contrato)
+print(f"Banco (só leitura): {caminho}")
 conn = sqlite3.connect(f"file:{caminho.as_posix()}?mode=ro", uri=True)   # nunca grava
 SQL = """
 SELECT c.rotulo, c.status, a.ordem, a.nome,
