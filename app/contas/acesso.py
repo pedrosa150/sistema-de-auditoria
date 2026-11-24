@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.contas.modelos import PAPEIS, Registro, Usuario, UsuarioContrato
+from app.contas.modelos import PAPEIS, Registro, Usuario
 from app.contratos.modelos import Contrato
 
 ROTULO_PAPEL = {"admin": "Administrador", "auditor": "Auditor"}
@@ -181,19 +181,16 @@ def exigir(u: Usuario | None, acao: str) -> None:
         raise AcessoNegado("Você não tem permissão para esta ação.")
 
 
+# Decisão 5 (Pedro, 13/11/2026): todo usuário ativo (admin ou auditor) vê todos os contratos ativos.
+# A tabela usuario_contrato fica sem uso, guardada para uma restrição futura por configuração.
+
 def contratos_do_usuario(s: Session, u: Usuario) -> list[Contrato]:
-    """Admin vê todos os contratos ativos; auditor, só os liberados para ele."""
-    consulta = select(Contrato).where(Contrato.ativo.is_(True)).order_by(Contrato.numero)
-    if u.papel != "admin":
-        consulta = consulta.join(UsuarioContrato, UsuarioContrato.contrato_id == Contrato.id) \
-            .where(UsuarioContrato.usuario_id == u.id)
-    return list(s.scalars(consulta))
+    """Contratos ativos (todos, para qualquer papel)."""
+    return list(s.scalars(select(Contrato).where(Contrato.ativo.is_(True)).order_by(Contrato.numero)))
 
 
 def exigir_contrato(s: Session, u: Usuario, contrato_id: int) -> None:
-    if u.papel == "admin":
-        return
-    ok = s.scalar(select(func.count()).select_from(UsuarioContrato).where(
-        UsuarioContrato.usuario_id == u.id, UsuarioContrato.contrato_id == contrato_id))
-    if not ok:
-        raise AcessoNegado("Você não tem acesso a este contrato.")
+    """Contrato desativado não abre para ninguém."""
+    if not s.scalar(select(func.count()).select_from(Contrato).where(Contrato.id == contrato_id,
+                                                                      Contrato.ativo.is_(True))):
+        raise AcessoNegado("Este contrato não está ativo.")

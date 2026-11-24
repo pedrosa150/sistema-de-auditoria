@@ -2,7 +2,8 @@
 
 Até o domínio ser portado para Decimal e para regras por contrato (etapa 3.5), as contas (totais, IMR, saídas)
 são as do núcleo atual, chamadas sobre esta cópia em memória. Assim os números do sistema web são exatamente os
-do Streamlit (base do teste de equivalência, 2.1). Vale só para contrato carregado de parametros/*.yaml (HUEB).
+do Streamlit (base do teste de equivalência, 2.1). Vale para qualquer contrato carregado de parametros/contratos/
+(revisão v3, 3.2: o contrato guarda a pasta dos parâmetros; o lado operado volta para o JSON de correções).
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ COLUNAS_ATENDIMENTO = [
 
 
 class ContratoSemNucleo(NotImplementedError):
-    """O contrato não é o dos YAML: o cálculo dele chega com o domínio portado (etapa 3.5)."""
+    """O contrato não tem pasta de parâmetros em parametros/contratos/: o núcleo não sabe calculá-lo."""
 
 
 def _v(x):
@@ -47,10 +48,14 @@ def _v(x):
 
 
 def parametros_do_nucleo(s: Session, contrato_id: int):
-    p = carregar()
-    numero = s.scalar(select(Contrato.numero).where(Contrato.id == contrato_id))
-    if numero != str(p.contrato["numero"]):
-        raise ContratoSemNucleo(f"Contrato {numero}: cálculo disponível na etapa 3.5.")
+    from nucleo.parametros import contratos_disponiveis
+    numero, pasta = s.execute(select(Contrato.numero, Contrato.pasta_parametros)
+                              .where(Contrato.id == contrato_id)).one()
+    if pasta not in contratos_disponiveis():
+        raise ContratoSemNucleo(f"Contrato {numero}: sem parâmetros em parametros/contratos/{pasta}.")
+    p = carregar(pasta)
+    if str(p.contrato["numero"]) != numero:
+        raise ContratoSemNucleo(f"Contrato {numero}: a pasta {pasta} é do contrato {p.contrato['numero']}.")
     return p
 
 
@@ -73,6 +78,9 @@ def espelhar(s: Session, competencia_id: int):
         for a in ats:
             cols = ["id", "competencia_id", "pacote_id"] + COLUNAS_ATENDIMENTO
             vals = [a.id, comp.id, codigo[a.pacote_id]] + [_v(getattr(a, c)) for c in COLUNAS_ATENDIMENTO]
+            if a.lateralidade:   # no núcleo o lado operado mora no JSON de correções
+                i = 3 + COLUNAS_ATENDIMENTO.index("correcoes")
+                vals[i] = _v({**(a.correcoes or {}), "lateralidade": a.lateralidade})
             conn.execute(f"INSERT INTO atendimento ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", vals)
         if ids:
             for x in s.scalars(select(ItemCobrado).where(ItemCobrado.atendimento_id.in_(ids))):

@@ -25,7 +25,7 @@ def sqlite_antigo(tmp_path_factory):
     """Duas competências pelo sistema atual: 08/2026 conferida e decidida (e fechada) e 07/2026 só importada."""
     exemplo = RAIZ / "exemplos" / "entrada_exemplo_08-2026.xlsx"
     caminho = tmp_path_factory.mktemp("sqlite") / "antigo.db"
-    conn = banco.conectar(caminho)
+    conn = banco.conectar(caminho, "055041-2025")   # o banco sabe de qual contrato é (revisão v3, 1.2)
     banco.sincronizar_parametros(conn, P)
     leitura = ler_planilha(str(exemplo))
     cid = gravar(conn, leitura.cabecalho, leitura.linhas, P, exemplo.name, leitura.total_declarado, por="auditor@x.gov.br")
@@ -33,6 +33,7 @@ def sqlite_antigo(tmp_path_factory):
         docs = {d.id: {"status": "nao_se_aplica" if d.padrao else "presente"} for d in P.documentos_do_pacote(a["pacote_id"])}
         if a["pacote_id"] == 3:
             docs["espermograma"] = {"status": "ausente"}
+        docs["descricao_cirurgica"]["data_documento"] = a["data_admissao"]   # sem data é bloqueio (v3, 1.4)
         servico.salvar_documentos(conn, a["id"], docs)
         servico.salvar_atendimento(conn, a["id"], {"status": "conferido", "justificativa_alta_precoce": "ok"})
     servico.validar_competencia(conn, cid, P, hoje=date(2026, 11, 11))
@@ -94,3 +95,63 @@ def test_divergencia_desfaz_tudo(s, sqlite_antigo, monkeypatch):
         importar(s, sqlite_antigo, POR)
     s.rollback()
     assert s.scalar(select(func.count()).select_from(Competencia)) == 0
+
+
+# ------------------------------------------------------------------ revisão v3, 1.3: contrato certo e sem duplicar
+def _sqlite_vascular(pasta: Path, contrato_marcado: str = "055052-2025") -> Path:
+    import openpyxl
+    v = carregar("055052-2025")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["CIRURGIA VASCULAR CONTRATO Nº 0550522025 - SETEMBRO 2026"])
+    ws.append(["Nº", "NOME PACIENTE", "CÓDIGO SIGTAP", "Nº da Chave SISREG", "Nº da AIH",
+               "Data Consulta Médica pré-cirúrgica", "Data de Admissão", "Data da Alta",
+               "Data da Consulta Pós Operatória", "Procedimento", "Valor do Procedimento"])
+    ws.append([1, "PACIENTE FICTICIO", "04.06.02.056-6", 111, "5326500001-1", "20/08/2026", "08/09/2026",
+               "09/09/2026", "30/09/2026", "TRATAMENTO CIRÚRGICO DE VARIZES BILATERAL", 3442.81])
+    wb.save(pasta / "vasc.xlsx")
+    caminho = pasta / "vascular.db"
+    conn = banco.conectar(caminho, contrato_marcado)
+    banco.sincronizar_parametros(conn, v)
+    lido = ler_planilha(str(pasta / "vasc.xlsx"))
+    gravar(conn, lido.cabecalho, lido.linhas, v, "vasc.xlsx", lido.total_declarado, por="auditor@x.gov.br")
+    conn.close()
+    return caminho
+
+
+def test_v3_1_3_banco_de_outro_contrato_e_recusado(s, tmp_path):
+    with pytest.raises(ValueError, match="055052-2025"):
+        importar(s, _sqlite_vascular(tmp_path), POR)          # sem --contrato: HUEB; o banco diz vascular
+    s.rollback()
+    assert s.scalar(select(func.count()).select_from(Competencia)) == 0
+
+
+def test_v3_1_3_segunda_importacao_e_recusada(s, sqlite_antigo):
+    importar(s, sqlite_antigo, POR)
+    s.commit()
+    with pytest.raises(ValueError, match="já foi importada"):
+        importar(s, sqlite_antigo, POR)
+    s.rollback()
+    importar(s, sqlite_antigo, POR, permitir_repetida=True)    # só de propósito
+    s.rollback()
+
+
+def test_v3_1_3_cada_contrato_no_seu(s, sqlite_antigo, tmp_path):
+    from app.contratos.modelos import Contrato
+    importar(s, sqlite_antigo, POR)
+    importar(s, _sqlite_vascular(tmp_path), POR, contrato_id="055052-2025")
+    s.commit()
+    por_contrato = {(n, r) for n, r in s.execute(
+        select(Contrato.numero, Competencia.rotulo).join(Contrato, Contrato.id == Competencia.contrato_id)).all()}
+    assert por_contrato == {("055041/2025", "08/2026"), ("055041/2025", "07/2026"), ("055052/2025", "09/2026")}
+
+
+def test_v3_1_3_usuarios_do_acesso(s, sqlite_antigo, tmp_path):
+    from app.contas.modelos import Usuario
+    from nucleo import acesso
+    ac = banco.conectar(tmp_path / "acesso.db")
+    acesso.garantir_admins(ac, ["chefe@saude.df.gov.br"])
+    ac.close()
+    importar(s, sqlite_antigo, POR, acesso_sqlite=tmp_path / "acesso.db")
+    s.commit()
+    assert s.scalar(select(Usuario).where(Usuario.email == "chefe@saude.df.gov.br")) is not None

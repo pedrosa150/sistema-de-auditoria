@@ -38,13 +38,7 @@ CAMPOS_COMPETENCIA = {
     "sei_planilha_analise": "SEI da Planilha de Análise/Pagamento",
 }
 
-# Coluna "Indicador" e "Meta" da tabela do IMR, como no modelo.
-IMR_TABELA = {
-    1: ("Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia", "≤ 30 Dias"),
-    2: ("Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal", "≤ 3%"),
-    3: ("Percentual de quantidade dos itens do pacote executados", "100%"),
-    4: ("Percentual de complicações e infecções", "≤ 10%"),
-}
+# Colunas "Indicador" e "Meta" da tabela do IMR: contrato.yaml de cada contrato (imr: nome_relatorio, meta_relatorio).
 
 
 # ------------------------------------------------------------------ modelo
@@ -189,6 +183,8 @@ class Dados:
     cobrado: float
     glosado: float
     rascunho: bool = False
+    # Colunas "Indicador" e "Meta" da tabela do IMR, do contrato.yaml de cada contrato (revisão v3, 2.3)
+    imr_tabela: dict = field(default_factory=dict)
 
 
 def _p(textos: list[str]) -> str:
@@ -254,7 +250,7 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
                    "desconto": pct(ind.desconto), "situacao": situacao.lower(), "mes_ano_texto": mes_ano_texto}
         if chave in b:
             paragrafos.append(preencher(b[chave], valores))
-        nome, meta = IMR_TABELA.get(ind.id, (ind.nome, ind.meta))
+        nome, meta = d.imr_tabela.get(ind.id) or (ind.nome, ind.meta)
         linhas_tab.append(preencher(b["imr_linha"], {"indicador": html.escape(nome), "meta": html.escape(meta),
                                                      "situacao": situacao, "desconto": pct(ind.desconto)}))
 
@@ -337,7 +333,8 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
                 apac_aus.append(rot)
             elif risco_cobrado and st_apac == "irregular":
                 apac_irr.append(rot)
-        st_tcle = caso.status("tcle")
+        # entendimento só de documento que o contrato pede (revisão v3, 2.3)
+        st_tcle = caso.status("tcle") if "tcle" in {d.id for d in p.documentos_do_pacote(caso.pacote.id)} else None
         if st_tcle == "ausente":
             tcle_aus.append(rot)
         elif st_tcle == "irregular":
@@ -363,8 +360,10 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
     if chave:
         entend.append(("ent_chave", [("Pacientes", chave)]))
 
+    imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
+                  for i, cfg in p.imr.items()}
     return Dados(competencia=comp, contrato=contrato, pacientes=pacientes, entendimentos=entend, imr=imr,
-                 cobrado=t.cobrado, glosado=t.glosado, rascunho=rascunho)
+                 cobrado=t.cobrado, glosado=t.glosado, rascunho=rascunho, imr_tabela=imr_tabela)
 
 
 # Só para a prévia na tela (imita os estilos do SEI). Fica restrito ao quadro .rel-previa; não vai no texto copiado.

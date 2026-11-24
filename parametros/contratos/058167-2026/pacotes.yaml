@@ -1,0 +1,146 @@
+# Pacotes do Contrato 058167/2026 — HUEB, Cirurgia Ginecológica (cl. 4.5.6 a 4.5.10 e 5.1;
+# docs/plano_contrato_ginecologia.md, seção 1). Os 4 pacotes têm os mesmos itens; só muda o procedimento principal.
+# Preços valem da assinatura (18/09/2026). Para um reajuste (cl. 5.2), feche o "fim" do preço atual e acrescente
+# uma nova linha em "precos".
+#
+# Item 2 (via vaginal): a tabela do item 2 na cl. 5.1 repete o código e o nome da abdominal (04.09.06.013-5) com o
+# valor da vaginal (R$ 5.581,67). Vale o código da cl. 4.5.6: 04.09.06.010-0. Linha da planilha com 04.09.06.013-5 e
+# "VAGINAL" no procedimento recebe o aviso "Procedimento não corresponde ao SIGTAP" na importação.
+#
+# Comuns aos 4 pacotes:
+#   R12: 2ª consulta pós só depois do resultado do anatomopatológico (cl. 4.5.11.5 e 4.5.27.2.6); glosa como no HUEB.
+#   R13: 1ª pós até 15 dias úteis (cl. 4.5.27.2.5); 2ª pós até 40 dias (cl. 4.5.27.2.6); só alerta (Pedro, 24/11/2026).
+#   USG transvaginal "se necessário" (cl. 4.5.3.1.1): não feita e não cobrada, nada; cobrada sem laudo, glosa (R05).
+
+_comum:
+  consulta: &consulta
+    sigtap: "03.01.01.007-2"
+    descricao: Consulta médica em atenção especializada
+    qtd_prevista: 4
+    precos: [{valor: 100.00, inicio: "2026-09-18"}]
+    documentos: [anamnese_pre, pre_anestesica, consulta_pos_1, consulta_pos_2]
+    base: cl. 4.5.11.1, 4.5.11.3 e 4.5.11.5
+  oci: &oci
+    sigtap: "09.02.01.001-8"
+    descricao: OCI avaliação de risco cirúrgico
+    qtd_prevista: 1
+    precos: [{valor: 130.00, inicio: "2026-09-18"}]
+    documentos: [risco_cirurgico]
+    base: cl. 4.5.11.2; 4.5.15
+  usg: &usg
+    sigtap: "02.05.02.018-6"
+    descricao: Ultrassonografia transvaginal
+    qtd_prevista: 1
+    precos: [{valor: 83.77, inicio: "2026-09-18"}]
+    documentos: [usg_transvaginal]
+    base: cl. 4.5.3.1.1; 7.2.2 II
+  ap: &ap
+    sigtap: "02.03.02.003-0"
+    descricao: Exame anatomopatológico
+    qtd_prevista: 1
+    precos: [{valor: 40.78, inicio: "2026-09-18"}]
+    documentos: [anatomopatologico]
+    base: cl. 4.5.3.1.3; 7.2.2 II
+  regras: &regras
+    internacao_minima_h: 0               # 48h incluídas no pacote, não é mínimo (cl. 4.5.12): R16 desligada
+    clausula_internacao: cl. 4.5.12
+    tem_oci: true
+    consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.5.11.5; 4.5.27.2.6}
+    prazo_consulta_pos:
+      - {documento: consulta_pos_1, dias: 15, uteis: true, clausula: cl. 4.5.27.2.5}
+      - {documento: consulta_pos_2, dias: 40, clausula: cl. 4.5.27.2.6}
+    palavras_itens:                      # coluna OBSERVAÇÃO da planilha
+      "02.05.02.018-6": [transvaginal, ultrassom, ultrasson, usg, ecografia]
+      "02.03.02.003-0": [anatomo]
+
+pacotes:
+  - id: 1
+    nome: Histerectomia abdominal total
+    nome_curto: Abdominal total
+    procedimento: HISTERECTOMIA ABDOMINAL TOTAL
+    titulo_gacac: PACOTE - CIRURGIA DE HISTERECTOMIA ABDOMINAL TOTAL
+    palavra_chave_procedimento: ABDOMINAL
+    sigtap_principal: "04.09.06.013-5"
+    valor_total: 6181.26
+    qtd_anual: 821
+    <<: *regras
+    itens:
+      - *consulta
+      - *oci
+      - sigtap: "04.09.06.013-5"
+        descricao: Histerectomia abdominal total
+        qtd_prevista: 1
+        precos: [{valor: 5526.71, inicio: "2026-09-18"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.5.7; 7.2.2 III
+      - *usg
+      - *ap
+
+  - id: 2
+    nome: Histerectomia por via vaginal
+    nome_curto: Via vaginal
+    procedimento: HISTERECTOMIA POR VIA VAGINAL
+    titulo_gacac: PACOTE - CIRURGIA DE HISTERECTOMIA POR VIA VAGINAL
+    palavra_chave_procedimento: VAGINAL
+    sigtap_principal: "04.09.06.010-0"
+    valor_total: 6236.22
+    qtd_anual: 159
+    <<: *regras
+    itens:
+      - *consulta
+      - *oci
+      - sigtap: "04.09.06.010-0"
+        descricao: Histerectomia por via vaginal
+        qtd_prevista: 1
+        precos: [{valor: 5581.67, inicio: "2026-09-18"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.5.8; 7.2.2 III
+      - *usg
+      - *ap
+
+  - id: 3
+    nome: Histerectomia subtotal
+    nome_curto: Subtotal
+    procedimento: HISTERECTOMIA SUBTOTAL
+    titulo_gacac: PACOTE - CIRURGIA DE HISTERECTOMIA SUBTOTAL
+    palavra_chave_procedimento: SUBTOTAL
+    sigtap_principal: "04.09.06.012-7"
+    valor_total: 7008.55
+    qtd_anual: 8
+    <<: *regras
+    itens:
+      - *consulta
+      - *oci
+      - sigtap: "04.09.06.012-7"
+        descricao: Histerectomia subtotal
+        qtd_prevista: 1
+        precos: [{valor: 6354.00, inicio: "2026-09-18"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.5.9; 7.2.2 III
+      - *usg
+      - *ap
+
+  - id: 4
+    nome: Histerectomia videolaparoscópica
+    nome_curto: Videolaparoscópica
+    procedimento: HISTERECTOMIA VIDEOLAPAROSCÓPICA
+    titulo_gacac: PACOTE - CIRURGIA DE HISTERECTOMIA VIDEOLAPAROSCÓPICA
+    palavra_chave_procedimento: VIDEO
+    sigtap_principal: "04.09.06.015-1"
+    valor_total: 9068.33
+    qtd_anual: 63
+    <<: *regras
+    itens:
+      - *consulta
+      - *oci
+      - sigtap: "04.09.06.015-1"
+        descricao: Histerectomia videolaparoscópica
+        qtd_prevista: 1
+        precos: [{valor: 8413.78, inicio: "2026-09-18"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.5.10; 7.2.2 III
+      - *usg
+      - *ap
+
+# Itens que podem aparecer cobrados mas não fazem parte do pacote (regra R09). Aqui a OCI faz parte dos pacotes.
+itens_fora_do_pacote: {}

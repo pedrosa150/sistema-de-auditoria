@@ -13,7 +13,7 @@ import streamlit as st
 from nucleo import observacao, servico
 from nucleo.calculo import CAMPOS_CORRIGIVEIS, iniciais, para_data
 from nucleo.cobranca import linhas_do_pacote
-from nucleo.regras import EFEITOS, Contexto, conta_do_cobrado, nome_regra
+from nucleo.regras import EFEITOS, LADOS, Contexto, conta_do_cobrado, nome_regra, tipos_extras
 from nucleo import acesso
 from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, por, secao, tag
 
@@ -24,11 +24,15 @@ ats = servico.atendimentos(conn, cid)
 LISTA = "paginas/conferencia.py"
 
 TAG_STATUS = {"nao_iniciado": "neutro", "em_conferencia": "alerta", "conferido": "ok", "com_pendencia": "erro"}
-EXTRA_TIPOS = {"tc": "Tomografia de abdome total", "usg": "USG de próstata",
-               "complicacao": "Complicação/intercorrência", "uti": "Diária de UTI"}
+EXTRA_TIPOS = tipos_extras(P)   # por contrato (contrato.yaml, regras.tipos_extras); HUEB: TC, USG, complicação, UTI
+# Consultas que podem ser marcadas "não compareceu, justificado" (IMR 3 por consultas pós, contrato.yaml)
+JUSTIFICAVEIS_IMR3 = (P.imr[3].get("documentos") or ["consulta_pos_1", "consulta_pos_2"]) \
+    if P.imr[3].get("base") == "consultas_pos" else []
+LADO_TXT = {"bilateral": "Os dois lados (bilateral)", "direita": "Só o lado direito", "esquerda": "Só o lado esquerdo",
+            "nenhuma": "Nenhum lado comprovado"}
 EFEITO_TXT = {"glosa_total": "Se faltar: glosa total do paciente", "observacao": "Se faltar: só observação",
               "alerta": "Se faltar: alerta para o auditor"}
-COLS_DOC = [0.7, 3.4, 1.5, 0.9]   # Recebido | Documento | Data | Irregular
+COLS_DOC = [0.7, 3.2, 1.5, 1.15]   # Recebido | Documento | Data | Irregular (larga o bastante p/ o quadrado maior)
 DATAS_DIRETAS = ("data_admissao", "data_alta")   # corrigidas direto na seção de datas
 ICONE_OK = ('<svg width="20" height="20" viewBox="0 0 24 24" aria-label="comprovado"><circle cx="12" cy="12" r="11" '
             'fill="rgba(52,199,89,.16)"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#248A3D" stroke-width="2.4" '
@@ -63,7 +67,7 @@ def marcar_todos(at_id: int, doc_ids: list[str]) -> None:
 def adicionar_extra(at_id: int) -> None:
     lista = st.session_state[k("extras", at_id)]
     novo = max([e["uid"] for e in lista], default=-1) + 1
-    lista.append({"uid": novo, "tipo": "tc", "sigtap": "", "qtd": 1, "valor_cobrado": 0.0,
+    lista.append({"uid": novo, "tipo": next(iter(EXTRA_TIPOS)), "sigtap": "", "qtd": 1, "valor_cobrado": 0.0,
                   "tem_justificativa": 0, "data_exame_previo": None, "data_exame": None})
 
 
@@ -154,11 +158,20 @@ with st.container(border=True, key="gxc_paciente"):
                 motivo = st.text_input(f"Motivo da irregularidade: {d.nome}", motivo or "",
                                        key=k(f"mot_{d.id}", at_id),
                                        placeholder="Ex.: sem assinatura, carimbo ou data")
+            # IMR 3 por consultas pós (058167/2026): consulta não realizada com justificativa comprovada sai da conta
+            justificada, obs = False, s.get("observacao")
+            if d.id in JUSTIFICAVEIS_IMR3 and not rec:
+                justificada = st.checkbox("Paciente não compareceu ou recusou a consulta, com justificativa comprovada "
+                                          "(não conta no IMR 3)", value=atual == "nao_se_aplica",
+                                          key=k(f"just_{d.id}", at_id))
+                if justificada:
+                    obs = st.text_input(f"Justificativa: {d.nome}", obs or "", key=k(f"justxt_{d.id}", at_id),
+                                        placeholder="Ex.: paciente não compareceu; contato registrado em 10/10/2026")
             st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
-            status = ("irregular" if irr else "presente") if rec else "ausente"
+            status = ("irregular" if irr else "presente") if rec else ("nao_se_aplica" if justificada else "ausente")
             return {"status": status, "data_documento": iso(dt) if rec else None,
                     "motivo_irregularidade": (motivo or None) if rec and irr else None,
-                    "observacao": s.get("observacao")}
+                    "observacao": (obs or None) if justificada else s.get("observacao")}
 
         def titulos():
             cols = st.columns(COLS_DOC)
@@ -200,13 +213,14 @@ with st.container(border=True, key="gxc_paciente"):
             st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
             return v
 
+        # A autorização do SISREG é também a data do encaminhamento (cliente, 13/11/2026): conta os 15 dias
+        # até a 1ª consulta e os 90 dias até a cirurgia.
         d_aut = linha_data("Data da autorização no SISREG",
-                           f"{nome_regra('R02')} (mais de 90 dias até a cirurgia) e {nome_regra('R22')}",
+                           f"{nome_regra('R02')} (mais de 90 dias até a cirurgia), {nome_regra('R15', P)} "
+                           f"(1ª consulta em até 15 dias) e {nome_regra('R22')}",
                            "data_autorizacao")
         d_nasc = linha_data("Data de nascimento do paciente", nome_regra("R03"), "data_nascimento",
                             minimo=date(1900, 1, 1))
-        d_enc = linha_data("Data do encaminhamento",
-                           f"{nome_regra('R15')} (1ª consulta em até 15 dias)", "data_encaminhamento")
 
         # Admissão e alta vêm da planilha, mas vale a data do prontuário: o campo já traz a da planilha
         # e, se você trocar, a nova data vira uma correção (a original continua registrada).
@@ -223,12 +237,15 @@ with st.container(border=True, key="gxc_paciente"):
             return campo, orig, v
 
         datas_planilha = [
-            linha_data_planilha("Data de admissão", f"{nome_regra('R22')} e tempo de internação", "data_admissao"),
+            # cliente (16/11/2026): a admissão é a autorização do SISREG; vazia, as regras usam a autorização
+            linha_data_planilha("Data de admissão", f"{nome_regra('R22')}, prazos das consultas e tempo de "
+                                f"internação. Vazia: vale a data da autorização do SISREG", "data_admissao"),
             linha_data_planilha("Data da alta", f"{nome_regra('R22')} e tempo de internação", "data_alta"),
         ]
 
         c1, c2, _, _ = st.columns(COLS_DOC, vertical_alignment="center")
-        confere = c1.checkbox("Dados conferem", value=not any(c not in DATAS_DIRETAS for c in corr),
+        confere = c1.checkbox("Dados conferem",
+                              value=not any(c not in DATAS_DIRETAS and c in CAMPOS_CORRIGIVEIS for c in corr),
                               key=k("confere", at_id),
                               label_visibility="collapsed")
         c2.markdown('<div class="gx-doc">Dados da planilha conferem com o prontuário</div>'
@@ -265,15 +282,29 @@ with st.container(border=True, key="gxc_paciente"):
                     unsafe_allow_html=True)
         c1, c2 = st.columns(2)
         cardio = c1.checkbox("Risco cirúrgico feito por cardiologista", value=bool(at["risco_cardiologista"]),
-                             key=k("cardio", at_id), disabled=not pac.tem_oci, help="R10 · cl. 4.3.4.4.7")
-        uti = c2.checkbox("Risco cirúrgico indicou UTI", value=bool(at["risco_indicou_uti"]),
-                          key=k("uti", at_id), help="R20 · cl. 4.3.4.4.6")
+                             key=k("cardio", at_id), disabled=not pac.tem_oci,
+                             help=f"R10 · {P.clausula('R10', 'cl. 4.3.4.4.7')}")
+        # Vascular: "indicou internação ambulatorial ou UTI" (mesmo campo do banco; o nome vem do contrato)
+        uti = c2.checkbox(nome_regra("R20", P), value=bool(at["risco_indicou_uti"]),
+                          key=k("uti", at_id), help=f"R20 · {P.clausula('R20', 'cl. 4.3.4.4.6')}")
         compl = c1.checkbox("Houve complicação ou infecção", value=bool(at["houve_complicacao"]),
                             key=k("compl", at_id), help="Entra no IMR 4")
         obito = c2.checkbox("Houve óbito", value=bool(at["houve_obito"]), key=k("obito", at_id),
                             help="Passa a exigir a declaração de óbito")
         pendencia = c1.checkbox("Com pendência: aguardando documento (cl. 7.3.7)",
                                 value=at["status"] == "com_pendencia", key=k("pend", at_id))
+        if pac.variante_unilateral:
+            # Lado operado conforme a descrição cirúrgica (regras R26 e R28). Guardado no JSON de correções.
+            v = pac.variante_unilateral
+            lado_atual = corr.get("lateralidade") if corr.get("lateralidade") in LADOS else "bilateral"
+            lado = c2.selectbox(
+                "Lado comprovado na descrição cirúrgica", LADOS, index=LADOS.index(lado_atual),
+                format_func=LADO_TXT.get, key=k("lado", at_id),
+                help=f"Só um lado: paga como {v['descricao']} ({v['sigtap']}) e glosa a diferença "
+                     f"({nome_regra('R26', P)}). Nenhum lado: glosa total ({nome_regra('R28', P)}). "
+                     f"{v.get('clausula', '')}")
+            if lado != "bilateral":
+                novos_corr["lateralidade"] = lado
 
         # internação abaixo do mínimo do pacote: justificativa do prontuário (alimenta a regra "Internação abaixo de 48h")
         just = at["justificativa_alta_precoce"]
@@ -376,7 +407,7 @@ with st.container(border=True, key="gxc_paciente"):
 
         st.markdown('<div class="gx-grupo" style="margin-top:18px">Itens extras (fora do pacote)</div>',
                     unsafe_allow_html=True)
-        st.caption("Tomografia, USG, complicação ou UTI cobradas à parte. O valor é o informado pelo hospital.")
+        st.caption(f"{', '.join(EXTRA_TIPOS.values())} cobrados à parte. O valor é o informado pelo hospital.")
         chave_ex = k("extras", at_id)
         if chave_ex not in st.session_state:
             st.session_state[chave_ex] = [{"uid": i, **e} for i, e in enumerate(caso.extras)]
@@ -448,7 +479,7 @@ if salvar or concluir or concluir_prox:
     servico.salvar_atendimento(conn, at_id, {
         "risco_cardiologista": int(cardio), "risco_indicou_uti": int(uti), "houve_complicacao": int(compl),
         "houve_obito": int(obito), "status": status, "justificativa_alta_precoce": (just or "").strip() or None,
-        "data_autorizacao": iso(d_aut), "data_nascimento": iso(d_nasc), "data_encaminhamento": iso(d_enc),
+        "data_autorizacao": iso(d_aut), "data_nascimento": iso(d_nasc),
         "correcoes": json.dumps({c: v for c, v in novos_corr.items() if v}),
         "observacao_final": None if usar_rasc else texto,
         # referência do rascunho em que o texto manual se baseia: muda quando o texto é editado ou revisado

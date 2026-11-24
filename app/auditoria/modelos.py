@@ -21,11 +21,13 @@ STATUS_ATENDIMENTO = ("nao_iniciado", "em_conferencia", "conferido", "com_penden
 STATUS_DOCUMENTO = ("presente", "ausente", "irregular", "nao_se_aplica")
 EFEITOS = ("glosa_total", "glosa_item", "alerta", "observacao", "bloqueio")
 DECISOES = ("glosar", "aceitar")   # sobrestar saiu do sistema (dúvida 23)
+LADOS = ("bilateral", "direita", "esquerda", "nenhuma")   # lado operado (R26/R28; migração 0002)
 
 
 class Atendimento(Base):
     __tablename__ = "atendimento"
-    __table_args__ = (CheckConstraint(f"status IN {STATUS_ATENDIMENTO}", name="status"),)
+    __table_args__ = (CheckConstraint(f"status IN {STATUS_ATENDIMENTO}", name="status"),
+                      CheckConstraint(f"lateralidade IS NULL OR lateralidade IN {LADOS}", name="lateralidade"))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     competencia_id: Mapped[int] = mapped_column(ForeignKey("competencia.id", ondelete="CASCADE"), index=True)
@@ -58,6 +60,8 @@ class Atendimento(Base):
     observacao_rascunho: Mapped[str | None] = mapped_column(Text)
     observacao_final: Mapped[str | None] = mapped_column(Text)        # NULL = usa o rascunho
     status: Mapped[str] = mapped_column(String(20), default="nao_iniciado", server_default="nao_iniciado")
+    # Lado operado conforme a descrição cirúrgica (só pacote com variante unilateral). NULL = bilateral.
+    lateralidade: Mapped[str | None] = mapped_column(String(10))
     # Assinatura da última validação: versão do código de regras + versão dos parâmetros do contrato
     validado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     versao_regras: Mapped[int | None] = mapped_column(Integer)
@@ -84,7 +88,8 @@ class ItemCobrado(Base):
 
 class ItemExtra(Base):
     __tablename__ = "item_extra"
-    __table_args__ = (CheckConstraint("tipo IN ('tc', 'usg', 'complicacao', 'uti')", name="tipo"),
+    # O tipo aceito depende do contrato (contrato.tipos_extras): quem confere é o gatilho da migração 0002.
+    __table_args__ = (CheckConstraint("tipo ~ '^[a-z_]{1,20}$'", name="tipo"),
                       CheckConstraint("qtd >= 1", name="qtd"))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

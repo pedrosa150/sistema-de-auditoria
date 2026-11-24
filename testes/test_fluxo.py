@@ -28,6 +28,7 @@ def conferir_tudo(conn, cid, faltando=None):
         docs = {d.id: {"status": "nao_se_aplica" if d.padrao else "presente"} for d in P.documentos_do_pacote(a["pacote_id"])}
         if a["pacote_id"] == 3 and faltando:
             docs[faltando] = {"status": "ausente"}
+        docs["descricao_cirurgica"]["data_documento"] = a["data_admissao"]   # sem data é bloqueio (v3, 1.4)
         servico.salvar_documentos(conn, a["id"], docs)
         servico.salvar_atendimento(conn, a["id"], {"status": "conferido", "justificativa_alta_precoce": "evolução boa"})
 

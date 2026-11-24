@@ -1,0 +1,122 @@
+# Checklist de documentos do Contrato 058167/2026 — HUEB, Cirurgia Ginecológica.
+# Mesmo checklist do HUEB, SEM o lacre de OPME (Pedro, 24/11/2026), com o comprovante de fechamento da chave no
+# SISREG a mais (cl. 4.5.30; 7.4.3.4 I).
+# escopo "item": comprova um item do pacote (a ligação está em pacotes.yaml).
+# escopo "geral": valida o atendimento inteiro; "efeito" diz o que acontece quando falta.
+
+documentos:
+  # ---- documentos que comprovam itens ----
+  - id: anamnese_pre
+    nome: Anamnese / consulta pré-operatória
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.11.1; 4.5.27.2.2
+    pede_data: true
+  - id: pre_anestesica
+    nome: Ficha pré-anestésica
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.11.3; 4.5.27.2.3
+    pede_data: true
+  - id: consulta_pos_1
+    nome: Consulta pós-operatória (1ª)
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.27.2.5
+    pede_data: true
+  - id: consulta_pos_2
+    nome: 2ª consulta pós-operatória (após resultado do AP)
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.27.2.6
+    pede_data: true
+  - id: risco_cirurgico
+    nome: Laudo do risco cirúrgico (cardiologia)
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.11.2; 4.5.15
+    pede_data: true            # a data do laudo é a liberação do risco: conta o prazo da cirurgia (R15)
+  - id: descricao_cirurgica
+    nome: Descrição cirúrgica
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.29.2; 7.2.2 III
+    pede_data: true
+  - id: usg_transvaginal
+    nome: Laudo da ultrassonografia transvaginal
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.3.1.1; 7.2.2 II
+    pede_data: true
+  - id: anatomopatologico
+    nome: Laudo do anatomopatológico
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.3.1.3; 7.2.2 II
+    pede_data: true
+
+  # ---- documentos gerais do paciente ----
+  - id: sisreg
+    nome: Folha de rosto SISREG com chave
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.26.3; 7.3.1 a
+    efeito: glosa_total          # regra R01
+    fonte: Contrato
+  - id: fechamento_chave
+    nome: Comprovante de fechamento da chave no SISREG
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.30; 7.4.3.4 I
+    efeito: observacao           # o contrato fala em sobrestamento; sobrestado cancelado (Pedro, 24/11/2026)
+    fonte: Contrato
+  - id: aih
+    nome: Espelho da AIH
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 11.2.3 + prática
+    efeito: glosa_total          # regra R23 (igual ao HUEB)
+    fonte: Contrato + prática
+  - id: tcle
+    nome: TCLE assinado, com descrição do procedimento
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: prática
+    efeito: observacao
+    fonte: prática (igual ao HUEB)
+  - id: apac_risco
+    nome: APAC do risco cirúrgico
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 11.2.4 a 11.2.6
+    efeito: observacao
+    fonte: Contrato
+  - id: evolucao_alta
+    nome: Evolução médica pós-cirúrgica, prescrição de alta e orientação por escrito sobre o retorno
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.5.19; 4.5.28.1; 4.5.29.1
+    efeito: observacao
+    fonte: Contrato
+  - id: doc_foto
+    nome: Documento com foto legível
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.3.4 III
+    efeito: glosa_total          # regra R24
+    fonte: Contrato
+  - id: boletim_anestesico
+    nome: Boletim anestésico carimbado, assinado e datado
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: prática
+    efeito: alerta
+    fonte: prática (igual ao HUEB)
+  - id: declaracao_obito
+    nome: Declaração de óbito (se houver óbito)
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: prática
+    efeito: alerta
+    fonte: prática (igual ao HUEB)
+    padrao: nao_se_aplica

@@ -30,6 +30,7 @@ CAMPOS_CORRIGIVEIS = {
 CAMPOS_DATA = [
     "data_nascimento", "data_autorizacao", "data_encaminhamento", "data_consulta_pre",
     "data_admissao", "data_alta", "data_resultado_ap", "data_consulta_pos_1", "data_consulta_pos_2",
+    "data_cirurgia",
 ]
 
 # Documento do checklist -> campo de data que ele informa (plano A3).
@@ -39,9 +40,10 @@ DATA_DO_DOCUMENTO = {
     "consulta_pos_1": "data_consulta_pos_1",
     "consulta_pos_2": "data_consulta_pos_2",
     "anatomopatologico": "data_resultado_ap",
+    "descricao_cirurgica": "data_cirurgia",   # a planilha não traz: só o checklist informa (regra R27)
 }
 
-REGRAS_GLOSA_TOTAL = {"R01", "R03", "R23", "R24"}
+REGRAS_GLOSA_TOTAL = {"R01", "R03", "R23", "R24", "R27", "R28"}
 
 
 def para_data(v) -> date | None:

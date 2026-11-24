@@ -68,7 +68,7 @@ def frase_encaminhou(caso: Caso, p: Parametros) -> str:
         if caso.presente(d):
             partes.append(nome(d))
     pos1, pos2 = caso.presente("consulta_pos_1"), caso.presente("consulta_pos_2")
-    if caso.pacote.id == 2:
+    if caso.pacote.consulta_pos_final() == "consulta_pos_2":   # pacote com duas consultas pós (próstata)
         if pos1 and pos2:
             partes.append(v["consultas_pos_duas"])
         elif pos1:
@@ -77,8 +77,11 @@ def frase_encaminhou(caso: Caso, p: Parametros) -> str:
             partes.append(nome("consulta_pos_2"))
     elif pos1:
         partes.append(nome("consulta_pos_1"))
-    for d in ("anatomopatologico", "espermograma", "retirada_duplo_j"):
-        if caso.presente(d):
+    # Demais documentos de itens do pacote (laudos, registros), na ordem dos itens
+    ja_listados = {"risco_cirurgico", "anamnese_pre", "pre_anestesica", "consulta_pos_1", "consulta_pos_2",
+                   "descricao_cirurgica"}
+    for d in caso.pacote.documentos_dos_itens():
+        if d not in ja_listados and caso.presente(d):
             partes.append(nome(d))
     if not partes:
         return f["nada_encaminhado"]
@@ -98,13 +101,16 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
             nome_doc = p.documentos[a.docs[0]].nome if a.docs and a.docs[0] in p.documentos else "o documento"
             linhas.append(f["doc_glosa_total"].format(documento=nome_doc.lower(), valor=brl(caso.total_cobrado)))
         else:
-            chave = {"R23": "aih_ausente", "R01": "sisreg_ausente", "R03": "menor_idade"}[a.regra]
-            linhas.append(f[chave].format(valor=brl(caso.total_cobrado)))
+            chave = {"R23": "aih_ausente", "R01": "sisreg_ausente", "R03": "menor_idade",
+                     "R27": "fora_da_competencia", "R28": "nenhum_lado"}[a.regra]
+            data = caso.at.get("data_cirurgia")
+            linhas.append(f[chave].format(valor=brl(caso.total_cobrado),
+                                          data=data.strftime("%d/%m/%Y") if data else "-",
+                                          competencia=caso.data_ref.strftime("%m/%Y")))
 
     if caso.conferido:
         linhas.append(frase_encaminhou(caso, p))
-        if caso.presente("evolucao_alta"):
-            linhas.append(f["evolucao_alta"])
+        linhas.extend(linhas_documentos_gerais(caso, p))
 
     if not total:
         # Itens sem comprovação (R05) agrupados numa frase só, como na Agosto/26.
@@ -120,7 +126,7 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
                                           valor=brl(valor_r05)))
 
         especiais = {"R11": "glosa_duplo_j", "R10": "glosa_cardiologista", "R12": "glosa_ap_antes",
-                     "R14": "glosa_pre_depois", "R09": "glosa_oci_vasectomia"}
+                     "R14": "glosa_pre_depois", "R09": "glosa_oci_vasectomia", "R26": "glosa_unilateral"}
         for a in apontamentos:
             if _decisao_efetiva(a, decisoes) != "glosar" or a.regra == "R05" or a.efeito == "glosa_total":
                 continue
@@ -142,7 +148,7 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
                 linhas.append(f["glosa_extra"].format(descricao=descricao, valor=valor))
             else:
                 # qualquer outra glosa decidida (inclusive alertas glosados pelo auditor) também vai para o texto
-                linhas.append(f["glosa_generica"].format(regra=nome_regra(a.regra), descricao=descricao, valor=valor))
+                linhas.append(f["glosa_generica"].format(regra=nome_regra(a.regra, p), descricao=descricao, valor=valor))
 
 
     nao_cobrada = {"R12": "obs_ap_antes_nao_cobrada", "R14": "obs_pre_depois_nao_cobrada"}
@@ -154,11 +160,98 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
                 linhas.append(f["aih_divergente"])
             else:
                 linhas.append(f["dado_divergente"].format(campo=CAMPOS_CORRIGIVEIS.get(a.detalhe, a.detalhe)))
-        elif a.regra == "R21" and a.efeito == "observacao" and a.detalhe != "apac_risco"                 and _decisao_efetiva(a, decisoes) != "glosar":
-            doc = p.documentos.get(a.detalhe)
-            st = caso.status(a.detalhe)
-            motivo = (caso.docs.get(a.detalhe) or {}).get("motivo_irregularidade")
-            status = "ausente" if st == "ausente" else f"irregular{f' ({motivo})' if motivo else ''}"
-            linhas.append(f["doc_geral_ausente"].format(documento=doc.nome if doc else a.detalhe, status=status))
+
+    # Alertas de prazo e de risco que o auditor aceitou viram linha informativa (cliente, 13/11/2026).
+    # Alerta glosado já aparece como glosa acima.
+    for a in apontamentos:
+        if a.efeito == "alerta" and _decisao_efetiva(a, decisoes) != "glosar":
+            frase = frase_alerta(a, caso, p)
+            if frase:
+                linhas.append(frase)
 
     return "\n".join(linhas)
+
+
+def _genero(p: Parametros, doc_id: str) -> tuple[str, str]:
+    """(nome, gênero) de um documento geral para as linhas da observação (frases.yaml, documentos_gerais)."""
+    n = (p.frases.get("documentos_gerais") or {}).get(doc_id)
+    if n:
+        return n["texto"], n.get("genero", "m")
+    d = p.documentos.get(doc_id)
+    return (d.nome if d else doc_id), "m"
+
+
+def linhas_documentos_gerais(caso: Caso, p: Parametros) -> list[str]:
+    """Uma linha por documento geral, na ordem do checklist: recebido, não recebido ou irregular (com o motivo).
+    Declaração de óbito só quando houve óbito. Documento ainda não marcado fica de fora (é bloqueio na validação)."""
+    out = []
+    for d in p.documentos_do_pacote(caso.pacote.id, "geral"):
+        st = caso.status(d.id)
+        if st in (None, "nao_se_aplica") or (d.id == "declaracao_obito" and not caso.at.get("houve_obito")):
+            continue
+        nome, genero = _genero(p, d.id)
+        a = "a" if genero == "f" else "o"
+        if st == "presente":
+            situacao = f"recebid{a}"
+        elif st == "irregular":
+            motivo = (caso.docs.get(d.id) or {}).get("motivo_irregularidade")
+            situacao = f"irregular ({motivo})" if motivo else "irregular"
+        else:
+            situacao = f"não recebid{a}"
+        out.append(p.frases["doc_geral_linha"].format(documento=nome, situacao=situacao))
+    return out
+
+
+def frase_alerta(a: Apontamento, caso: Caso, p: Parametros) -> str | None:
+    """Linha da observação para um alerta aceito: prazos (R02, R13, R15) e risco que indicou internação (R20).
+    Os números são recalculados das datas do caso, com a mesma conta das regras."""
+    from .calculo import DATA_DO_DOCUMENTO, para_data
+    f, at = p.frases, caso.at
+
+    def dias(x, y):
+        return (y - x).days if x and y else None
+
+    if a.regra == "R02":
+        return f["alerta_autorizacao_vencida"].format(
+            dias=dias(at.get("data_autorizacao"), at.get("data_admissao")),
+            limite=p.prazos["autorizacao_validade_dias"])
+    if a.regra == "R13" and len(caso.pacote.prazos_consulta_pos) > 1:
+        # 058167/2026: um prazo por consulta pós (1ª em dias úteis); o detalhe diz qual consulta
+        from .regras import prazo_consulta_pos
+        cfg = next((c for c in caso.pacote.prazos_consulta_pos if c["documento"] == a.detalhe), None)
+        if cfg is None:
+            return None
+        d, lim, unid = prazo_consulta_pos(caso, cfg)
+        nome = "2ª consulta pós-operatória" if cfg["documento"] == "consulta_pos_2" else "1ª consulta pós-operatória"
+        return f.get("alerta_consulta_pos_n", "- {consulta} realizada {dias} {unidade} após a cirurgia, fora do "
+                                              "prazo do contrato ({limite} {unidade}).").format(
+            consulta=nome, dias=d, limite=lim, unidade=unid)
+    if a.regra == "R13" and caso.pacote.prazo_consulta_pos:
+        cfg = caso.pacote.prazos_consulta_pos[0]
+        return f["alerta_consulta_pos"].format(
+            dias=dias(at.get("data_admissao"), at.get(DATA_DO_DOCUMENTO.get(cfg["documento"], "data_consulta_pos_1"))),
+            limite=cfg["dias"])
+    if a.regra == "R15" and a.detalhe == "enc":
+        return f["alerta_primeira_consulta"].format(
+            dias=dias(at.get("data_autorizacao"), at.get("data_consulta_pre")),
+            limite=p.prazos["encaminhamento_consulta_dias"])
+    if a.regra == "R15" and a.detalhe == "cir" and p.prazos.get("cirurgia_inicio_documento"):
+        # 058167/2026: dias úteis desde a liberação do risco cirúrgico (cl. 4.5.27.2.4)
+        from .regras import prazo_cirurgia
+        d, lim, unid, doc = prazo_cirurgia(caso, p)
+        return f.get("alerta_risco_cirurgia", "- Cirurgia realizada {dias} {unidade} após {documento}, acima do "
+                                              "prazo do contrato ({limite} {unidade}).").format(
+            dias=d, limite=lim, unidade=unid, documento=_nome(p, doc)[0])
+    if a.regra == "R15" and a.detalhe == "cir":
+        return f["alerta_consulta_cirurgia"].format(
+            dias=dias(at.get("data_consulta_pre"), at.get("data_admissao")), limite=p.prazos["consulta_cirurgia_dias"])
+    if a.regra == "R15" and a.detalhe.startswith("exame-"):
+        doc = a.detalhe[len("exame-"):]
+        nome = _nome(p, doc)[0]
+        return f["alerta_exame"].format(
+            documento=nome[0].upper() + nome[1:],
+            dias=dias(at.get("data_consulta_pre"), para_data((caso.docs.get(doc) or {}).get("data_documento"))),
+            limite=p.prazos["exames_pre_consulta_dias"])
+    if a.regra == "R20":
+        return f["alerta_risco_internacao"]
+    return None   # duplicidade e alertas internos (soma dos itens, documentos) não entram

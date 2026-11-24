@@ -24,6 +24,7 @@ def caso(pid=3, docs=None, cobrados=None, extras=None, **campos):
           "status": "conferido"}
     at.update(campos)
     d = todos_presentes(pid)
+    d["descricao_cirurgica"]["data_documento"] = at["data_admissao"]   # recebida sem data é bloqueio (v3, 1.4)
     d.update(docs or {})
     cob = cobrados if cobrados is not None else {i.sigtap: i.qtd_prevista for i in pac.itens}
     return montar_caso(at, pac, d, cob, extras or [], REF)
@@ -135,8 +136,10 @@ def test_r14():
 
 
 def test_r15():
-    assert "R15" in ids(regras(caso(data_encaminhamento="2026-06-01")))
-    assert "R15" not in ids(regras(caso(data_encaminhamento="2026-07-25")))
+    # o prazo de 15 dias até a 1ª consulta conta da autorização do SISREG (o encaminhamento saiu da tela)
+    assert "R15" in ids(regras(caso(data_autorizacao="2026-06-01")))
+    assert "R15" not in ids(regras(caso(data_autorizacao="2026-07-25")))
+    assert "R15" not in ids(regras(caso(data_encaminhamento="2026-06-01")))
 
 
 def test_r16():

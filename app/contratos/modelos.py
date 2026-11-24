@@ -34,6 +34,10 @@ class Contrato(Base):
     dados_relatorio: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     ativo: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Revisão v3, 3.2 (migração 0002): tipos de item extra aceitos (o gatilho confere) e a pasta dos parâmetros
+    tipos_extras: Mapped[list] = mapped_column(JSONB, default=lambda: ["tc", "usg", "complicacao", "uti"],
+                                               server_default='["tc", "usg", "complicacao", "uti"]')
+    pasta_parametros: Mapped[str | None] = mapped_column(String(40))
 
     pacotes: Mapped[list[Pacote]] = relationship(back_populates="contrato", order_by="Pacote.ordem",
                                                  cascade="all, delete-orphan")

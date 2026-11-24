@@ -1,0 +1,87 @@
+# Contrato 055052/2025 — HC Ceilândia, Cirurgia Vascular. Cabeçalho das saídas, prazos, regras e IMR.
+# Origem de cada valor: docs/plano_contrato_vascular.md (respostas do cliente em 13/11/2026).
+
+contrato:
+  numero: "055052/2025"
+  hospital: HOSPITAL DAS CLINICAS E PRONTO SOCORRO DE FRATURAS DE CEILANDIA LTDA
+  hospital_curto: HC Ceilândia
+  prefixo_arquivos: HC-Ceilandia       # nome dos arquivos de saída: HC-Ceilandia_09-2026_analise.xlsx
+  especialidade: CIRURGIA VASCULAR
+  linha_edital: "Edital de Credenciamento nº 04/2025 - Contrato Nº 055052/2025"
+  # cl. 5.1: pacotes R$ 3.997.102,41 + 10% de contingência R$ 399.710,24
+  valor_total_cl_5_1: 4396812.65
+
+prazos:
+  autorizacao_validade_dias: 90        # R02 (cl. 4.3.3.2 d)
+  encaminhamento_consulta_dias: 15     # R15 (cl. 4.3.3.3 a)
+  consulta_cirurgia_dias: 30           # R15 (cl. 4.3.3.3 b e c: 15 + 15)
+  idade_minima: 18                     # R03 (cl. 4.3.5.3: pediátricos fora do objeto)
+  # R15: Doppler até 15 dias após a 1ª consulta — alerta (cl. 4.3.3.3 b; cliente, 13/11/2026)
+  exames_pre_consulta_dias: 15
+  exames_pre_documentos: [doppler_direita, doppler_esquerda]
+
+regras:
+  # Sem OCI fora do pacote, duplo J, anatomopatológico, internação mínima nem TC/USG prévia.
+  desligadas: [R09, R11, R12, R16, R19]
+  # Itens cobrados fora do pacote (R18): exames complementares avaliados caso a caso pelo auditor (cliente),
+  # complicações pela tabela SIGTAP (cl. 4.3.4.1.17) e diária de UTI (cl. 4.3.4.1.16).
+  tipos_extras:
+    exame: Exame complementar
+    complicacao: Complicação/intercorrência
+    uti: Diária de UTI
+  nomes:
+    R13: Consulta pós após 30 dias
+    R20: Risco cirúrgico indicou internação
+  textos:
+    R20: "Risco cirúrgico indicou internação ambulatorial ou UTI: verificar se o paciente voltou à regulação (pagar só o realizado)."
+  # Cláusulas conferidas no PDF do contrato 055052/2025 (revisão v3, 2.1). Este contrato não tem Apêndice I.
+  clausulas:
+    R01: cl. 4.3.3.1; 7.3.1.1 b; 7.6.1 V      # demanda só pelo SISREG; folha de rosto; paciente não regulado
+    R02: cl. 4.3.3.2 d
+    R03: cl. 4.3.5.3
+    R04: cl. 7.6.1 VI                         # cobrança de valores indevidos
+    R05: cl. 7.6.1 I a III                    # sem comprovante de consulta, exame ou cirurgia (+ base do item)
+    R06: cl. 7.3.1.1 d e e                    # anamneses e boletim anestésico assinados e carimbados
+    R07: cl. 4.3.4.1; 7.6.1 IV                # quantidades da tabela; item não previsto
+    R08: cl. 5.1; 7.6.1 VI                    # R$ 3.442,81 por paciente; valores indevidos
+    R10: cl. 4.3.4.1.11 c
+    R14: cl. 4.3.3.3 a a c                    # ordem: 1ª consulta, exames, cirurgia
+    R15: cl. 4.3.3.3
+    R17: cl. 7.3.1.1 a                        # planilha com chave, nome, AIH e valores
+    R18: cl. 4.3.4.1.12, 4.3.4.1.16 e 4.3.4.1.17
+    R20: cl. 4.3.4.1.14
+    R23: cl. 7.3.1.1 c                        # AIH devidamente preenchida
+    R27: cl. 7.3.1.1 a                        # a planilha identifica a competência (cliente, 13/11/2026)
+
+imr:
+  - id: 1
+    nome: Tempo médio entre a consulta de indicação e a cirurgia
+    nome_relatorio: Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia     # tabela do relatório analítico
+    meta_relatorio: "≤ 30 Dias"
+    meta: "≤ 30 dias"
+    limite: 30
+    desconto: 0.04
+  - id: 2
+    nome: Reclamações na ouvidoria
+    nome_relatorio: Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal     # tabela do relatório analítico
+    meta_relatorio: "≤ 3%"
+    meta: "≤ 3%"
+    limite: 3                          # percentual (cliente: a fórmula do contrato sem "× 100" é percentual)
+    desconto: 0.03
+  - id: 3
+    nome: Itens do pacote executados
+    nome_relatorio: Percentual de quantidade dos itens do pacote executados     # tabela do relatório analítico
+    meta_relatorio: "100%"
+    meta: "100%"
+    # parcialmente conforme de 85% a 99% → 1%; abaixo de 85% → 2% (cliente: 79–85% é totalmente inconforme)
+    faixa_intermediaria_minimo: 85
+    faixa_intermediaria_inclui_minimo: true
+    desconto_intermediario: 0.01
+    desconto_baixo: 0.02
+  - id: 4
+    nome: Complicações e/ou infecções
+    nome_relatorio: Percentual de complicações e infecções     # tabela do relatório analítico
+    meta_relatorio: "≤ 10%"
+    meta: "≤ 10%"
+    limite: 10                         # pacientes com complicação ÷ pacientes (cliente)
+    desconto: 0.05

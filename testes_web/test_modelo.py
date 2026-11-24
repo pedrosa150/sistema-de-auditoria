@@ -41,9 +41,10 @@ def test_hueb_carregado_com_valores_exatos(s):
     assert [p.valor_total for p in c.pacotes] == [Decimal("8459.84"), Decimal("7570.78"), Decimal("1213.11")]
     for p in c.pacotes:   # Σ itens × preço = valor do pacote, em Decimal, sem tolerância
         assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
-    assert len(c.documentos) == 18
+    assert len(c.documentos) == 17   # sem o relatório de internação e resumo de alta (cliente, 13/11/2026)
     regras = {r.regra: r for r in s.scalars(select(RegraContrato).where(RegraContrato.contrato_id == c.id))}
-    assert len(regras) == 25 and regras["R02"].parametros == {"autorizacao_validade_dias": 90}
+    # R00–R24 + R26 (unilateral), R27 (fora da competência) e R28 (nenhum lado), do contrato vascular
+    assert len(regras) == 28 and regras["R02"].parametros == {"autorizacao_validade_dias": 90}
     assert regras["R15"].parametros == {"encaminhamento_consulta_dias": 15, "consulta_cirurgia_dias": 30}
 
 
@@ -145,3 +146,61 @@ def test_edicao_simultanea_recusada(url_pg, s):
     motor.dispose()
     s.expire_all()
     assert s.get(Atendimento, at.id).nome == "PELO AUDITOR 1"
+
+
+# ------------------------------------------------------------------ revisão v3, 3.2: o modelo comporta o vascular
+def _atendimento(s, c, comp):
+    at = Atendimento(competencia_id=comp.id, pacote_id=c.pacotes[0].id, ordem=1, nome="PACIENTE FICTICIO",
+                     valor_cobrado=c.pacotes[0].valor_total, status="conferido")
+    s.add(at)
+    s.flush()
+    return at
+
+
+def test_v3_3_2_carrega_qualquer_contrato_com_os_tipos_de_extra_dele(s):
+    from nucleo.parametros import pasta_contrato
+    v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))
+    h = hueb(s)
+    assert v.numero == "055052/2025" and v.pasta_parametros == "055052-2025"
+    assert v.tipos_extras == ["exame", "complicacao", "uti"]
+    assert h.tipos_extras == ["tc", "usg", "complicacao", "uti"] and h.pasta_parametros == "055041-2025"
+
+
+def test_v3_3_2_tipo_de_extra_vale_por_contrato(s):
+    from app.auditoria.modelos import ItemExtra
+    from nucleo.parametros import pasta_contrato
+    v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))
+    at = _atendimento(s, v, competencia(s, v))
+    s.add(ItemExtra(atendimento_id=at.id, tipo="exame", qtd=1, valor_cobrado=Decimal("50.00")))
+    s.flush()                                                   # exame complementar: vale no vascular
+    s.add(ItemExtra(atendimento_id=at.id, tipo="tc", qtd=1, valor_cobrado=Decimal("50.00")))
+    with pytest.raises(DBAPIError, match="não é aceito"):
+        s.flush()                                               # tomografia é do HUEB
+    s.rollback()
+
+
+def test_ginecologia_carrega_com_4_pacotes_e_diaria_extra(s):
+    """Contrato 058167/2026 (docs/plano_contrato_ginecologia.md): 4 pacotes e a diária além de 48h como extra."""
+    from app.auditoria.modelos import ItemExtra
+    from nucleo.parametros import pasta_contrato
+    g = contratos.carregar_de_yaml(s, POR, pasta_contrato("058167-2026"))
+    assert g.numero == "058167/2026" and g.pasta_parametros == "058167-2026"
+    assert g.tipos_extras == ["exame", "complicacao", "uti", "diaria"]
+    assert sorted(p.valor_total for p in g.pacotes) == [Decimal("6181.26"), Decimal("6236.22"),
+                                                        Decimal("7008.55"), Decimal("9068.33")]
+    assert all(sum(i.qtd_prevista for i in p.itens) == 8 for p in g.pacotes)
+    at = _atendimento(s, g, competencia(s, g))
+    s.add(ItemExtra(atendimento_id=at.id, tipo="diaria", qtd=1, valor_cobrado=Decimal("300.00")))
+    s.flush()
+
+
+def test_v3_3_2_lado_operado_em_coluna_propria(s):
+    from nucleo.parametros import pasta_contrato
+    v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))
+    at = _atendimento(s, v, competencia(s, v))
+    at.lateralidade = "direita"
+    s.flush()
+    at.lateralidade = "meia perna"
+    with pytest.raises(IntegrityError):
+        s.flush()
+    s.rollback()

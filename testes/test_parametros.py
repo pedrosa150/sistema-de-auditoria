@@ -88,7 +88,7 @@ def test_importacao_compara_com_o_preco_da_competencia():
 def test_carregar_de_outra_pasta_nao_muda_o_padrao(tmp_path):
     import shutil
     from nucleo import parametros
-    for f in (parametros.PASTA_PARAMETROS).glob("*.yaml"):
+    for f in parametros.pasta_contrato(parametros.CONTRATO_PADRAO).glob("*.yaml"):
         shutil.copy(f, tmp_path / f.name)
     antes = parametros.PASTA_PARAMETROS
     assert carregar(tmp_path).pacotes[3].valor_total == pytest.approx(1213.11)

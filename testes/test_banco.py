@@ -31,6 +31,8 @@ def test_banco_antigo_recebe_as_colunas_novas_e_mantem_os_dados(tmp_path):
 
 
 def test_variavel_de_ambiente_define_o_banco(monkeypatch, tmp_path):
+    # organização antiga (só FISCALIZACAO_DB), ainda aceita na transição (revisão v3, 1.1)
+    monkeypatch.delenv(banco.VARIAVEL_DADOS, raising=False)
     monkeypatch.setenv(banco.VARIAVEL_BANCO, str(tmp_path / "outro.db"))
     assert banco.caminho_padrao() == tmp_path / "outro.db"
     conn = banco.conectar()

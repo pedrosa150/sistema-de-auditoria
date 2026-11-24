@@ -40,6 +40,8 @@ def atendimento(conn, cid, nome):
 def conferir(conn, at, ausentes=()):
     docs = {d.id: {"status": "nao_se_aplica" if d.padrao else ("ausente" if d.id in ausentes else "presente")}
             for d in P.documentos_do_pacote(at["pacote_id"])}
+    if docs["descricao_cirurgica"]["status"] == "presente":   # recebida sem data é bloqueio (v3, 1.4)
+        docs["descricao_cirurgica"]["data_documento"] = at["data_admissao"]
     servico.salvar_documentos(conn, at["id"], docs)
     servico.salvar_atendimento(conn, at["id"], {"status": "conferido"})
 

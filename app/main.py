@@ -24,7 +24,9 @@ ENCODERS_BY_TYPE[Decimal] = lambda d: format(d, "f")
 PASTA_FRONT = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 
-def criar(cfg: config_mod.Config | None = None, url_banco: str | None = None) -> FastAPI:
+def criar(cfg: config_mod.Config | None = None, url_banco: str | None = None, com_front: bool = True) -> FastAPI:
+    """com_front=False: só a API (testes). Com o front pronto (web/dist), a rota "/{caminho}" do SPA pegaria
+    rotas criadas depois pelo teste (revisão v3, 4.2)."""
     cfg = cfg or config_mod.carregar()
     app = FastAPI(title="Fiscalização de contratos", docs_url="/api/docs" if cfg.sem_login else None,
                   redoc_url=None, openapi_url="/api/openapi.json" if cfg.sem_login else None)
@@ -50,7 +52,7 @@ def criar(cfg: config_mod.Config | None = None, url_banco: str | None = None) ->
     def saude():
         return {"ok": True}
 
-    if PASTA_FRONT.exists():   # front pronto: qualquer caminho que não é /api devolve o index.html (SPA)
+    if com_front and PASTA_FRONT.exists():   # front pronto: qualquer caminho que não é /api devolve o index.html
         app.mount("/assets", StaticFiles(directory=PASTA_FRONT / "assets"), name="assets")
 
         @app.get("/{caminho:path}", include_in_schema=False)

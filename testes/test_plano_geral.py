@@ -135,13 +135,13 @@ def test_1_4_decisao_desatualizada_nao_entra_na_glosa():
 # ------------------------------------------------------------------ 1.10  revalidar quando o YAML muda
 def test_1_10_mudar_parametro_revalida_e_comentario_nao(tmp_path):
     import shutil
-    from nucleo.parametros import PASTA_PARAMETROS, carregar
+    from nucleo.parametros import CONTRATO_PADRAO, carregar, pasta_contrato
     conn, at = _vasectomia(1213.11, com_oci=False)
     assert servico.atualizar_regras(conn, P) == 1      # primeira vez: grava a assinatura
     assert servico.atualizar_regras(conn, P) == 0
 
-    pasta = tmp_path / "parametros"
-    shutil.copytree(PASTA_PARAMETROS, pasta)
+    pasta = tmp_path / CONTRATO_PADRAO
+    shutil.copytree(pasta_contrato(CONTRATO_PADRAO), pasta)
     contrato = pasta / "contrato.yaml"
     contrato.write_text("# só um comentário novo\n" + contrato.read_text(encoding="utf-8"), encoding="utf-8")
     assert carregar(pasta).assinatura == P.assinatura

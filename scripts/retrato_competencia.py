@@ -7,7 +7,9 @@ O retrato é a base do teste de gabarito (testes/test_gabarito.py).
 Nunca grava no banco informado: trabalha sobre uma cópia temporária. Contém dados de saúde:
 guarde a pasta de destino FORA do repositório e de pastas sincronizadas (OneDrive).
 
-Uso:  python scripts/retrato_competencia.py <banco.db> <competencia mm/aaaa> <pasta de destino>
+Uso:  python scripts/retrato_competencia.py <banco.db> <competencia mm/aaaa> <pasta de destino> [--revalidar]
+      --revalidar: antes do retrato, refaz os apontamentos da CÓPIA com as regras atuais (como o teste de
+      gabarito faz). É assim que se gera uma versão nova do gabarito (revisão v3, 4.4).
 """
 from __future__ import annotations
 
@@ -34,7 +36,7 @@ TABELAS_POR_ATENDIMENTO = {
 }
 
 
-def retratar(caminho_db: Path, rotulo: str, destino: Path) -> Path:
+def retratar(caminho_db: Path, rotulo: str, destino: Path, revalidar: bool = False) -> Path:
     destino.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         copia = Path(tmp) / "copia.db"
@@ -50,6 +52,11 @@ def retratar(caminho_db: Path, rotulo: str, destino: Path) -> Path:
         if not comp:
             raise SystemExit(f"Competência {rotulo} não encontrada em {caminho_db}")
         cid = comp["id"]
+        if revalidar:   # só na cópia: o banco informado nunca é gravado
+            hist = servico._historico_efetivo(conn)
+            for a in servico.atendimentos(conn, cid):
+                if a["status"] != "nao_iniciado":
+                    servico.validar_atendimento(conn, a["id"], p, hist)
         linhas = servico.analise(conn, cid, p)
         t = servico.totais(linhas, conn, cid)
         imr = servico.calcular_imr(conn, cid, p, linhas)
@@ -100,7 +107,8 @@ def retratar(caminho_db: Path, rotulo: str, destino: Path) -> Path:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) != 3:
         raise SystemExit(__doc__)
-    pasta = retratar(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))
+    pasta = retratar(Path(args[0]), args[1], Path(args[2]), revalidar="--revalidar" in sys.argv)
     print(f"Retrato gravado em {pasta}")

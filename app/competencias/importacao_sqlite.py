@@ -5,6 +5,8 @@
 - Documento que não existe mais no contrato (ex.: e-mail do CRDF) não é copiado: é listado.
 - Totais conferidos por competência antes e depois; qualquer diferença desfaz a importação inteira.
 - Competência fechada é gravada aberta, recebe os pacientes e só no fim volta a fechada (a trava do banco).
+- Revisão v3, 1.3: o banco tem de ser do contrato pedido (meta.contrato_id); competência já importada (mesmo
+  contrato, mês e arquivo) é recusada, salvo permitir_repetida; usuários e registro podem vir do acesso.db.
 O SQLite é aberto só para leitura.
 """
 from __future__ import annotations
@@ -145,8 +147,11 @@ def _totais_pg(s: Session, comp_id: int) -> dict:
     }
 
 
-def importar(s: Session, caminho_sqlite: Path, por: str) -> Relatorio:
-    """Importa tudo do SQLite para o contrato HUEB (cadastrado a partir dos YAML se ainda não existir).
+def importar(s: Session, caminho_sqlite: Path, por: str, contrato_id: str = "055041-2025",
+             acesso_sqlite: Path | None = None, permitir_repetida: bool = False) -> Relatorio:
+    """Importa tudo do SQLite de UM contrato (cadastrado a partir dos YAML se ainda não existir).
+    contrato_id: pasta em parametros/contratos; o SQLite tem de dizer o mesmo em meta.contrato_id.
+    acesso_sqlite: o acesso.db da organização nova; dele vêm os usuários e o registro (uma vez só).
     Não confirma a transação: quem chama faz commit (o script) ou rollback (testes)."""
     rel = Relatorio()
     din = _Dinheiro(rel)
@@ -156,12 +161,21 @@ def importar(s: Session, caminho_sqlite: Path, por: str) -> Relatorio:
         if versao_banco != 10:
             raise ValueError(f"Esperava o esquema da migração 10 e o banco está na {versao_banco}.")
 
-        contrato = s.scalar(select(Contrato).where(Contrato.numero == "055041/2025")) \
-            or contratos.carregar_de_yaml(s, por)
+        meta = {r["chave"]: r["valor"] for r in _linhas(old, "SELECT chave, valor FROM meta")}
+        gravado = meta.get("contrato_id")
+        if gravado != contrato_id:
+            raise ValueError(
+                f"O banco {Path(caminho_sqlite).name} é do contrato {gravado}, não do {contrato_id}."
+                if gravado else
+                f"O banco {Path(caminho_sqlite).name} não diz de qual contrato é (meta.contrato_id). "
+                "Rode antes scripts/organizar_bancos.py.")
+        from nucleo.parametros import carregar as carregar_parametros, pasta_contrato
+        numero = str(carregar_parametros(contrato_id).contrato["numero"])
+        contrato = s.scalar(select(Contrato).where(Contrato.numero == numero)) \
+            or contratos.carregar_de_yaml(s, por, pasta_contrato(contrato_id))
         versao_param = contratos.versao_atual(s, contrato.id)
         pacote_por_codigo = {p.codigo: p for p in contrato.pacotes}
         docs_contrato = {d.codigo for d in contrato.documentos}
-        meta = {r["chave"]: r["valor"] for r in _linhas(old, "SELECT chave, valor FROM meta")}
         versao_regras_antiga = int(meta.get("versao_regras") or 0) or None
 
         # Dados do relatório do contrato (gravados no meta do SQLite)
@@ -170,7 +184,8 @@ def importar(s: Session, caminho_sqlite: Path, por: str) -> Relatorio:
             contrato.dados_relatorio = {**(contrato.dados_relatorio or {}), **rel_contrato}
 
         # Usuários (os do modo local, @modo.local, ficam de fora: só existem para desenvolvimento)
-        for u in _linhas(old, "SELECT * FROM usuario ORDER BY email"):
+        fonte_acesso = _ler(acesso_sqlite) if acesso_sqlite else old
+        for u in _linhas(fonte_acesso, "SELECT * FROM usuario ORDER BY email"):
             if u["email"].endswith("@modo.local") or s.scalar(select(Usuario).where(Usuario.email == u["email"])):
                 continue
             s.add(Usuario(email=u["email"], nome=u["nome"], papel=u["papel"], ativo=bool(u["ativo"]),
@@ -180,6 +195,12 @@ def importar(s: Session, caminho_sqlite: Path, por: str) -> Relatorio:
 
         mapa_comp, mapa_at = {}, {}
         for c in _linhas(old, "SELECT * FROM competencia ORDER BY ano, mes, id"):
+            ja = s.scalar(select(Competencia).where(
+                Competencia.contrato_id == contrato.id, Competencia.mes == c["mes"], Competencia.ano == c["ano"],
+                Competencia.arquivo_importado.is_not_distinct_from(c["arquivo_importado"])))
+            if ja and not permitir_repetida:
+                raise ValueError(f"A competência {c['rotulo']} ({c['arquivo_importado']}) já foi importada no contrato "
+                                 f"{numero}. Para importar de novo de propósito, use --permitir-repetida.")
             antes = _totais_sqlite(old, c["id"])
             comp = Competencia(
                 contrato_id=contrato.id, mes=c["mes"], ano=c["ano"], rotulo=c["rotulo"], status="aberta",
@@ -214,7 +235,10 @@ def importar(s: Session, caminho_sqlite: Path, por: str) -> Relatorio:
                     houve_complicacao=bool(a["houve_complicacao"]), houve_obito=bool(a["houve_obito"]),
                     risco_cardiologista=bool(a["risco_cardiologista"]), risco_indicou_uti=bool(a["risco_indicou_uti"]),
                     justificativa_alta_precoce=a["justificativa_alta_precoce"], itens_declarados=a["itens_declarados"],
-                    correcoes=_json(a["correcoes"], {}), observacao_base=a.get("observacao_base"),
+                    correcoes={k: v for k, v in _json(a["correcoes"], {}).items() if k != "lateralidade"},
+                    # o lado operado sai do JSON de correções (SQLite congelado) para a coluna própria (v3, 3.2)
+                    lateralidade=(_json(a["correcoes"], {}) or {}).get("lateralidade"),
+                    observacao_base=a.get("observacao_base"),
                     observacao_rascunho=a["observacao_rascunho"], observacao_final=a["observacao_final"],
                     status=a["status"], versao_regras=versao_regras_antiga,
                     versao_parametros_id=versao_param.id if versao_param else None)
@@ -241,17 +265,42 @@ def importar(s: Session, caminho_sqlite: Path, por: str) -> Relatorio:
 
         if rel.mais_de_duas_casas:
             raise ValoresComMaisDeDuasCasas(rel.mais_de_duas_casas)
-        for r in _linhas(old, "SELECT * FROM registro ORDER BY id"):
-            s.add(Registro(em=_momento(r["em"]), por=r["por"] or SEM_AUTOR, acao=r["acao"], contrato_id=contrato.id,
-                           competencia_id=mapa_comp[r["competencia_id"]].id if r["competencia_id"] in mapa_comp else None,
-                           atendimento_id=mapa_at[r["atendimento_id"]].id if r["atendimento_id"] in mapa_at else None,
-                           detalhe=r["detalhe"]))
+        if acesso_sqlite:
+            _registro_do_acesso(s, fonte_acesso, contrato, contrato_id)
+        else:
+            for r in _linhas(old, "SELECT * FROM registro ORDER BY id"):
+                s.add(Registro(em=_momento(r["em"]), por=r["por"] or SEM_AUTOR, acao=r["acao"],
+                               contrato_id=contrato.id,
+                               competencia_id=mapa_comp[r["competencia_id"]].id if r["competencia_id"] in mapa_comp
+                               else None,
+                               atendimento_id=mapa_at[r["atendimento_id"]].id if r["atendimento_id"] in mapa_at
+                               else None,
+                               detalhe=r["detalhe"]))
         s.add(Registro(por=por, acao="importou_sistema_anterior", contrato_id=contrato.id,
                        detalhe=f"{len(rel.competencias)} competência(s) de {Path(caminho_sqlite).name}"))
         s.flush()
         return rel
     finally:
         old.close()
+        if acesso_sqlite and "fonte_acesso" in locals() and fonte_acesso is not old:
+            fonte_acesso.close()
+
+
+def _registro_do_acesso(s: Session, ac, contrato: Contrato, contrato_id: str) -> None:
+    """Registro do acesso.db: as ações deste contrato (o detalhe começa com o contrato) e as gerais (entradas,
+    usuários), estas uma vez só: importar o segundo contrato não as repete."""
+    for r in _linhas(ac, "SELECT * FROM registro ORDER BY em, id"):
+        detalhe = r["detalhe"] or ""
+        do_contrato = detalhe.startswith(contrato_id)
+        if not do_contrato and r["acao"] not in ("entrou", "acesso_negado", "adicionou_usuario", "alterou_usuario"):
+            continue   # ação de outro contrato: entra na importação dele
+        em = _momento(r["em"])
+        if not do_contrato and s.scalar(select(Registro).where(
+                Registro.em == em, Registro.acao == r["acao"], Registro.por == (r["por"] or SEM_AUTOR),
+                Registro.detalhe.is_not_distinct_from(r["detalhe"]))):
+            continue
+        s.add(Registro(em=em, por=r["por"] or SEM_AUTOR, acao=r["acao"],
+                       contrato_id=contrato.id if do_contrato else None, detalhe=r["detalhe"]))
 
 
 def _preco_vigente(precos: list[PrecoItem], data_ref: date) -> Decimal:

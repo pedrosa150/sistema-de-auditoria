@@ -1,4 +1,23 @@
+import os
 import sys
+import tempfile
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# Revisão v3, 1.5: nenhum teste toca o banco real. FISCALIZACAO_DB é variável de usuário e aponta para os dados
+# de verdade. Isto roda ao carregar os testes, ANTES de qualquer fixture (inclusive as de módulo, como a do
+# gabarito do vascular, que rodam antes das fixtures por teste): o banco de acesso, onde o registro de ações é
+# gravado, fica numa pasta temporária. Os gabaritos leem o retrato pelas variáveis próprias, nunca pelo banco.
+_SESSAO = Path(tempfile.mkdtemp(prefix="fiscalizacao-testes-"))
+os.environ["FISCALIZACAO_DADOS"] = str(_SESSAO / "dados")
+os.environ["FISCALIZACAO_DB"] = str(_SESSAO / "dados" / "antigo.db")
+
+
+@pytest.fixture(autouse=True)
+def _bancos_temporarios(monkeypatch, tmp_path):
+    """Cada teste com a sua pasta de dados (isolados entre si)."""
+    monkeypatch.setenv("FISCALIZACAO_DADOS", str(tmp_path / "dados"))
+    monkeypatch.setenv("FISCALIZACAO_DB", str(tmp_path / "dados" / "antigo.db"))

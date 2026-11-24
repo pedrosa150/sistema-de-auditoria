@@ -56,7 +56,7 @@ def main(destino: Path):
             while nm in usados:
                 nm = nome()
             usados.add(nm)
-            cir = date(2026, 9, 1) + timedelta(days=random.randint(0, 29))
+            cir = date(2026, 8, 1) + timedelta(days=random.randint(0, 29))   # competência 08/2026 (regra R27)
             pre = cir - timedelta(days=random.randint(5, 40))
             alta = cir + timedelta(days=dias_int + random.choice([0, 0, 0, 1]))
             pos = None if sigtap == "04.09.04.024-0" else alta + timedelta(days=random.randint(7, 20))

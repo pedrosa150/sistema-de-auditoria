@@ -13,8 +13,24 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 os.environ.setdefault("FISCALIZACAO_SEM_LOGIN", "1")   # testes nunca usam Google
 os.environ.setdefault("FISCALIZACAO_HOST", "127.0.0.1")
+# Revisão v3, 1.5: antes de qualquer fixture (as de módulo rodam antes das por teste), os bancos do núcleo
+# apontam para uma pasta temporária. FISCALIZACAO_DB do usuário aponta para os dados reais.
+import tempfile  # noqa: E402
+
+_SESSAO = Path(tempfile.mkdtemp(prefix="fiscalizacao-testes-web-"))
+os.environ["FISCALIZACAO_DADOS"] = str(_SESSAO / "dados")
+os.environ["FISCALIZACAO_DB"] = str(_SESSAO / "dados" / "antigo.db")
 
 _contador = itertools.count()
+
+
+@pytest.fixture(autouse=True)
+def _bancos_temporarios(monkeypatch, tmp_path):
+    """Revisão v3, 1.5: os testes do web também usam o núcleo do Streamlit (importação do SQLite), que grava o
+    registro de ações no banco de acesso. FISCALIZACAO_DB é variável de usuário e aponta para os dados reais:
+    aqui as duas variáveis apontam para a pasta temporária do teste."""
+    monkeypatch.setenv("FISCALIZACAO_DADOS", str(tmp_path / "dados"))
+    monkeypatch.setenv("FISCALIZACAO_DB", str(tmp_path / "dados" / "antigo.db"))
 
 
 @pytest.fixture(scope="session")

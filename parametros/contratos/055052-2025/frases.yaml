@@ -1,0 +1,75 @@
+# Frases-padrão da coluna OBSERVAÇÕES — Contrato 055052/2025 (vascular).
+# Base: as frases do HUEB (padrão Agosto/26). {valor} é sempre preenchido pelo cálculo, nunca digitado.
+
+# Um nome por documento, usado tanto na lista "A Contratada encaminhou..." quanto nas
+# frases de glosa. genero: f ou m (concorda "encaminhada/encaminhado").
+nomes_documentos:
+  anamnese_pre: {texto: a consulta pré-operatória, genero: f}
+  pre_anestesica: {texto: a pré-anestésica, genero: f}
+  consulta_pos_1: {texto: a consulta pós-cirúrgica, genero: f}
+  risco_cirurgico: {texto: o Risco Cirúrgico, genero: m}
+  descricao_cirurgica: {texto: a descrição cirúrgica, genero: f}
+  doppler_direita: {texto: o laudo do Doppler da perna direita, genero: m}
+  doppler_esquerda: {texto: o laudo do Doppler da perna esquerda, genero: m}
+
+# Combinações que a lista "A Contratada encaminhou..." escreve de outro jeito.
+variantes_encaminhou:
+  risco_cirurgico_com_apac: o Risco Cirúrgico com a APAC
+  risco_cirurgico_sem_apac: o Risco Cirúrgico (sem APAC)
+  consultas_pos_duas: as 2 consultas pós-cirúrgicas
+  consulta_pos_1_so: a 1ª consulta pós-cirúrgica
+
+encaminhou: "- A Contratada encaminhou {lista}."
+encaminhou_apenas: "- A Contratada encaminhou apenas {lista}."
+nada_encaminhado: "- A Contratada não encaminhou os documentos dos itens do pacote."
+
+# {encaminhado}/{encaminhados} concordam com o gênero do(s) documento(s).
+glosa_um_item: "Não foi {encaminhado} {item}, gerando glosa do valor deste item ({valor})."
+glosa_varios_itens: "Não foram {encaminhados} {itens}. Como a Contratada fez a cobrança desses itens, foi gerado glosa do valor deles ({valor})."
+glosa_duplo_j: "Não foi descrito a retirada do Duplo J, gerando glosa do valor deste item ({valor})."
+glosa_irregular: "{documento} apresenta irregularidade ({motivo}), gerando glosa do valor deste item ({valor})."
+glosa_cardiologista: "O Risco Cirúrgico não foi realizado por médico com especialidade em cardiologia, gerando glosa do valor deste item ({valor})."
+glosa_ap_antes: "A segunda consulta pós-operatória é anterior ao resultado do anatomopatológico, gerando glosa do valor deste item ({valor})."
+glosa_pre_depois: "A consulta pré-operatória tem data posterior à cirurgia, gerando glosa do valor deste item ({valor})."
+# Mesmas situações, com a consulta NÃO cobrada: só observação, sem glosa (dúvida 26, Pedro 11/11/2026).
+obs_ap_antes_nao_cobrada: "- A segunda consulta pós-operatória é anterior ao resultado do anatomopatológico. Como não foi cobrada, não gera glosa."
+obs_pre_depois_nao_cobrada: "- A consulta pré-operatória tem data posterior à cirurgia. Como não foi cobrada, não gera glosa."
+glosa_excedente: "O valor cobrado é superior ao valor contratual do pacote, gerando glosa da diferença ({valor})."
+glosa_oci_vasectomia: "Foi cobrada OCI de risco cirúrgico, que não faz parte do pacote de vasectomia, gerando glosa ({valor})."
+glosa_quantidade: "{descricao}; glosa do excedente ({valor})."
+glosa_extra: "{descricao}, gerando glosa do valor ({valor})."
+# Qualquer outra decisão "glosar" (inclusive alertas que o auditor decidiu glosar).
+glosa_generica: "{regra}: {descricao}, gerando glosa ({valor})."
+
+aih_divergente: "- O número do Espelho da AIH na Planilha de Cobrança não corresponde com o do prontuário."
+dado_divergente: "- {campo} na Planilha de Cobrança não corresponde com o do prontuário."
+aih_ausente: "- A Contratada não encaminhou o Espelho da AIH, o que ocasionou glosa total do valor cobrado ({valor})."
+sisreg_ausente: "- A Contratada não encaminhou a folha de rosto do SISREG com a chave, o que ocasionou glosa total do valor cobrado ({valor})."
+doc_glosa_total: "- O {documento} não foi encaminhado ou está irregular, o que ocasionou glosa total do valor cobrado ({valor})."
+menor_idade: "- Paciente menor de 18 anos (cl. 4.3.5.3), o que ocasionou glosa total do valor cobrado ({valor})."
+# Regra R27 (todos os contratos): {data} = data da descrição cirúrgica, {competencia} = mm/aaaa cobrada.
+fora_da_competencia: "- Envio fora da competência: cirurgia realizada em {data}, o que ocasionou glosa total do valor cobrado ({valor})."
+# Regras R26 e R28 (pacotes com variante unilateral).
+glosa_unilateral: "A descrição cirúrgica comprova o procedimento em apenas um dos lados; pago como procedimento unilateral, gerando glosa da diferença ({valor})."
+nenhum_lado: "- A descrição cirúrgica não comprova o procedimento em nenhum dos lados, o que ocasionou glosa total do valor cobrado ({valor})."
+
+# Documentos gerais: uma linha por documento, recebido ou não (cliente, 13/11/2026: "como nas planilhas").
+# genero concorda "recebido/recebida".
+doc_geral_linha: "- {documento}: {situacao}."
+documentos_gerais:
+  sisreg: {texto: Folha de rosto do SISREG, genero: f}
+  aih: {texto: Espelho da AIH, genero: m}
+  tcle: {texto: TCLE, genero: m}
+  apac_risco: {texto: APAC do risco cirúrgico, genero: f}
+  evolucao_alta: {texto: Evolução médica pós-cirúrgica e prescrição de alta, genero: f}
+  doc_foto: {texto: Documento com foto, genero: m}
+  boletim_anestesico: {texto: Boletim anestésico, genero: m}
+  declaracao_obito: {texto: Declaração de óbito, genero: f}
+
+# Alertas aceitos pelo auditor, como linha informativa (cliente, 13/11/2026). {dias} e {limite} vêm do cálculo.
+alerta_autorizacao_vencida: "- Cirurgia realizada {dias} dias após a autorização do SISREG, acima da validade de {limite} dias."
+alerta_primeira_consulta: "- 1ª consulta realizada {dias} dias após a autorização do SISREG, acima do prazo do contrato ({limite} dias)."
+alerta_consulta_cirurgia: "- Cirurgia realizada {dias} dias após a consulta pré-operatória, acima do prazo do contrato ({limite} dias)."
+alerta_consulta_pos: "- Consulta pós-operatória realizada {dias} dias após a cirurgia, fora do prazo do contrato ({limite} dias)."
+alerta_exame: "- {documento} foi emitido {dias} dias após a 1ª consulta, acima do prazo do contrato ({limite} dias)."
+alerta_risco_internacao: "- O risco cirúrgico indicou internação ambulatorial ou UTI."

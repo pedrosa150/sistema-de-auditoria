@@ -15,6 +15,21 @@ from pathlib import Path
 import yaml
 
 PASTA_PARAMETROS = Path(__file__).resolve().parent.parent / "parametros"
+# Um contrato = uma pasta com pacotes.yaml, documentos.yaml, contrato.yaml e frases.yaml.
+# O nome da pasta é o identificador do contrato (número com "-" no lugar da "/").
+PASTA_CONTRATOS = PASTA_PARAMETROS / "contratos"
+CONTRATO_PADRAO = "055041-2025"   # HUEB: o primeiro contrato, usado quando nenhum é indicado
+
+
+def pasta_contrato(contrato_id: str) -> Path:
+    return PASTA_CONTRATOS / contrato_id
+
+
+def contratos_disponiveis() -> list[str]:
+    """Identificadores dos contratos cadastrados (pastas com contrato.yaml), na ordem do nome."""
+    if not PASTA_CONTRATOS.is_dir():
+        return []
+    return sorted(p.name for p in PASTA_CONTRATOS.iterdir() if (p / "contrato.yaml").is_file())
 
 STATUS_DOC = ["presente", "ausente", "irregular", "nao_se_aplica"]
 ROTULO_STATUS = {
@@ -76,10 +91,31 @@ class Pacote:
     tem_oci: bool
     itens: tuple[Item, ...]
     nome_curto: str = ""          # usado em filtros e etiquetas (sem ele, o nome)
+    # Regras que dependem do pacote (antes presas ao "pacote 1/2/3" do HUEB no código):
+    item_regra_propria: dict | None = None        # R11: {sigtap, documento} — item glosado pela própria regra
+    consulta_apos_resultado: dict | None = None   # R12: {consulta, resultado} — consulta só depois do laudo
+    # R13: {documento, dias, clausula, uteis?} — consulta pós até N dias; ou uma LISTA desses (uma por consulta pós,
+    # contrato 058167/2026). Use prazos_consulta_pos para ler.
+    prazo_consulta_pos: dict | list | None = None
+    variante_unilateral: dict | None = None       # R26/R28: {item, sigtap, descricao, valor, clausula}
+    # Palavras da coluna OBSERVAÇÃO da planilha que declaram a cobrança de um item: sigtap -> [palavras]
+    palavras_itens: dict = field(default_factory=dict)
+    # Códigos e documento que as regras usam (revisão v3, 2.2). Os padrões são os da SES/DF (HUEB e vascular).
+    item_consulta: str = "03.01.01.007-2"          # consulta especializada (R12, R14, tela de itens, OBSERVAÇÃO)
+    item_oci: str = "09.02.01.001-8"               # OCI de risco cirúrgico (R09, R10)
+    documento_consulta_pre: str = "anamnese_pre"   # consulta pré-operatória (R14)
 
     @property
     def curto(self) -> str:
         return self.nome_curto or self.nome
+
+    @property
+    def prazos_consulta_pos(self) -> list[dict]:
+        """Prazos das consultas pós (R13), sempre como lista. Um prazo só (HUEB, vascular) = lista de um."""
+        cfg = self.prazo_consulta_pos
+        if not cfg:
+            return []
+        return list(cfg) if isinstance(cfg, list) else [cfg]
 
     @property
     def qtd_itens(self) -> int:
@@ -96,6 +132,15 @@ class Pacote:
 
     def valor_contratual(self, data_ref: date | None = None) -> float:
         return round(sum(i.qtd_prevista * i.valor(data_ref) for i in self.itens), 2)
+
+    def documentos_dos_itens(self) -> list[str]:
+        """Documentos que comprovam os itens do pacote, na ordem dos itens."""
+        return [d for it in self.itens for d in it.documentos]
+
+    def consulta_pos_final(self) -> str:
+        """Documento da última consulta pós-operatória prevista (a 2ª, quando o pacote tem duas)."""
+        docs = self.documentos_dos_itens()
+        return "consulta_pos_2" if "consulta_pos_2" in docs else "consulta_pos_1"
 
 
 @dataclass(frozen=True)
@@ -125,6 +170,24 @@ class Parametros:
     # Impressão digital do conteúdo dos YAML (plano geral 1.10): muda quando um preço, prazo, efeito ou
     # frase muda; não muda com comentários ou quebras de linha. Usada por servico.atualizar_regras.
     assinatura: str = ""
+    contrato_id: str = ""
+    # contrato.yaml, seção "regras": desligadas (lista), clausulas / nomes / textos por código de regra
+    regras: dict = field(default_factory=dict)
+    pasta: Path | None = None
+
+    def regra_ligada(self, codigo: str) -> bool:
+        return codigo not in (self.regras.get("desligadas") or [])
+
+    def clausula(self, codigo: str, padrao: str) -> str:
+        return (self.regras.get("clausulas") or {}).get(codigo, padrao)
+
+    def texto_regra(self, codigo: str, padrao: str) -> str:
+        return (self.regras.get("textos") or {}).get(codigo, padrao)
+
+    @property
+    def rotulo_contrato(self) -> str:
+        """"Hospital HUEB · Urologia": como o contrato aparece no topo da tela e na escolha de contrato."""
+        return f"{self.contrato.get('hospital_curto') or self.contrato.get('hospital', '')} · "                f"{(self.contrato.get('especialidade') or '').capitalize()}"
 
     def pacote_por_sigtap(self, sigtap: str) -> Pacote | None:
         sigtap = (sigtap or "").strip()
@@ -148,14 +211,19 @@ def _data(txt) -> date | None:
     return date.fromisoformat(str(txt))
 
 
-def _ler(nome: str, pasta: Path | None = None) -> dict:
-    with open((pasta or PASTA_PARAMETROS) / nome, encoding="utf-8") as f:
+def _ler(nome: str, pasta: Path) -> dict:
+    with open(pasta / nome, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
-def carregar(pasta: Path | None = None) -> Parametros:
-    """Lê os YAML da pasta indicada (padrão: parametros/) sem alterar o padrão global."""
-    pasta = Path(pasta) if pasta else None
+def carregar(pasta: Path | str | None = None) -> Parametros:
+    """Lê os YAML de um contrato. pasta: a pasta do contrato, ou o identificador dele ("055052-2025");
+    sem nada, o contrato padrão (HUEB). Não altera nenhum padrão global."""
+    if pasta is None:
+        pasta = pasta_contrato(CONTRATO_PADRAO)
+    elif isinstance(pasta, str) and not Path(pasta).is_dir():
+        pasta = pasta_contrato(pasta)
+    pasta = Path(pasta)
     pac_raw = _ler("pacotes.yaml", pasta)
     doc_raw = _ler("documentos.yaml", pasta)
     con_raw = _ler("contrato.yaml", pasta)
@@ -183,6 +251,12 @@ def carregar(pasta: Path | None = None) -> Parametros:
             qtd_anual=int(p["qtd_anual"]), internacao_minima_h=int(p["internacao_minima_h"]),
             clausula_internacao=p["clausula_internacao"], tem_oci=bool(p["tem_oci"]), itens=itens,
             nome_curto=p.get("nome_curto", ""),
+            item_regra_propria=p.get("item_regra_propria"),
+            consulta_apos_resultado=p.get("consulta_apos_resultado"),
+            prazo_consulta_pos=p.get("prazo_consulta_pos"),
+            variante_unilateral=p.get("variante_unilateral"),
+            palavras_itens=dict(p.get("palavras_itens") or {}),
+            **{k: str(p[k]) for k in ("item_consulta", "item_oci", "documento_consulta_pre") if p.get(k)},
         )
 
     documentos = {}
@@ -203,6 +277,9 @@ def carregar(pasta: Path | None = None) -> Parametros:
         frases=frases,
         assinatura=hashlib.sha256(json.dumps([pac_raw, doc_raw, con_raw, frases], sort_keys=True, default=str,
                                              ensure_ascii=False).encode("utf-8")).hexdigest()[:16],
+        contrato_id=pasta.name,
+        regras=dict(con_raw.get("regras") or {}),
+        pasta=pasta,
     )
 
 

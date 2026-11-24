@@ -1,0 +1,91 @@
+# Contrato 058167/2026 — Hospital HUEB (Hospital Jardim Botânico), Cirurgia Ginecológica (histerectomias).
+# Cabeçalho das saídas, prazos, regras e IMR. Origem: docs/plano_contrato_ginecologia.md (respostas do Pedro,
+# 24/11/2026). A contratada é a mesma do contrato 055041/2025 (urologia): o nome "HUEB - Ginecologia" separa os dois.
+
+contrato:
+  numero: "058167/2026"
+  hospital: HOSPITAL HUEB LTDA (HOSPITAL JARDIM BOTÂNICO)
+  hospital_curto: HUEB - Ginecologia
+  prefixo_arquivos: HUEB-Ginecologia   # nome dos arquivos de saída: HUEB-Ginecologia_10-2026_analise.xlsx
+  especialidade: CIRURGIA GINECOLÓGICA
+  linha_edital: "Edital de Credenciamento nº 05/2026 - Contrato Nº 058167/2026"
+  # cl. 5.1: pacotes R$ 6.693.746,63 + 10% de contingência R$ 669.374,66
+  valor_total_cl_5_1: 7363121.29
+
+prazos:
+  autorizacao_validade_dias: 90        # R02: o contrato não tem a cláusula; mantida como alerta (Pedro, 24/11/2026)
+  encaminhamento_consulta_dias: 15     # R15: 1ª consulta até 15 dias corridos do encaminhamento (cl. 4.5.27.2.1)
+  # R15: cirurgia até 15 DIAS ÚTEIS contados da conclusão do pré-operatório = liberação do risco cirúrgico
+  # (cl. 4.5.27.2.4). Dias úteis: parametros/feriados.yaml ("todos os feriados", Pedro, 24/11/2026).
+  consulta_cirurgia_dias: 15
+  consulta_cirurgia_uteis: true
+  cirurgia_inicio_documento: risco_cirurgico
+  idade_minima: 18                     # R03: pacientes adultas (cl. 4.5.35.1)
+
+regras:
+  # OCI em todos os pacotes (R09 sem efeito), sem duplo J, internação de 48h incluída e não mínima (cl. 4.5.12),
+  # sem TC/USG prévia, sem variante unilateral.
+  desligadas: [R09, R11, R16, R19, R26, R28]
+  # Itens cobrados fora do pacote (R18), sempre com justificativa:
+  tipos_extras:
+    exame: Exame complementar               # cl. 4.5.11.6 e 4.5.20 (deve constar na descrição cirúrgica)
+    complicacao: Complicação/intercorrência # cl. 4.5.17 (tabela SIGTAP, com comprovação)
+    uti: Diária de UTI                      # cl. 4.5.16 (Deliberação 17/2022)
+    diaria: Diária além de 48h              # cl. 4.5.12 (SIGTAP 08.02.01.034-2; justificativa = relatório médico)
+  nomes:
+    R13: Consulta pós fora do prazo
+    R15: Prazos de atendimento
+  # Cláusulas do contrato 058167/2026 (PDF SEI 214615036).
+  clausulas:
+    R01: cl. 4.5.26.3; 4.5.36.1; 7.2.2 V; 7.3.1 a     # demanda só pelo SISREG; paciente não regulado
+    R02: prática (contrato sem cláusula de validade da autorização)
+    R03: cl. 4.5.35.1
+    R04: cl. 7.2.2 VI                                  # cobrança de valores indevidos
+    R05: cl. 7.2.2 I a III                             # sem comprovante de consulta, exame ou cirurgia (+ base do item)
+    R06: cl. 7.2.2 I a III; 4.5.29.2
+    R07: cl. 7.2.2 IV; 4.5.18; 4.5.28.2                # item não previsto; retorno não paga consulta extra
+    R08: cl. 5.1; 7.2.2 VI
+    R10: cl. 4.5.11.2; 4.5.15                          # risco por cardiologista, laudo obrigatório
+    R14: cl. 4.5.27.2
+    R15: cl. 4.5.27.2.1 e 4.5.27.2.4
+    R17: cl. 7.4.3.2
+    R18: cl. 4.5.11.6, 4.5.12, 4.5.16, 4.5.17 e 4.5.20
+    R20: cl. 4.5.13
+    R23: cl. 11.2.3 + prática
+    R27: cl. 7.4.2                                     # pagamento por competência
+
+imr:
+  - id: 1
+    nome: Tempo médio entre a consulta de indicação e a cirurgia
+    nome_relatorio: Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia
+    meta_relatorio: "≤ 30 Dias"
+    meta: "≤ 30 dias"
+    limite: 30
+    desconto: 0.04
+  - id: 2
+    nome: Reclamações na ouvidoria
+    nome_relatorio: Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal
+    meta_relatorio: "≤ 3%"
+    meta: "≤ 3%"
+    limite: 3
+    desconto: 0.03
+  - id: 3
+    nome: Consultas pós-operatórias realizadas
+    nome_relatorio: Percentual de consultas pós-operatórias efetivamente realizadas em relação às previstas
+    meta_relatorio: "100%"
+    meta: "100%"
+    # Base: só as consultas pós (2 por paciente), não os itens do pacote (cl. 7.1.3). Não comparecimento ou recusa
+    # com justificativa comprovada sai da conta (nota **; Pedro, 24/11/2026).
+    base: consultas_pos
+    documentos: [consulta_pos_1, consulta_pos_2]
+    # acima de 79% e abaixo de 100% → 1%; 79% ou menos → 2% (como no HUEB; Pedro, 24/11/2026)
+    faixa_intermediaria_minimo: 79
+    desconto_intermediario: 0.01
+    desconto_baixo: 0.02
+  - id: 4
+    nome: Complicações e/ou infecções
+    nome_relatorio: Percentual de complicações e infecções
+    meta_relatorio: "≤ 10%"
+    meta: "≤ 10%"
+    limite: 10
+    desconto: 0.05
