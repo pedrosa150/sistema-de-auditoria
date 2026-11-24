@@ -194,6 +194,18 @@ def test_ginecologia_carrega_com_4_pacotes_e_diaria_extra(s):
     s.flush()
 
 
+def test_hueb_vascular_carrega_ao_lado_do_hc_ceilandia(s):
+    """Contrato 055047/2025 (docs/plano_contrato_vascular_hueb.md): mesmo pacote do HC Ceilândia, contrato próprio."""
+    from nucleo.parametros import pasta_contrato
+    hc = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))
+    v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055047-2025"))
+    assert v.numero == "055047/2025" and v.pasta_parametros == "055047-2025" and v.id != hc.id
+    assert v.hospital == "HOSPITAL HUEB LTDA" and v.valor_total_clausula == Decimal("4400599.74")
+    assert v.tipos_extras == ["exame", "complicacao", "uti"]
+    (pac,) = v.pacotes
+    assert pac.valor_total == Decimal("3442.81") and pac.qtd_anual == 1162
+
+
 def test_v3_3_2_lado_operado_em_coluna_propria(s):
     from nucleo.parametros import pasta_contrato
     v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))

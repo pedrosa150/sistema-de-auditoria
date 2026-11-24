@@ -16,7 +16,7 @@ os.environ["FISCALIZACAO_DADOS"] = str(_SESSAO / "dados")
 os.environ["FISCALIZACAO_DB"] = str(_SESSAO / "dados" / "antigo.db")
 
 
-VARIAVEIS_GABARITO = ("FISCALIZACAO_GABARITO", "FISCALIZACAO_GABARITO_VASCULAR")
+VARIAVEIS_GABARITO = ("FISCALIZACAO_GABARITO", "FISCALIZACAO_GABARITO_VASCULAR", "FISCALIZACAO_GABARITO_VASCULAR_HUEB")
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
@@ -25,7 +25,8 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     if faltam:
         terminalreporter.write_sep("!", "GABARITOS NÃO CONFERIDOS", red=True, bold=True)
         terminalreporter.write_line(f"Faltam as variáveis: {', '.join(faltam)}. Os meses auditados à mão (Julho/26 do "
-                                    "HUEB e Setembro/26 do vascular) não foram comparados.", red=True, bold=True)
+                                    "HUEB Urologia, Setembro/26 do HC Ceilândia e Junho/26 do HUEB Vascular) não "
+                                    "foram comparados.", red=True, bold=True)
         terminalreporter.write_line("Rode o comando oficial: powershell -ExecutionPolicy Bypass -File scripts\\testar.ps1",
                                     red=True, bold=True)
 
