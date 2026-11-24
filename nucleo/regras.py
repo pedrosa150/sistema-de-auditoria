@@ -412,12 +412,21 @@ def r13_consulta_pos_prazo(caso: Caso, ctx: Contexto):
     return out
 
 
+def data_da_cirurgia(caso: Caso) -> tuple[date | None, str]:
+    """(data, origem) da cirurgia para a R14 (Pedro, 24/11/2026; revisão v4, 1.3): a data da descrição cirúrgica
+    (checklist); sem ela, a admissão. Nunca a autorização do SISREG, que não é data de cirurgia."""
+    if caso.at.get("data_cirurgia"):
+        return caso.at["data_cirurgia"], "descrição cirúrgica"
+    return caso.at.get("data_admissao"), "admissão"
+
+
 def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
-    pre, cir = caso.at.get("data_consulta_pre"), caso.at.get("data_admissao")
+    pre = caso.at.get("data_consulta_pre")
+    cir, origem = data_da_cirurgia(caso)
     doc_pre = caso.pacote.documento_consulta_pre
     if not (pre and cir and pre > cir and caso.presente(doc_pre)):
         return []
-    msg = f"Consulta pré-op ({pre:%d/%m/%Y}) posterior à cirurgia ({cir:%d/%m/%Y})."
+    msg = f"Consulta pré-op ({pre:%d/%m/%Y}) posterior à cirurgia ({cir:%d/%m/%Y}, {origem})."
     if not _consulta_cobrada(caso, doc_pre):
         return [Apontamento("R14", "observacao", msg[:-1] + "; consulta não cobrada, sem glosa.",
                             _cl(ctx, "R14"), detalhe="nao_cobrada", docs=[doc_pre])]

@@ -16,6 +16,20 @@ os.environ["FISCALIZACAO_DADOS"] = str(_SESSAO / "dados")
 os.environ["FISCALIZACAO_DB"] = str(_SESSAO / "dados" / "antigo.db")
 
 
+VARIAVEIS_GABARITO = ("FISCALIZACAO_GABARITO", "FISCALIZACAO_GABARITO_VASCULAR")
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    """Revisão v4, 2.2: `pytest testes` direto pula os gabaritos e fica verde. Avisa em destaque no fim."""
+    faltam = [v for v in VARIAVEIS_GABARITO if not os.environ.get(v)]
+    if faltam:
+        terminalreporter.write_sep("!", "GABARITOS NÃO CONFERIDOS", red=True, bold=True)
+        terminalreporter.write_line(f"Faltam as variáveis: {', '.join(faltam)}. Os meses auditados à mão (Julho/26 do "
+                                    "HUEB e Setembro/26 do vascular) não foram comparados.", red=True, bold=True)
+        terminalreporter.write_line("Rode o comando oficial: powershell -ExecutionPolicy Bypass -File scripts\\testar.ps1",
+                                    red=True, bold=True)
+
+
 @pytest.fixture(autouse=True)
 def _bancos_temporarios(monkeypatch, tmp_path):
     """Cada teste com a sua pasta de dados (isolados entre si)."""

@@ -15,7 +15,8 @@ from nucleo.calculo import CAMPOS_CORRIGIVEIS, iniciais, para_data
 from nucleo.cobranca import linhas_do_pacote
 from nucleo.regras import EFEITOS, LADOS, Contexto, conta_do_cobrado, nome_regra, tipos_extras
 from nucleo import acesso
-from ui_comum import aviso_fechada, brl, cabecalho, competencia_ativa, conexao, mensagem, params, por, secao, tag
+from ui_comum import (aviso_fechada, brl, cabecalho, competencia_ativa, conexao, conexao_acesso, mensagem, params, por,
+                      secao, tag)
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -488,7 +489,8 @@ if salvar or concluir or concluir_prox:
             if (texto != at["observacao_final"] or not at["observacao_base"] or revisado) else at["observacao_base"]),
     })
     acesso.registrar(conn, por(), "salvou_conferencia" if status == "em_conferencia" else "concluiu_conferencia",
-                     competencia_id=cid, atendimento_id=at_id, detalhe=servico.STATUS_ATEND[status])
+                     competencia_id=cid, atendimento_id=at_id, detalhe=servico.STATUS_ATEND[status],
+                     conn_acesso=conexao_acesso())
     aps = servico.validar_atendimento(conn, at_id, P)
     # duplicidade: revalida quem tinha ou passou a ter a mesma chave SISREG ou AIH (plano M5)
     servico.revalidar_duplicados(conn, at_id, chaves_antes, P)

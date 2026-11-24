@@ -216,6 +216,19 @@ def _ler(nome: str, pasta: Path) -> dict:
         return yaml.safe_load(f)
 
 
+ARQUIVO_FERIADOS = PASTA_PARAMETROS / "feriados.yaml"   # comum a todos os contratos (nucleo/calendario.py)
+
+
+def _feriados_raw() -> dict:
+    """Conteúdo de parametros/feriados.yaml (vazio se o arquivo não existir)."""
+    if not ARQUIVO_FERIADOS.is_file():
+        return {}
+    cru = _ler(ARQUIVO_FERIADOS.name, ARQUIVO_FERIADOS.parent) or {}
+    # Data sem aspas no YAML (2026-12-24: véspera) vira date: chaves sempre em texto (assinatura em JSON, calendário)
+    return {secao: ({str(k): v for k, v in itens.items()} if isinstance(itens, dict) else itens)
+            for secao, itens in cru.items()}
+
+
 def carregar(pasta: Path | str | None = None) -> Parametros:
     """Lê os YAML de um contrato. pasta: a pasta do contrato, ou o identificador dele ("055052-2025");
     sem nada, o contrato padrão (HUEB). Não altera nenhum padrão global."""
@@ -275,8 +288,10 @@ def carregar(pasta: Path | str | None = None) -> Parametros:
         prazos=con_raw["prazos"],
         imr={i["id"]: i for i in con_raw["imr"]},
         frases=frases,
-        assinatura=hashlib.sha256(json.dumps([pac_raw, doc_raw, con_raw, frases], sort_keys=True, default=str,
-                                             ensure_ascii=False).encode("utf-8")).hexdigest()[:16],
+        # feriados.yaml entra na assinatura de todos os contratos (revisão v4, 1.2): feriado novo revalida os prazos
+        # em dias úteis das competências abertas.
+        assinatura=hashlib.sha256(json.dumps([pac_raw, doc_raw, con_raw, frases, _feriados_raw()], sort_keys=True,
+                                             default=str, ensure_ascii=False).encode("utf-8")).hexdigest()[:16],
         contrato_id=pasta.name,
         regras=dict(con_raw.get("regras") or {}),
         pasta=pasta,

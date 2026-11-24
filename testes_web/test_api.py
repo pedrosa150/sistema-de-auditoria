@@ -69,6 +69,16 @@ def test_sem_segredo_de_sessao_fora_do_modo_local_nao_sobe(monkeypatch):
         config_mod.carregar()
 
 
+def test_v4_0_1_segredo_de_sessao_curto_nao_sobe(monkeypatch):
+    monkeypatch.delenv("FISCALIZACAO_SEM_LOGIN", raising=False)
+    monkeypatch.setenv("FISCALIZACAO_SESSAO", "curto-demais")
+    with pytest.raises(RuntimeError, match="curto demais") as e:
+        config_mod.carregar()
+    assert "curto-demais" not in str(e.value)          # o valor do segredo nunca aparece na mensagem
+    monkeypatch.setenv("FISCALIZACAO_SESSAO", "a" * 64)
+    assert config_mod.carregar().segredo_sessao == "a" * 64
+
+
 def test_modo_local_entra_como_admin_e_troca_papel(local):
     r = local.get("/api/sessao").json()
     assert r["modo_local"] and r["usuario"]["papel"] == "admin"

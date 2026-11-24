@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 from . import acesso
 from . import imr as imr_mod
@@ -294,7 +295,9 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 # 8 = contrato 058167/2026 (ginecologia): R13 com um prazo por consulta pós, prazos em dias úteis
 #     (parametros/feriados.yaml), R15 com a cirurgia contada da liberação do risco, IMR 3 por consultas pós
 #     (24/11/2026). Os outros contratos não mudam de resultado (gabaritos).
-VERSAO_REGRAS = 8
+# 9 = revisão v4 (24/11/2026): R14 compara a consulta pré com a data da cirurgia da descrição cirúrgica (sem ela, a
+#     admissão; nunca a autorização); feriados.yaml na assinatura dos parâmetros.
+VERSAO_REGRAS = 9
 
 
 def assinatura_regras(p: Parametros) -> str:
@@ -551,9 +554,12 @@ def excluir_competencia(conn, comp_id: int, por: str | None = None):
         acesso.exigir(conn, por, "excluir_competencia")
     exigir_aberta(conn, comp_id)
     c = competencia(conn, comp_id)
-    if c:
-        acesso.registrar(conn, por, "excluiu_competencia", competencia_id=comp_id, detalhe=f"Competência {c['rotulo']}")
     destino = banco.backup(conn, sufixo=f"_{c['rotulo'].replace('/', '-')}_antes_de_excluir") if c else None
     with conn:
         conn.execute("DELETE FROM competencia WHERE id=?", (comp_id,))
+    if c:
+        # revisão v4, 1.4: só depois do backup e do DELETE (backup que falha não deixa registro de exclusão).
+        # A competência já não existe: o rótulo e o backup vão no detalhe.
+        acesso.registrar(conn, por, "excluiu_competencia",
+                         detalhe=f"Competência {c['rotulo']} · backup {Path(destino).name if destino else '-'}")
     return destino

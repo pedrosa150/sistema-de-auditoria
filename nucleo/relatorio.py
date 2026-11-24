@@ -185,6 +185,8 @@ class Dados:
     rascunho: bool = False
     # Colunas "Indicador" e "Meta" da tabela do IMR, do contrato.yaml de cada contrato (revisão v3, 2.3)
     imr_tabela: dict = field(default_factory=dict)
+    # Base do IMR 3 no contrato (contrato.yaml): None = itens do pacote; "consultas_pos" = consultas pós (revisão v4, 1.1)
+    imr3_base: str | None = None
 
 
 def _p(textos: list[str]) -> str:
@@ -244,6 +246,8 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
             parcial = ind.id == 3 and ind.resultado > 0 and ind.desconto < 0.02
             situacao = "Parcialmente conforme" if parcial else "Não conforme"
             chave = f"imr{ind.id}_desconto"
+        if ind.id == 3 and d.imr3_base == "consultas_pos":
+            chave = chave.replace("imr3_", "imr3_consultas_")   # o parágrafo fala de consultas, não de itens
         resultado = (f"{ind.resultado:.2f}".replace(".", ",") if ind.unidade == "dias"
                      else pct(ind.resultado, ja_percentual=True))
         valores = {"resultado": resultado, "numerador": f"{ind.numerador:g}", "denominador": f"{ind.denominador:g}",
@@ -363,7 +367,8 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
     imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
                   for i, cfg in p.imr.items()}
     return Dados(competencia=comp, contrato=contrato, pacientes=pacientes, entendimentos=entend, imr=imr,
-                 cobrado=t.cobrado, glosado=t.glosado, rascunho=rascunho, imr_tabela=imr_tabela)
+                 cobrado=t.cobrado, glosado=t.glosado, rascunho=rascunho, imr_tabela=imr_tabela,
+                 imr3_base=(p.imr.get(3) or {}).get("base"))
 
 
 # Só para a prévia na tela (imita os estilos do SEI). Fica restrito ao quadro .rel-previa; não vai no texto copiado.
