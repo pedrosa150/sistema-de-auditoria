@@ -19,6 +19,7 @@ Cada contrato tem o seu banco; usuários, login e o registro de todas as ações
 C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   acesso.db                                 usuários, login e registro (o detalhe começa com o contrato)
   contratos\055041-2025\fiscalizacao.db     HUEB Urologia      (+ backups\ na mesma pasta)
+  contratos\055047-2025\fiscalizacao.db     HUEB Vascular      (+ backups\)
   contratos\055052-2025\fiscalizacao.db     HC Ceilândia       (+ backups\)
   contratos\058167-2026\fiscalizacao.db     HUEB Ginecologia   (+ backups\)
 C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesma organização
@@ -54,7 +55,9 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
 se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
 
 - `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
-- `FISCALIZACAO_GABARITO_VASCULAR` = a planilha de análise do vascular (Setembro/26).
+- `FISCALIZACAO_GABARITO_VASCULAR` = a planilha de análise do vascular (Setembro/26);
+- `FISCALIZACAO_GABARITO_VASCULAR_HUEB` = `...\fiscalizacao-dados\gabarito\hueb-vascular\junho-2026` (HUEB Vascular,
+  Junho/26: entrada real + análise dos auditores).
 
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
@@ -176,6 +179,10 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   feriados de `parametros/feriados.yaml`. IMR 3 = consultas pós realizadas ÷ previstas (consulta não realizada com
   justificativa comprovada, marcada "não se aplica" na conferência, sai da conta). R12 glosa como no HUEB. Checklist do
   HUEB sem OPME, com o comprovante de fechamento da chave (observação; o sobrestado foi cancelado).
+- **Contrato 055047/2025 — HUEB - Vascular (Pedro, 24/11/2026; `docs/plano_contrato_vascular_hueb.md`):** mesmo
+  Edital 04/2025 e mesmo texto do HC Ceilândia (055052/2025): parâmetros copiados, só mudam cabeçalho, 1.162
+  pacientes/ano, R$ 4.400.599,74 e preços desde 19/08/2025. IMR 3 abaixo de 85% → 2% e unilateral como no HC
+  Ceilândia. Gabarito Junho/26 (entrada real): 27 pacientes, R$ 88.626,35, glosa zero, IMR 3 79,89% → 2%.
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da

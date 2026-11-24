@@ -55,7 +55,7 @@ def glosa_proposta(c, p=V):
 
 # ------------------------------------------------------------------ parâmetros
 def test_contratos_cadastrados():
-    assert contratos_disponiveis()[:2] == ["055041-2025", "055052-2025"]   # + 058167/2026 (ginecologia)
+    assert {"055041-2025", "055052-2025"} <= set(contratos_disponiveis())   # + HUEB Vascular e Ginecologia
     assert H.contrato_id == CONTRATO_PADRAO and V.contrato_id == "055052-2025"
     assert V.contrato["numero"] == "055052/2025"
 
