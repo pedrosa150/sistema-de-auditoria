@@ -59,6 +59,23 @@ def dias_consulta_cirurgia(caso: Caso) -> int | None:
     return max(0, (cir - pre).days)  # dúvida 12: consulta posterior à cirurgia conta como 0
 
 
+def consultas_pos(casos: list[Caso], cfg: dict) -> tuple[int, int]:
+    """(realizadas, previstas) das consultas pós (IMR 3 do contrato 058167/2026, cl. 7.1.3).
+    Prevista = consulta pós do pacote; realizada = documento recebido (Caso.presente). Não comparecimento
+    ou recusa com justificativa comprovada (documento marcado "não se aplica" na conferência) sai da conta
+    (nota ** da cl. 7.1.3; Pedro, 24/11/2026)."""
+    docs = cfg.get("documentos") or ["consulta_pos_1", "consulta_pos_2"]
+    feitas = previstas = 0
+    for c in casos:
+        do_pacote = c.pacote.documentos_dos_itens()
+        for d in docs:
+            if d not in do_pacote or c.status(d) == "nao_se_aplica":
+                continue
+            previstas += 1
+            feitas += c.presente(d)          # mesmo critério do IMR 3 por itens (calculo_base.presentes)
+    return feitas, previstas
+
+
 def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros) -> ResultadoIMR:
     cfg = p.imr
     n = len(casos)
@@ -79,9 +96,14 @@ def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros
                    0.0 if ok2 else cfg[2]["desconto"],
                    f"{reclamacoes} reclamações ÷ {n} cirurgias × 100 = {pct2:.2f}%")
 
-    # IMR 3 — itens executados
-    exec_ = sum(itens_realizados(c) for c in casos)
-    prev = sum(c.pacote.qtd_itens for c in casos)
+    # IMR 3 — itens executados (HUEB, vascular) ou consultas pós realizadas (058167/2026, contrato.yaml base)
+    if cfg[3].get("base") == "consultas_pos":
+        exec_, prev = consultas_pos(casos, cfg[3])
+        texto3 = "consultas pós realizadas ÷ {prev} previstas"
+    else:
+        exec_ = sum(itens_realizados(c) for c in casos)
+        prev = sum(c.pacote.qtd_itens for c in casos)
+        texto3 = "itens executados ÷ {prev} previstos"
     pct3 = round(exec_ / prev * 100, 2) if prev else 100.0
     if pct3 >= 100:
         d3 = 0.0
@@ -92,7 +114,7 @@ def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros
     else:
         d3 = cfg[3]["desconto_baixo"]
     i3 = Indicador(3, cfg[3]["nome"], cfg[3]["meta"], exec_, prev, pct3, "%", d3 == 0, d3,
-                   f"{exec_} itens executados ÷ {prev} previstos × 100 = {pct3:.2f}%")
+                   f"{exec_} {texto3.format(prev=prev)} × 100 = {pct3:.2f}%")
 
     # IMR 4 — complicações
     comp = sum(1 for c in casos if c.at.get("houve_complicacao"))

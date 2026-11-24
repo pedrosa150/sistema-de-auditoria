@@ -94,7 +94,9 @@ class Pacote:
     # Regras que dependem do pacote (antes presas ao "pacote 1/2/3" do HUEB no código):
     item_regra_propria: dict | None = None        # R11: {sigtap, documento} — item glosado pela própria regra
     consulta_apos_resultado: dict | None = None   # R12: {consulta, resultado} — consulta só depois do laudo
-    prazo_consulta_pos: dict | None = None        # R13: {documento, dias, clausula} — consulta pós até N dias
+    # R13: {documento, dias, clausula, uteis?} — consulta pós até N dias; ou uma LISTA desses (uma por consulta pós,
+    # contrato 058167/2026). Use prazos_consulta_pos para ler.
+    prazo_consulta_pos: dict | list | None = None
     variante_unilateral: dict | None = None       # R26/R28: {item, sigtap, descricao, valor, clausula}
     # Palavras da coluna OBSERVAÇÃO da planilha que declaram a cobrança de um item: sigtap -> [palavras]
     palavras_itens: dict = field(default_factory=dict)
@@ -106,6 +108,14 @@ class Pacote:
     @property
     def curto(self) -> str:
         return self.nome_curto or self.nome
+
+    @property
+    def prazos_consulta_pos(self) -> list[dict]:
+        """Prazos das consultas pós (R13), sempre como lista. Um prazo só (HUEB, vascular) = lista de um."""
+        cfg = self.prazo_consulta_pos
+        if not cfg:
+            return []
+        return list(cfg) if isinstance(cfg, list) else [cfg]
 
     @property
     def qtd_itens(self) -> int:

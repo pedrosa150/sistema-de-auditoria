@@ -215,8 +215,19 @@ def frase_alerta(a: Apontamento, caso: Caso, p: Parametros) -> str | None:
         return f["alerta_autorizacao_vencida"].format(
             dias=dias(at.get("data_autorizacao"), at.get("data_admissao")),
             limite=p.prazos["autorizacao_validade_dias"])
+    if a.regra == "R13" and len(caso.pacote.prazos_consulta_pos) > 1:
+        # 058167/2026: um prazo por consulta pós (1ª em dias úteis); o detalhe diz qual consulta
+        from .regras import prazo_consulta_pos
+        cfg = next((c for c in caso.pacote.prazos_consulta_pos if c["documento"] == a.detalhe), None)
+        if cfg is None:
+            return None
+        d, lim, unid = prazo_consulta_pos(caso, cfg)
+        nome = "2ª consulta pós-operatória" if cfg["documento"] == "consulta_pos_2" else "1ª consulta pós-operatória"
+        return f.get("alerta_consulta_pos_n", "- {consulta} realizada {dias} {unidade} após a cirurgia, fora do "
+                                              "prazo do contrato ({limite} {unidade}).").format(
+            consulta=nome, dias=d, limite=lim, unidade=unid)
     if a.regra == "R13" and caso.pacote.prazo_consulta_pos:
-        cfg = caso.pacote.prazo_consulta_pos
+        cfg = caso.pacote.prazos_consulta_pos[0]
         return f["alerta_consulta_pos"].format(
             dias=dias(at.get("data_admissao"), at.get(DATA_DO_DOCUMENTO.get(cfg["documento"], "data_consulta_pos_1"))),
             limite=cfg["dias"])
@@ -224,6 +235,13 @@ def frase_alerta(a: Apontamento, caso: Caso, p: Parametros) -> str | None:
         return f["alerta_primeira_consulta"].format(
             dias=dias(at.get("data_autorizacao"), at.get("data_consulta_pre")),
             limite=p.prazos["encaminhamento_consulta_dias"])
+    if a.regra == "R15" and a.detalhe == "cir" and p.prazos.get("cirurgia_inicio_documento"):
+        # 058167/2026: dias úteis desde a liberação do risco cirúrgico (cl. 4.5.27.2.4)
+        from .regras import prazo_cirurgia
+        d, lim, unid, doc = prazo_cirurgia(caso, p)
+        return f.get("alerta_risco_cirurgia", "- Cirurgia realizada {dias} {unidade} após {documento}, acima do "
+                                              "prazo do contrato ({limite} {unidade}).").format(
+            dias=d, limite=lim, unidade=unid, documento=_nome(p, doc)[0])
     if a.regra == "R15" and a.detalhe == "cir":
         return f["alerta_consulta_cirurgia"].format(
             dias=dias(at.get("data_consulta_pre"), at.get("data_admissao")), limite=p.prazos["consulta_cirurgia_dias"])

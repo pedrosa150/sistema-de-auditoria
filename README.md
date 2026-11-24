@@ -155,6 +155,12 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
 - **R22 e a descrição cirúrgica (Pedro, 16/11/2026):** a data da descrição NÃO entra nas datas impossíveis (R22
   como era antes da revisão v3). A R27 não glosa quando a descrição está no futuro, antes da admissão ou depois da alta.
 - **Admissão vazia (cliente, 16/11/2026):** vale a data da autorização do SISREG nas datas impossíveis e nos prazos.
+- **Contrato 058167/2026 — HUEB - Ginecologia (Pedro, 24/11/2026; `docs/plano_contrato_ginecologia.md`):** 4 pacotes
+  de histerectomia com os mesmos itens (OCI, 4 consultas, USG transvaginal, AP). Cirurgia até 15 **dias úteis** após
+  o laudo do risco (R15); 1ª pós até 15 dias úteis e 2ª pós até 40 dias (R13, alertas); dias úteis descontam os
+  feriados de `parametros/feriados.yaml`. IMR 3 = consultas pós realizadas ÷ previstas (consulta não realizada com
+  justificativa comprovada, marcada "não se aplica" na conferência, sai da conta). R12 glosa como no HUEB. Checklist do
+  HUEB sem OPME, com o comprovante de fechamento da chave (observação; o sobrestado foi cancelado).
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da

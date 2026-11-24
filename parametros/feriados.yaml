@@ -1,0 +1,28 @@
+# Feriados para a contagem de DIAS ÚTEIS (contrato 058167/2026: cirurgia e 1ª consulta pós em dias úteis).
+# Pedro, 24/11/2026: "conta com todos os feriados". Dia útil = segunda a sexta que não está nesta lista.
+# Vale para todos os contratos (só os prazos marcados como "dias úteis" usam este arquivo).
+
+# Datas fixas (dia-mês), todo ano.
+fixos:
+  "01-01": Confraternização Universal (nacional)
+  "04-21": Tiradentes (nacional) e Fundação de Brasília (DF)
+  "05-01": Dia do Trabalho (nacional)
+  "09-07": Independência (nacional)
+  "10-12": Nossa Senhora Aparecida (nacional)
+  "11-02": Finados (nacional)
+  "11-15": Proclamação da República (nacional)
+  "11-20": Dia Nacional de Zumbi e da Consciência Negra (nacional, Lei 14.759/2023)
+  "11-30": Dia do Evangélico (DF, Lei distrital 963/1995)
+  "12-25": Natal (nacional)
+
+# Datas que mudam com a Páscoa (dias em relação ao Domingo de Páscoa), calculadas para cada ano.
+# Carnaval e Corpus Christi são pontos facultativos (não feriados em lei), mas a repartição não funciona:
+# entram como dia não útil ("todos os feriados"). Para tirar algum, apague a linha.
+moveis:
+  carnaval_segunda: -48
+  carnaval_terca: -47
+  sexta_feira_santa: -2        # Paixão de Cristo (nacional)
+  corpus_christi: 60
+
+# Feriados avulsos de um ano só (ex.: ponto facultativo decretado pelo GDF), no formato aaaa-mm-dd.
+avulsos: {}

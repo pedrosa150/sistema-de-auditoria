@@ -179,6 +179,21 @@ def test_v3_3_2_tipo_de_extra_vale_por_contrato(s):
     s.rollback()
 
 
+def test_ginecologia_carrega_com_4_pacotes_e_diaria_extra(s):
+    """Contrato 058167/2026 (docs/plano_contrato_ginecologia.md): 4 pacotes e a diária além de 48h como extra."""
+    from app.auditoria.modelos import ItemExtra
+    from nucleo.parametros import pasta_contrato
+    g = contratos.carregar_de_yaml(s, POR, pasta_contrato("058167-2026"))
+    assert g.numero == "058167/2026" and g.pasta_parametros == "058167-2026"
+    assert g.tipos_extras == ["exame", "complicacao", "uti", "diaria"]
+    assert sorted(p.valor_total for p in g.pacotes) == [Decimal("6181.26"), Decimal("6236.22"),
+                                                        Decimal("7008.55"), Decimal("9068.33")]
+    assert all(sum(i.qtd_prevista for i in p.itens) == 8 for p in g.pacotes)
+    at = _atendimento(s, g, competencia(s, g))
+    s.add(ItemExtra(atendimento_id=at.id, tipo="diaria", qtd=1, valor_cobrado=Decimal("300.00")))
+    s.flush()
+
+
 def test_v3_3_2_lado_operado_em_coluna_propria(s):
     from nucleo.parametros import pasta_contrato
     v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))

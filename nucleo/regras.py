@@ -382,19 +382,34 @@ def r12_segunda_pos_antes_ap(caso: Caso, ctx: Contexto):
                         valor_em_risco=_unit(ctx, caso, sig), docs=[doc_consulta])]
 
 
-def r13_consulta_pos_prazo(caso: Caso, ctx: Contexto):
-    """Consulta pós até N dias após a cirurgia (pacotes.yaml, prazo_consulta_pos). Só alerta."""
-    cfg = caso.pacote.prazo_consulta_pos
-    if not cfg:
-        return []
+def prazo_consulta_pos(caso: Caso, cfg: dict) -> tuple[int | None, int, str]:
+    """(dias da cirurgia até a consulta pós, limite, unidade) de um prazo da R13. Também usado pela observação."""
     from .calculo import DATA_DO_DOCUMENTO
     campo = DATA_DO_DOCUMENTO.get(cfg["documento"], "data_consulta_pos_1")
-    d = _dias(admissao(caso), caso.at.get(campo))
-    lim = int(cfg["dias"])
-    if d is not None and d > lim:
-        return [Apontamento("R13", "alerta", f"Consulta pós {d} dias após a cirurgia (limite {lim}).",
-                            cfg.get("clausula", ""))]
-    return []
+    inicio, fim = admissao(caso), caso.at.get(campo)
+    if cfg.get("uteis"):
+        from .calendario import dias_uteis
+        return dias_uteis(inicio, fim), int(cfg["dias"]), "dias úteis"
+    return _dias(inicio, fim), int(cfg["dias"]), "dias"
+
+
+def r13_consulta_pos_prazo(caso: Caso, ctx: Contexto):
+    """Consulta pós até N dias após a cirurgia (pacotes.yaml, prazo_consulta_pos). Só alerta.
+    Com mais de um prazo (058167/2026: 1ª pós em dias úteis, 2ª pós em dias corridos), um alerta por consulta."""
+    prazos = caso.pacote.prazos_consulta_pos
+    out = []
+    for cfg in prazos:
+        d, lim, unid = prazo_consulta_pos(caso, cfg)
+        if d is None or d <= lim:
+            continue
+        if len(prazos) == 1:   # HUEB e vascular: mensagem e chave de sempre (gabaritos)
+            out.append(Apontamento("R13", "alerta", f"Consulta pós {d} dias após a cirurgia (limite {lim}).",
+                                   cfg.get("clausula", "")))
+        else:
+            nome = "2ª consulta pós" if cfg["documento"] == "consulta_pos_2" else "1ª consulta pós"
+            out.append(Apontamento("R13", "alerta", f"{nome} {d} {unid} após a cirurgia (limite {lim}).",
+                                   cfg.get("clausula", ""), detalhe=cfg["documento"], docs=[cfg["documento"]]))
+    return out
 
 
 def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
@@ -411,18 +426,37 @@ def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
                         valor_em_risco=_unit(ctx, caso, sig), docs=[doc_pre])]
 
 
+def prazo_cirurgia(caso: Caso, p) -> tuple[int | None, int, str, str | None]:
+    """(dias até a cirurgia, limite, unidade, documento de início) do prazo da cirurgia na R15.
+    Padrão (HUEB, vascular): dias corridos desde a consulta pré. Contrato 058167/2026 (cl. 4.5.27.2.4): dias úteis
+    desde a liberação do risco cirúrgico (contrato.yaml, prazos cirurgia_inicio_documento e consulta_cirurgia_uteis)."""
+    from .calculo import para_data
+    doc = p.prazos.get("cirurgia_inicio_documento")
+    inicio = (para_data((caso.docs.get(doc) or {}).get("data_documento")) if doc and caso.presente(doc)
+              else None) if doc else caso.at.get("data_consulta_pre")
+    lim = p.prazos["consulta_cirurgia_dias"]
+    if p.prazos.get("consulta_cirurgia_uteis"):
+        from .calendario import dias_uteis
+        return dias_uteis(inicio, admissao(caso)), lim, "dias úteis", doc
+    return _dias(inicio, admissao(caso)), lim, "dias", doc
+
+
 def r15_prazos(caso: Caso, ctx: Contexto):
     out = []
     # O encaminhamento é a autorização do SISREG (cliente, 13/11/2026); o campo "data do encaminhamento" saiu da tela.
-    enc, pre, cir = caso.at.get("data_autorizacao"), caso.at.get("data_consulta_pre"), admissao(caso)
-    d1, d2 = _dias(enc, pre), _dias(pre, cir)
-    l1, l2 = ctx.p.prazos["encaminhamento_consulta_dias"], ctx.p.prazos["consulta_cirurgia_dias"]
+    enc, pre = caso.at.get("data_autorizacao"), caso.at.get("data_consulta_pre")
+    d1 = _dias(enc, pre)
+    l1 = ctx.p.prazos["encaminhamento_consulta_dias"]
     if d1 is not None and d1 > l1:
         out.append(Apontamento("R15", "alerta", f"1ª consulta {d1} dias após a autorização do SISREG (limite {l1}).",
                                _cl(ctx, "R15"), detalhe="enc"))
+    d2, l2, unid, doc_inicio = prazo_cirurgia(caso, ctx.p)
     if d2 is not None and d2 > l2:
-        out.append(Apontamento("R15", "alerta", f"Cirurgia {d2} dias após a consulta pré (limite {l2}: exames + cirurgia).",
-                               _cl(ctx, "R15"), detalhe="cir"))
+        if doc_inicio:
+            msg = f"Cirurgia {d2} {unid} após {_doc_nome(ctx, doc_inicio).lower()} (limite {l2})."
+        else:
+            msg = f"Cirurgia {d2} dias após a consulta pré (limite {l2}: exames + cirurgia)."
+        out.append(Apontamento("R15", "alerta", msg, _cl(ctx, "R15"), detalhe="cir"))
     # Exames pré-operatórios até N dias após a 1ª consulta (contrato.yaml, prazos exames_pre_*; vascular: Doppler)
     l3 = ctx.p.prazos.get("exames_pre_consulta_dias")
     if l3 is not None and pre is not None:

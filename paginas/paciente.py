@@ -25,6 +25,9 @@ LISTA = "paginas/conferencia.py"
 
 TAG_STATUS = {"nao_iniciado": "neutro", "em_conferencia": "alerta", "conferido": "ok", "com_pendencia": "erro"}
 EXTRA_TIPOS = tipos_extras(P)   # por contrato (contrato.yaml, regras.tipos_extras); HUEB: TC, USG, complicação, UTI
+# Consultas que podem ser marcadas "não compareceu, justificado" (IMR 3 por consultas pós, contrato.yaml)
+JUSTIFICAVEIS_IMR3 = (P.imr[3].get("documentos") or ["consulta_pos_1", "consulta_pos_2"]) \
+    if P.imr[3].get("base") == "consultas_pos" else []
 LADO_TXT = {"bilateral": "Os dois lados (bilateral)", "direita": "Só o lado direito", "esquerda": "Só o lado esquerdo",
             "nenhuma": "Nenhum lado comprovado"}
 EFEITO_TXT = {"glosa_total": "Se faltar: glosa total do paciente", "observacao": "Se faltar: só observação",
@@ -155,11 +158,20 @@ with st.container(border=True, key="gxc_paciente"):
                 motivo = st.text_input(f"Motivo da irregularidade: {d.nome}", motivo or "",
                                        key=k(f"mot_{d.id}", at_id),
                                        placeholder="Ex.: sem assinatura, carimbo ou data")
+            # IMR 3 por consultas pós (058167/2026): consulta não realizada com justificativa comprovada sai da conta
+            justificada, obs = False, s.get("observacao")
+            if d.id in JUSTIFICAVEIS_IMR3 and not rec:
+                justificada = st.checkbox("Paciente não compareceu ou recusou a consulta, com justificativa comprovada "
+                                          "(não conta no IMR 3)", value=atual == "nao_se_aplica",
+                                          key=k(f"just_{d.id}", at_id))
+                if justificada:
+                    obs = st.text_input(f"Justificativa: {d.nome}", obs or "", key=k(f"justxt_{d.id}", at_id),
+                                        placeholder="Ex.: paciente não compareceu; contato registrado em 10/10/2026")
             st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
-            status = ("irregular" if irr else "presente") if rec else "ausente"
+            status = ("irregular" if irr else "presente") if rec else ("nao_se_aplica" if justificada else "ausente")
             return {"status": status, "data_documento": iso(dt) if rec else None,
                     "motivo_irregularidade": (motivo or None) if rec and irr else None,
-                    "observacao": s.get("observacao")}
+                    "observacao": (obs or None) if justificada else s.get("observacao")}
 
         def titulos():
             cols = st.columns(COLS_DOC)

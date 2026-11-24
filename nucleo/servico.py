@@ -291,7 +291,10 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 # 6 = admissão vazia: as datas impossíveis (R22) e os prazos R13/R15 usam a autorização do SISREG (16/11/2026).
 # 7 = R22 volta a não olhar a data da descrição cirúrgica (como antes da v3); a R27 continua sem glosar descrição
 #     incoerente com admissão/alta (Pedro, 16/11/2026).
-VERSAO_REGRAS = 7
+# 8 = contrato 058167/2026 (ginecologia): R13 com um prazo por consulta pós, prazos em dias úteis
+#     (parametros/feriados.yaml), R15 com a cirurgia contada da liberação do risco, IMR 3 por consultas pós
+#     (24/11/2026). Os outros contratos não mudam de resultado (gabaritos).
+VERSAO_REGRAS = 8
 
 
 def assinatura_regras(p: Parametros) -> str:
