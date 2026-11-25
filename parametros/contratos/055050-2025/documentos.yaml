@@ -1,0 +1,111 @@
+# Checklist de documentos do Contrato 055050/2025 — Lago Sul Vascular, igual ao 055052/2025 (cl. 7.3.1.1 e 7.3.3; plano do vascular, seção 2).
+# escopo "item": comprova um item do pacote (a ligação está em pacotes.yaml).
+# escopo "geral": valida o atendimento inteiro; "efeito" diz o que acontece quando falta.
+# Ficam de fora DE PROPÓSITO (decisão do Pedro, 13/11/2026), não por esquecimento:
+#   - lacre das OPMEs (cl. 7.3.1.1 g): o pacote de varizes não tem OPME;
+#   - e-mail de encaminhamento do CRDF (cl. 7.3.3 d I).
+
+documentos:
+  # ---- documentos que comprovam itens ----
+  - id: anamnese_pre
+    nome: Anamnese / consulta pré-operatória
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 d
+    pede_data: true
+  - id: pre_anestesica
+    nome: Ficha pré-anestésica
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 d
+    pede_data: true
+  - id: consulta_pos_1
+    nome: Consulta pós-operatória
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 d; 4.3.4.1.8
+    pede_data: true
+  - id: risco_cirurgico
+    nome: Laudo do risco cirúrgico (cardiologia)
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.3.4.1.11 c; 4.3.4.1.13
+    pede_data: true
+  - id: descricao_cirurgica
+    nome: Descrição cirúrgica
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 f
+    pede_data: true
+  # O laudo do Doppler é o comprovante do exame (cliente, 13/11/2026). Um laudo por perna.
+  - id: doppler_direita
+    nome: Laudo do Doppler — perna direita
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.3.4.1.11 b
+    pede_data: true
+  - id: doppler_esquerda
+    nome: Laudo do Doppler — perna esquerda
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.3.4.1.11 b
+    pede_data: true
+
+  # ---- documentos gerais do paciente ----
+  - id: sisreg
+    nome: Folha de rosto SISREG com chave
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 b
+    efeito: glosa_total          # regra R01
+    fonte: Contrato
+  - id: aih
+    nome: Espelho da AIH
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 c
+    efeito: glosa_total          # regra R23
+    fonte: Contrato
+  - id: tcle
+    nome: TCLE assinado, com descrição do procedimento
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 j
+    efeito: observacao
+    fonte: Contrato
+  - id: apac_risco
+    nome: APAC do risco cirúrgico
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 11.2.3
+    efeito: observacao           # como no HUEB: sem repercussão financeira
+    fonte: Contrato + prática
+  - id: evolucao_alta
+    nome: Evolução médica pós-cirúrgica e prescrição de alta
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.3.3 d II
+    efeito: observacao
+    fonte: Contrato
+  - id: doc_foto
+    nome: Documento com foto legível
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.3.3 d V
+    efeito: glosa_total          # regra R24 (cliente, 13/11/2026: igual ao HUEB)
+    fonte: Contrato + fiscalização
+  - id: boletim_anestesico
+    nome: Boletim anestésico carimbado, assinado e datado
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.3.1.1 e
+    efeito: alerta
+    fonte: Contrato
+  - id: declaracao_obito
+    nome: Declaração de óbito (se houver óbito)
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.3.3 d IV
+    efeito: alerta
+    fonte: Contrato
+    padrao: nao_se_aplica

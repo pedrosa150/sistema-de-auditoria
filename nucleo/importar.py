@@ -25,7 +25,7 @@ COLUNAS = {
     "numero": ["N°", "Nº", "NO"],
     "nome": ["NOME DO PACIENTE", "NOME"],
     "sigtap": ["CODIGO SIGTAP", "SIGTAP"],
-    "chave_sisreg": ["CHAVE SISREG", "SISREG"],
+    "chave_sisreg": ["CHAVE SISREG", "SISREG", "CHAVE"],   # Lago Sul: só "Chave"
     "aih": ["DA AIH", "AIH"],
     "data_consulta_pre": ["CONSULTA MEDICA PRE", "PRE CIRURGICA", "PRE-CIRURGICA"],
     "data_admissao": ["ADMISSAO"],
@@ -62,6 +62,13 @@ def para_data(v) -> date | None:
     raise ValueError(f"data inválida: {s!r}")
 
 
+def texto_sem_data(v) -> bool:
+    """Texto sem nenhum número no lugar de uma data (ex.: "Sem consulta pos", Lago Sul 08/2026): não é data
+    digitada errado, é o hospital dizendo que não houve. A prévia avisa (alerta, não trava) e grava a data vazia.
+    Texto com números que não forma data ("31/02/2026") continua erro: pode ser uma data de verdade digitada errado."""
+    return isinstance(v, str) and bool(v.strip()) and v.strip() not in ("-", "—") and not re.search(r"\d", v)
+
+
 def para_valor(v) -> float | None:
     if v is None or v == "":
         return None
@@ -93,6 +100,8 @@ class Leitura:
 
 def _achar_coluna(titulos: list[str]) -> dict[str, int]:
     mapa: dict[str, int] = {}
+    # "PRE- CIRURGICA" / "POS- CIRURGICA" (Lago Sul) e "PRE-CIRURGICA" (HUEB): hífen vira espaço só para casar o título
+    titulos = [re.sub(r"\s*-\s*", " ", t) for t in titulos]
     for chave in ["nome", "sigtap", "chave_sisreg", "aih", "data_consulta_pre", "data_admissao",
                   "data_alta", "data_consulta_pos_1", "valor", "observacao", "procedimento", "numero"]:
         for idx, t in enumerate(titulos):
@@ -127,12 +136,33 @@ MESES_POR_NOME = {"JANEIRO": 1, "FEVEREIRO": 2, "MARCO": 3, "ABRIL": 4, "MAIO": 
                   "AGOSTO": 8, "SETEMBRO": 9, "OUTUBRO": 10, "NOVEMBRO": 11, "DEZEMBRO": 12}
 
 
+def _contrato_formatado(numero: str) -> str:
+    """0550522025 ou 055050-2025 -> 055052/2025."""
+    numero = numero.replace("-", "/")
+    return numero if "/" in numero else f"{numero[:-4]}/{numero[-4:]}"
+
+
+def ler_contrato_sozinho(texto: str) -> str | None:
+    """Linha só com o contrato, sem a competência (Lago Sul: "CONTRATO: Nº 055050-2025")."""
+    m = re.search(r"CONTRATO\b[^0-9]*(\d{5,6}[/-]\d{4}|\d{9,10})\b", normalizar(texto))
+    return _contrato_formatado(m.group(1)) if m else None
+
+
+def ler_competencia_sozinha(texto: str) -> tuple[int, int] | None:
+    """Linha só com a competência, sem o contrato (Lago Sul: "08/2026"; aceita "COMPETENCIA: 08/2026")."""
+    m = re.fullmatch(r"(?:COMPETENCIA\s*:?\s*)?(\d{1,2})/(\d{4})", normalizar(texto))
+    if m and 1 <= int(m.group(1)) <= 12:
+        return int(m.group(1)), int(m.group(2))
+    return None
+
+
 def ler_contrato_competencia(texto: str) -> tuple[str | None, int | None, int | None]:
-    """Contrato e mês do cabeçalho da planilha. Aceita os dois jeitos que os hospitais escrevem:
-    "055041/2025 - 08/2026" (HUEB) e "CONTRATO Nº 0550522025 - AGOSTO 2026" (HC Ceilândia).
-    O número sai sempre como "055052/2025"."""
+    """Contrato e mês do cabeçalho da planilha. Aceita os jeitos que os hospitais escrevem:
+    "055041/2025 - 08/2026" (HUEB), "CONTRATO Nº 0550522025 - AGOSTO 2026" (HC Ceilândia) e o número com hífen
+    "055050-2025 - 08/2026". O número sai sempre como "055052/2025". (Contrato e competência em linhas separadas,
+    como no Lago Sul: ler_contrato_sozinho e ler_competencia_sozinha.)"""
     t = normalizar(texto)
-    numero = r"(\d{5,6}/\d{4}|\d{9,10})"
+    numero = r"(\d{5,6}[/-]\d{4}|\d{9,10})"
     m = re.search(numero + r"\s*-\s*(\d{1,2})/(\d{4})", t)
     if m:
         mes, ano = int(m.group(2)), int(m.group(3))
@@ -141,10 +171,7 @@ def ler_contrato_competencia(texto: str) -> tuple[str | None, int | None, int | 
         if not m or m.group(2) not in MESES_POR_NOME:
             return None, None, None
         mes, ano = MESES_POR_NOME[m.group(2)], int(m.group(3))
-    contrato = m.group(1)
-    if "/" not in contrato:            # 0550522025 -> 055052/2025
-        contrato = f"{contrato[:-4]}/{contrato[-4:]}"
-    return contrato, mes, ano
+    return _contrato_formatado(m.group(1)), mes, ano
 
 
 def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
@@ -167,6 +194,12 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
             if contrato:
                 cab.contrato, cab.mes, cab.ano = contrato, mes, ano
                 cab.rotulo = f"{mes:02d}/{ano}"
+            else:   # contrato e competência em linhas separadas (Lago Sul)
+                cab.contrato = cab.contrato or ler_contrato_sozinho(texto)
+                comp = ler_competencia_sozinha(texto)
+                if comp and cab.contrato:
+                    cab.mes, cab.ano = comp
+                    cab.rotulo = f"{comp[0]:02d}/{comp[1]}"
         if "HOSPITAL" in normalizar(texto) and not cab.hospital:
             cab.hospital = texto.strip()
         if any(re.search(r"\bNOME (DO )?PACIENTE\b", normalizar(c)) for c in r):   # HUEB: "do"; vascular: sem
@@ -312,6 +345,10 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
                 continue
             if isinstance(v, datetime):
                 v = v.date()
+            if texto_sem_data(v):
+                prob.append(("alerta", f"Data de {nome} com texto no lugar da data: '{v.strip()}' (será gravada vazia; "
+                                       "confira no prontuário)"))
+                continue
             if not isinstance(v, date):
                 try:
                     v = para_data(v)
@@ -374,7 +411,7 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
         for n, l in enumerate(ordenadas, start=1):
             pac = p.pacote_por_sigtap(str(l["sigtap"]))
             def iso(v):
-                v = para_data(v) if v not in (None, "") else None
+                v = para_data(v) if v not in (None, "") and not texto_sem_data(v) else None
                 return v.isoformat() if v else None
             cur = conn.execute(
                 "INSERT INTO atendimento (competencia_id, ordem, nome, chave_sisreg, aih_planilha, pacote_id,"

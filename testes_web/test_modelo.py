@@ -206,6 +206,16 @@ def test_hueb_vascular_carrega_ao_lado_do_hc_ceilandia(s):
     assert pac.valor_total == Decimal("3442.81") and pac.qtd_anual == 1162
 
 
+def test_lago_sul_vascular_carrega_como_contrato_proprio(s):
+    """Contrato 055050/2025 (docs/plano_contrato_vascular_lagosul.md): mesmo pacote dos outros vasculares."""
+    from nucleo.parametros import pasta_contrato
+    v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055050-2025"))
+    assert v.numero == "055050/2025" and v.pasta_parametros == "055050-2025"
+    assert v.hospital == "HOSPITAL LAGO SUL S/A" and v.valor_total_clausula == Decimal("2272254.60")
+    (pac,) = v.pacotes
+    assert pac.valor_total == Decimal("3442.81") and pac.qtd_anual == 600
+
+
 def test_v3_3_2_lado_operado_em_coluna_propria(s):
     from nucleo.parametros import pasta_contrato
     v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))

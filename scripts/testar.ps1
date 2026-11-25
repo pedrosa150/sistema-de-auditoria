@@ -1,9 +1,10 @@
-﻿# Comando oficial de testes (revisão v3, 4.1). Roda TUDO, inclusive os três gabaritos, e falha se faltar algum.
+﻿# Comando oficial de testes (revisão v3, 4.1). Roda TUDO, inclusive os quatro gabaritos, e falha se faltar algum.
 #
 # Os gabaritos têm dados de saúde e ficam fora do repositório. Defina as variáveis uma vez (PowerShell):
 #   setx FISCALIZACAO_GABARITO "C:\Users\osrod\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito"
 #   setx FISCALIZACAO_GABARITO_VASCULAR "<planilha de análise do vascular, ex.: ...\fiscalizacao-dados\gabarito\vascular\Hospital das Clinicas-VARIZES- EDITAL 2025.xlsx>"
 #   setx FISCALIZACAO_GABARITO_VASCULAR_HUEB "C:\Users\osrod\fiscalizacao-dados\gabarito\hueb-vascular\junho-2026"
+#   setx FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL "C:\Users\osrod\fiscalizacao-dados\gabarito\lago-sul-vascular\agosto-2026"
 # e abra um terminal novo.
 #
 # Uso (na pasta do projeto):  powershell -ExecutionPolicy Bypass -File scripts\testar.ps1
@@ -23,13 +24,16 @@ elseif (-not (Test-Path $env:FISCALIZACAO_GABARITO_VASCULAR)) {
 if (-not $env:FISCALIZACAO_GABARITO_VASCULAR_HUEB) { $faltando += "FISCALIZACAO_GABARITO_VASCULAR_HUEB (entrada e análise de junho do HUEB Vascular)" }
 elseif (-not (Test-Path (Join-Path $env:FISCALIZACAO_GABARITO_VASCULAR_HUEB "entrada_06-2026.xlsx"))) {
     $faltando += "FISCALIZACAO_GABARITO_VASCULAR_HUEB aponta para uma pasta sem entrada_06-2026.xlsx: $env:FISCALIZACAO_GABARITO_VASCULAR_HUEB" }
+if (-not $env:FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL) { $faltando += "FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL (entrada e análise de agosto do Lago Sul Vascular)" }
+elseif (-not (Test-Path (Join-Path $env:FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL "entrada_08-2026.xlsx"))) {
+    $faltando += "FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL aponta para uma pasta sem entrada_08-2026.xlsx: $env:FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL" }
 if ($faltando.Count -gt 0) {
     Write-Host "Faltam os gabaritos (os testes passariam sem conferir os meses auditados à mão):" -ForegroundColor Red
     $faltando | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
     exit 1
 }
 
-Write-Host "1/2  Sistema atual (Streamlit), com os três gabaritos" -ForegroundColor Cyan
+Write-Host "1/2  Sistema atual (Streamlit), com os quatro gabaritos" -ForegroundColor Cyan
 & .\.venv\Scripts\python -m pytest testes -q -rs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
