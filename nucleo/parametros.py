@@ -100,6 +100,9 @@ class Pacote:
     variante_unilateral: dict | None = None       # R26/R28: {item, sigtap, descricao, valor, clausula}
     # Palavras da coluna OBSERVAÇÃO da planilha que declaram a cobrança de um item: sigtap -> [palavras]
     palavras_itens: dict = field(default_factory=dict)
+    # Sem coluna OBSERVAÇÃO, os itens cobrados vêm no texto do PROCEDIMENTO (Lago Sul - Cabeça e Pescoço:
+    # "TIREOIDECTOMIA TOTAL +3 Consultas + OCI + Exame Anatomo Patologico"). Desligado nos demais contratos.
+    itens_no_procedimento: bool = False
     # Códigos e documento que as regras usam (revisão v3, 2.2). Os padrões são os da SES/DF (HUEB e vascular).
     item_consulta: str = "03.01.01.007-2"          # consulta especializada (R12, R14, tela de itens, OBSERVAÇÃO)
     item_oci: str = "09.02.01.001-8"               # OCI de risco cirúrgico (R09, R10)
@@ -269,6 +272,7 @@ def carregar(pasta: Path | str | None = None) -> Parametros:
             prazo_consulta_pos=p.get("prazo_consulta_pos"),
             variante_unilateral=p.get("variante_unilateral"),
             palavras_itens=dict(p.get("palavras_itens") or {}),
+            itens_no_procedimento=bool(p.get("itens_no_procedimento", False)),
             **{k: str(p[k]) for k in ("item_consulta", "item_oci", "documento_consulta_pre") if p.get(k)},
         )
 

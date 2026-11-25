@@ -178,10 +178,11 @@ def r02_autorizacao_vencida(caso: Caso, ctx: Contexto):
 
 def r03_menor_idade(caso: Caso, ctx: Contexto):
     nasc, cir = caso.at.get("data_nascimento"), caso.at.get("data_admissao") or ctx.hoje
-    if nasc is None:
+    minima = ctx.p.prazos.get("idade_minima")     # sem limite no contrato (054990/2025: qualquer faixa etária)
+    if nasc is None or minima is None:
         return []
     idade = cir.year - nasc.year - ((cir.month, cir.day) < (nasc.month, nasc.day))
-    if idade < ctx.p.prazos["idade_minima"]:
+    if idade < minima:
         return [Apontamento("R03", "glosa_total", f"Paciente com {idade} anos na data da cirurgia.",
                             _cl(ctx, "R03"), valor_em_risco=caso.total_cobrado)]
     return []

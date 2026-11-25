@@ -1,0 +1,53 @@
+# Pacote do Contrato 054990/2025 — Lago Sul, Cirurgia de Cabeça e Pescoço (cl. 4.7.1 e 5.1;
+# docs/plano_contrato_cabeca_pescoco_lagosul.md). Mesma forma do pacote de próstata do HUEB (4 consultas, a última
+# depois do resultado do anatomopatológico).
+# Preços com vigência: para um reajuste (cl. 5.2), feche o "fim" do preço atual e acrescente uma nova linha em "precos".
+
+pacotes:
+  - id: 1
+    nome: Cirurgia de tireoidectomia total
+    nome_curto: Tireoidectomia total          # filtros e etiquetas da tela
+    procedimento: CIRURGIA DE TIREOIDECTOMIA TOTAL
+    titulo_gacac: PACOTE - CIRURGIA DE TIREOIDECTOMIA TOTAL
+    palavra_chave_procedimento: TIREOIDECTOMIA
+    sigtap_principal: "04.02.01.004-3"
+    valor_total: 7370.00
+    qtd_anual: 150
+    internacao_minima_h: 0               # o contrato não exige internação mínima (R16 desligada)
+    clausula_internacao: "-"
+    tem_oci: true
+    # R12: a última consulta pós avalia o resultado do anatomopatológico (cl. 4.7.1.4 e 4.7.2.2)
+    consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.7.1.4; 4.7.2.2}
+    # A planilha do Lago Sul não tem OBSERVAÇÃO: os itens cobrados vêm no PROCEDIMENTO
+    # ("TIREOIDECTOMIA TOTAL +3 Consultas + OCI + Exame Anatomo Patologico"). As consultas cobradas sem dizer quais
+    # valem na ordem do checklist; o auditor corrige na tela (Pedro, 25/11/2026).
+    itens_no_procedimento: true
+    palavras_itens: {"04.02.01.004-3": [tireoidectomia], "02.03.02.003-0": [anatomo]}
+    itens:
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica na atenção especializada (pré e pós-cirúrgica e pré-anestésica)
+        qtd_prevista: 4
+        precos: [{valor: 100.00, inicio: "2025-08-07"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1, consulta_pos_2]
+        base: cl. 4.7.1; 4.7.1.4; 7.4.1.1 IV
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-08-07"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.7.1; 4.7.2.4 V; 4.7.2.12
+      - sigtap: "04.02.01.004-3"
+        descricao: Tireoidectomia total
+        qtd_prevista: 1
+        precos: [{valor: 6800.00, inicio: "2025-08-07"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.7.1; 7.4.1.1 VII
+      - sigtap: "02.03.02.003-0"
+        descricao: Exame anatomo-patológico para congelamento/parafina (por peça)
+        qtd_prevista: 1
+        precos: [{valor: 40.00, inicio: "2025-08-07"}]
+        documentos: [anatomopatologico]
+        base: cl. 4.7.1; 7.4.1.1 V
+
+# Itens que podem aparecer cobrados mas não fazem parte do pacote (regra R09). Aqui a OCI faz parte do pacote.
+itens_fora_do_pacote: {}

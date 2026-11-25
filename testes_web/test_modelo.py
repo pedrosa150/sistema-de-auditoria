@@ -216,6 +216,20 @@ def test_lago_sul_vascular_carrega_como_contrato_proprio(s):
     assert pac.valor_total == Decimal("3442.81") and pac.qtd_anual == 600
 
 
+def test_lago_sul_cabeca_pescoco_carrega_ao_lado_do_vascular(s):
+    """Contrato 054990/2025 (docs/plano_contrato_cabeca_pescoco_lagosul.md): mesmo hospital do Lago Sul Vascular,
+    contrato próprio; tireoidectomia total com 4 consultas e anatomopatológico."""
+    from nucleo.parametros import pasta_contrato
+    vas = contratos.carregar_de_yaml(s, POR, pasta_contrato("055050-2025"))
+    c = contratos.carregar_de_yaml(s, POR, pasta_contrato("054990-2025"))
+    assert c.numero == "054990/2025" and c.pasta_parametros == "054990-2025" and c.id != vas.id
+    assert c.hospital == vas.hospital == "HOSPITAL LAGO SUL S/A" and c.valor_total_clausula == Decimal("1105500.00")
+    assert c.tipos_extras == ["exame", "complicacao", "uti"]
+    (pac,) = c.pacotes
+    assert pac.valor_total == Decimal("7370.00") and pac.qtd_anual == 150
+    assert sum(i.qtd_prevista * i.precos[0].valor for i in pac.itens) == pac.valor_total
+
+
 def test_v3_3_2_lado_operado_em_coluna_propria(s):
     from nucleo.parametros import pasta_contrato
     v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))
