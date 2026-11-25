@@ -18,6 +18,7 @@ Cada contrato tem o seu banco; usuários, login e o registro de todas as ações
 ```
 C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   acesso.db                                 usuários, login e registro (o detalhe começa com o contrato)
+  contratos\054990-2025\fiscalizacao.db     Lago Sul Cabeça e Pescoço (+ backups\)
   contratos\055041-2025\fiscalizacao.db     HUEB Urologia      (+ backups\ na mesma pasta)
   contratos\055047-2025\fiscalizacao.db     HUEB Vascular      (+ backups\)
   contratos\055050-2025\fiscalizacao.db     Lago Sul Vascular  (+ backups\)
@@ -52,7 +53,7 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
 
 ## Testes
 
-`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os dois gabaritos** e falha
+`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os cinco gabaritos** e falha
 se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
 
 - `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
@@ -60,7 +61,9 @@ se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados
 - `FISCALIZACAO_GABARITO_VASCULAR_HUEB` = `...\fiscalizacao-dados\gabarito\hueb-vascular\junho-2026` (HUEB Vascular,
   Junho/26: entrada real + análise dos auditores);
 - `FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL` = `...\fiscalizacao-dados\gabarito\lago-sul-vascular\agosto-2026` (Lago Sul
-  Vascular, Agosto/26: entrada real + análise dos auditores).
+  Vascular, Agosto/26: entrada real + análise dos auditores);
+- `FISCALIZACAO_GABARITO_CABECA_PESCOCO_LAGOSUL` = `...\fiscalizacao-dados\gabarito\lago-sul-cabeca-pescoco\agosto-2026`
+  (Lago Sul - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores).
 
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
@@ -192,6 +195,14 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   "Chave", datas "Pré-/Pós- Cirurgica"). Gabarito Agosto/26 (entrada real, 48 pacientes): 46 batem com a planilha;
   2 têm a planilha contraditória (OBSERVAÇÃO × coluna de glosa) e seguem a OBSERVAÇÃO (Pedro: erro de preenchimento
   da tabela do auditor). Texto sem números no lugar de uma data ("Sem consulta pos") só avisa e grava a data vazia.
+- **Contrato 054990/2025 — Lago Sul - Cabeça e Pescoço (Pedro, 25/11/2026; `docs/plano_contrato_cabeca_pescoco_lagosul.md`):**
+  primeiro contrato de cabeça e pescoço (Edital 06/2025): tireoidectomia total, R$ 7.370,00 (OCI, 4 consultas, cirurgia
+  e anatomopatológico, com a última consulta pós depois do AP — R12), 150/ano, R$ 1.105.500,00. APAC ausente só
+  observação; consultas cobradas sem dizer quais ("+3 Consultas") valem na ordem do checklist até o auditor corrigir na
+  tela; sem compensação entre itens; sem limite de idade (R03 desligada, e a regra deixou de exigir `idade_minima`).
+  O importador lê o valor numa 2ª aba (mesma linha) e os itens cobrados no PROCEDIMENTO (`itens_no_procedimento`, só
+  neste pacote). Gabarito Agosto/26 (entrada real, 2 pacientes): glosa R$ 180,00 (planilha: "glosa técnica" R$ 80 e
+  "descontado" R$ 40 — diferenças pelas decisões, explicadas no teste); IMR 3 78,57% → 2%.
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da

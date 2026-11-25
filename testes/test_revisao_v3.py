@@ -218,12 +218,14 @@ def _caso_com_muitos_apontamentos(p, pid):
     return aplicar_regras(c, Contexto(p, date(2026, 11, 16), hist))
 
 
-@pytest.mark.parametrize("contrato", ["055041-2025", "055047-2025", "055050-2025", "055052-2025", "058167-2026"])
+@pytest.mark.parametrize("contrato", ["054990-2025", "055041-2025", "055047-2025", "055050-2025", "055052-2025",
+                                      "058167-2026"])
 def test_2_1_nenhuma_clausula_de_outro_contrato(contrato):
     p = carregar(contrato)
     aps = [a for pid in p.pacotes for a in _caso_com_muitos_apontamentos(p, pid)]
     assert len({a.regra for a in aps}) >= 12
-    proibidos = ["HUEB", "Agosto/26"] + (["Ap. I"] if contrato != "055041-2025" else [])
+    # "Ap. I" (Apêndice I, critérios de glosa) só existe no HUEB Urologia e no Lago Sul - Cabeça e Pescoço
+    proibidos = ["HUEB", "Agosto/26"] + (["Ap. I"] if contrato not in ("055041-2025", "054990-2025") else [])
     ruins = {(a.regra, a.clausula) for a in aps if any(x in (a.clausula or "") for x in proibidos)}
     assert not ruins, ruins
 

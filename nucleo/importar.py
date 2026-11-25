@@ -174,6 +174,19 @@ def ler_contrato_competencia(texto: str) -> tuple[str | None, int | None, int | 
     return _contrato_formatado(m.group(1)), mes, ano
 
 
+def _valor_em_outra_aba(wb, linha_titulos: int) -> tuple[str, list[list], int] | None:
+    """(nome da aba, linhas, coluna) da coluna de valor numa aba que não é a principal, com o título "VALOR..." na
+    MESMA linha dos títulos da aba principal (as linhas das duas abas se correspondem uma a uma)."""
+    for ws in wb.worksheets[1:]:
+        linhas = [list(r) for r in ws.iter_rows(values_only=True)]
+        if linha_titulos >= len(linhas):
+            continue
+        for col, c in enumerate(linhas[linha_titulos]):
+            if normalizar(c).startswith("VALOR"):
+                return ws.title, linhas, col
+    return None
+
+
 def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     if isinstance(arquivo, (bytes, bytearray)):
         wb = openpyxl.load_workbook(io.BytesIO(arquivo), data_only=True)
@@ -210,15 +223,27 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
 
     titulos = [normalizar(c) for c in rows[linha_titulos]]
     mapa = _achar_coluna(titulos)
-    faltando = [c for c in ("nome", "sigtap", "chave_sisreg", "aih", "valor") if c not in mapa]
-    avisos = [f"Coluna não encontrada: {c}" for c in faltando]
+    avisos = []
+    # Valor em outra aba (Lago Sul - Cabeça e Pescoço, 08/2026: o PDF convertido pôs "VALOR DO PROCEDIMENTO" na
+    # aba "Table 2", na mesma linha do Excel de cada paciente). Só quando a aba principal não tem a coluna.
+    valor_fora = _valor_em_outra_aba(wb, linha_titulos) if "valor" not in mapa else None
+    if valor_fora:
+        avisos.append(f"Valor lido da aba '{valor_fora[0]}' (mesma linha de cada paciente).")
+    faltando = [c for c in ("nome", "sigtap", "chave_sisreg", "aih", "valor")
+                if c not in mapa and not (c == "valor" and valor_fora)]
+    avisos += [f"Coluna não encontrada: {c}" for c in faltando]
     cols_valor = _colunas_do_titulo(ws, linha_titulos, mapa.get("valor"), titulos)
 
-    def ler_valor(r):
+    def ler_valor(r, i):
         """O PDF convertido costuma separar 'R$' e o número em duas células sob o mesmo título.
         Devolve o primeiro número encontrado; se não houver, o texto da primeira célula preenchida."""
         texto = None
-        for col in cols_valor:
+        if valor_fora:
+            _, linhas_fora, col = valor_fora
+            r, cols = (linhas_fora[i] if i < len(linhas_fora) else []), [col]
+        else:
+            cols = cols_valor
+        for col in cols:
             v = r[col] if col < len(r) else None
             if v is None or str(v).strip() in ("", "R$"):
                 continue
@@ -229,11 +254,11 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
         return texto
 
     linhas, total = [], None
-    for r in rows[linha_titulos + 1:]:
+    for i, r in enumerate(rows[linha_titulos + 1:], start=linha_titulos + 1):
         def g(c):
             return r[mapa[c]] if c in mapa and mapa[c] < len(r) else None
         nome = g("nome")
-        valor = ler_valor(r)
+        valor = ler_valor(r, i)
         if (nome is None or str(nome).strip() == "") and valor is None:
             continue   # linha vazia ou só com texto solto
         if nome is None or "TOTAL" in normalizar(nome) or (str(nome).strip() == "" and valor is not None):
@@ -274,10 +299,13 @@ def itens_declarados(texto: str | None, pacote: Pacote) -> dict[str, int]:
         consulta += int(m.group(1))
     else:
         consulta += len(re.findall(r"pos[\s-]*(cirurg|operat)", t))
+    if not consulta:   # "+3 Consultas" sem dizer quais (Lago Sul - Cabeça e Pescoço): conta; quais = ordem do checklist
+        m = re.search(r"(\d)\s*consultas?\b", t)
+        consulta = int(m.group(1)) if m else 0
     sig_consulta = pacote.item_consulta
     if consulta and pacote.item(sig_consulta):
         out[sig_consulta] = consulta
-    if "risco" in t and pacote.tem_oci:
+    if ("risco" in t or re.search(r"\boci\b", t)) and pacote.tem_oci:
         out[pacote.item_oci] = 1
     if re.search(r"\bprocedimento\b|\bcirurgia\b(?![\s-]*(pre|pos))", t):
         out[pacote.sigtap_principal] = 1
@@ -287,6 +315,15 @@ def itens_declarados(texto: str | None, pacote: Pacote) -> dict[str, int]:
         if item and any(normalizar(w).lower() in t for w in palavras):
             out[sigtap] = item.qtd_prevista
     return out
+
+
+def itens_declarados_texto(linha: dict, pacote: Pacote) -> str | None:
+    """Texto em que o hospital declara os itens cobrados: a OBSERVAÇÃO; sem ela, o PROCEDIMENTO quando o pacote
+    pede (pacotes.yaml, itens_no_procedimento). É o que fica gravado em atendimento.itens_declarados."""
+    obs = linha.get("observacao")
+    if (obs is None or not str(obs).strip()) and pacote.itens_no_procedimento:
+        return linha.get("procedimento")
+    return obs
 
 
 def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote, data_ref: date) -> dict[str, int]:
@@ -410,6 +447,7 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
         ordenadas = sorted(linhas, key=lambda l: normalizar(l["nome"]))
         for n, l in enumerate(ordenadas, start=1):
             pac = p.pacote_por_sigtap(str(l["sigtap"]))
+            declarado = itens_declarados_texto(l, pac)
             def iso(v):
                 v = para_data(v) if v not in (None, "") and not texto_sem_data(v) else None
                 return v.isoformat() if v else None
@@ -421,12 +459,12 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
                 (comp_id, n, l["nome"].strip(), _texto(l.get("chave_sisreg")), _texto(l.get("aih")), pac.id,
                  l["sigtap"], l.get("procedimento"), l["valor"], iso(l.get("data_consulta_pre")),
                  iso(l.get("data_admissao")), iso(l.get("data_alta")), iso(l.get("data_consulta_pos_1")),
-                 l.get("observacao"), json.dumps({}), "nao_iniciado"),
+                 declarado, json.dumps({}), "nao_iniciado"),
             )
             at_id = cur.lastrowid
-            for sig, q in inferir_cobrados(l["valor"], l.get("observacao"), pac, data_ref).items():
+            for sig, q in inferir_cobrados(l["valor"], declarado, pac, data_ref).items():
                 it = pac.item(sig)
-                docs = docs_cobrados_padrao(pac, sig, q, l.get("observacao"))
+                docs = docs_cobrados_padrao(pac, sig, q, declarado)
                 conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado, documentos)"
                              " VALUES (?,?,?,?,?)", (at_id, sig, q, round(q * it.valor(data_ref), 2), json.dumps(docs)))
             for d in p.documentos_do_pacote(pac.id):

@@ -1,0 +1,88 @@
+# Contrato 054990/2025 — Hospital Lago Sul S/A (Daher), Cirurgia de Cabeça e Pescoço (tireoidectomia total).
+# Edital de Credenciamento nº 06/2025; assinado em 07/08/2025. Origem de cada valor e decisões do Pedro (25/11/2026):
+# docs/plano_contrato_cabeca_pescoco_lagosul.md.
+
+contrato:
+  numero: "054990/2025"
+  hospital: HOSPITAL LAGO SUL S/A
+  hospital_curto: Lago Sul - Cabeça e Pescoço
+  prefixo_arquivos: LagoSul-CabecaPescoco     # nome dos arquivos de saída: LagoSul-CabecaPescoco_08-2026_analise.xlsx
+  especialidade: CIRURGIA DE CABEÇA E PESCOÇO
+  # vigência do 1º Termo Aditivo como os auditores escrevem no cabeçalho da análise
+  linha_edital: "Edital de Credenciamento nº 06/2025 - Contrato Nº 054990/2025 - 1º Termo Aditivo (vigência 07/08/2027)"
+  # cl. 5.1: 150 pacotes × R$ 7.370,00 (sem contingência neste contrato)
+  valor_total_cl_5_1: 1105500.00
+
+prazos:
+  autorizacao_validade_dias: 90        # R02 (cl. 4.6.2 IV)
+  encaminhamento_consulta_dias: 15     # R15 (cl. 4.6.3 I)
+  # R15: o contrato não dá prazo entre a consulta pré e a cirurgia; 30 dias = meta do IMR 1, só alerta (Pedro, 25/11/2026)
+  consulta_cirurgia_dias: 30
+  # R15: exames do risco cirúrgico até 15 dias após a 1ª consulta — alerta (cl. 4.6.3 II)
+  exames_pre_consulta_dias: 15
+  exames_pre_documentos: [risco_cirurgico]
+  # sem idade_minima: qualquer faixa etária (cl. 4.8.1), R03 desligada
+
+regras:
+  # Sem limite de idade, OCI fora do pacote, duplo J, internação mínima, TC/USG prévia nem lateralidade.
+  desligadas: [R03, R09, R11, R16, R19, R26, R28]
+  # Itens fora do pacote (R18): exames pela tabela SIGTAP (TSH e T4 livre, videolaringoscopia, PTH e outros —
+  # cl. 4.7.1.5 a 4.7.1.7), complicações pela SIGTAP (cl. 4.7.2.8) e diária de UTI (Deliberação 17/2022, cl. 4.7.2.6).
+  tipos_extras:
+    exame: Exame complementar (SIGTAP)
+    complicacao: Complicação/intercorrência
+    uti: Diária de UTI
+  nomes:
+    R20: Risco cirúrgico indicou UTI
+  textos:
+    R20: "Risco cirúrgico indicou UTI: o paciente deve voltar ao complexo regulador (pagar só o realizado)."
+  # Cláusulas conferidas no PDF do contrato 054990/2025 (SEI 178232182).
+  clausulas:
+    R01: cl. 4.6.1; 4.9.1; 7.4.1.1 II; Ap. I 5     # demanda só pelo SISREG; folha de rosto; paciente não regulado
+    R02: cl. 4.6.2 IV
+    R04: Ap. I 6                              # cobrança de valores indevidos
+    R05: Ap. I 1–3                            # sem comprovante de consulta, exame ou cirurgia (+ base do item)
+    R06: cl. 7.4.1.1 IV e VI                  # anamneses e boletim anestésico assinados e carimbados
+    R07: cl. 4.7.1; Ap. I 4                   # quantidades da tabela; item não previsto
+    R08: cl. 5.1; Ap. I 6                     # R$ 7.370,00 por paciente; valores indevidos
+    R10: cl. 4.7.2.4 V                        # risco cirúrgico pela cardiologia
+    R14: cl. 4.6.3 I e II                     # ordem: 1ª consulta, exames, cirurgia
+    R15: cl. 4.6.3 I e II
+    R17: cl. 7.4.1.1 I                        # planilha com chave, nome, AIH e valores
+    R18: cl. 4.7.1.5 a 4.7.1.7; 4.7.2.6; 4.7.2.8
+    R20: cl. 4.7.2.5
+    R23: cl. 7.4.1.1 III                      # AIH devidamente preenchida
+    R27: cl. 7.4.1.1 I                        # a planilha identifica a competência
+
+imr:
+  - id: 1
+    nome: Tempo médio entre a consulta de indicação e a cirurgia
+    nome_relatorio: Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia     # tabela do relatório analítico
+    meta_relatorio: "≤ 30 Dias"
+    meta: "≤ 30 dias"
+    limite: 30
+    desconto: 0.04
+  - id: 2
+    nome: Reclamações na ouvidoria
+    nome_relatorio: Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal     # tabela do relatório analítico
+    meta_relatorio: "≤ 3%"
+    meta: "≤ 3%"
+    limite: 3
+    desconto: 0.03
+  - id: 3
+    nome: Itens do pacote executados
+    nome_relatorio: Percentual de quantidade dos itens do pacote executados     # tabela do relatório analítico
+    meta_relatorio: "100%"
+    meta: "100%"
+    # cl. 7.1.3: parcialmente conforme > 79% a 99% → 1%; totalmente inconforme ≤ 79% → 2% (como o HUEB Urologia;
+    # conferido com os auditores: Junho/26 79,59% → 1%, Agosto/26 78,57% → 2%)
+    faixa_intermediaria_minimo: 79
+    desconto_intermediario: 0.01
+    desconto_baixo: 0.02
+  - id: 4
+    nome: Complicações e/ou infecções
+    nome_relatorio: Percentual de complicações e infecções     # tabela do relatório analítico
+    meta_relatorio: "≤ 10%"
+    meta: "≤ 10%"
+    limite: 10                         # pacientes com complicação ÷ pacientes (Abril/26: 1 de 8 = 12,5% → 5%)
+    desconto: 0.05
