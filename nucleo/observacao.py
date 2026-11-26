@@ -146,6 +146,13 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
                 linhas.append(f["glosa_quantidade"].format(descricao=descricao, valor=valor))
             elif a.regra in ("R18", "R19"):
                 linhas.append(f["glosa_extra"].format(descricao=descricao, valor=valor))
+            elif a.regra == "R29" and caso.at.get("data_consulta_pre") and caso.at.get("data_autorizacao"):
+                # alerta que o auditor glosou (São Mateus, Agosto/26: glosa do total cobrado)
+                linhas.append(f.get("glosa_pre_antes_autorizacao",
+                                    "Consulta pré-operatória ({pre}) anterior à autorização do SISREG ({autorizacao}): "
+                                    "paciente atendido antes da regulação, gerando glosa ({valor}).").format(
+                    pre=f"{caso.at['data_consulta_pre']:%d/%m/%Y}",
+                    autorizacao=f"{caso.at['data_autorizacao']:%d/%m/%Y}", valor=valor))
             else:
                 # qualquer outra glosa decidida (inclusive alertas glosados pelo auditor) também vai para o texto
                 linhas.append(f["glosa_generica"].format(regra=nome_regra(a.regra, p), descricao=descricao, valor=valor))
@@ -254,4 +261,8 @@ def frase_alerta(a: Apontamento, caso: Caso, p: Parametros) -> str | None:
             limite=p.prazos["exames_pre_consulta_dias"])
     if a.regra == "R20":
         return f["alerta_risco_internacao"]
+    if a.regra == "R29":   # aceito pelo auditor: fica registrado na observação
+        return f.get("alerta_pre_antes_autorizacao",
+                     "- Consulta pré-operatória ({pre}) anterior à autorização do SISREG ({autorizacao}).").format(
+            pre=f"{at['data_consulta_pre']:%d/%m/%Y}", autorizacao=f"{at['data_autorizacao']:%d/%m/%Y}")
     return None   # duplicidade e alertas internos (soma dos itens, documentos) não entram

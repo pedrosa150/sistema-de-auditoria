@@ -94,7 +94,7 @@ def test_regras_desligadas_e_prazos():
 
 def test_banco_proprio():
     outros = {banco.caminho_contrato(c) for c in ("055041-2025", "055047-2025", "055050-2025", "055052-2025",
-                                                  "058167-2026")}
+                                                  "055363-2025", "058167-2026")}
     assert banco.caminho_contrato("054990-2025") not in outros
 
 
@@ -244,7 +244,7 @@ def test_itens_cobrados_pelo_procedimento():
 
 def test_procedimento_nao_vale_nos_outros_contratos():
     """Só este pacote lê os itens do PROCEDIMENTO; os demais continuam só com a OBSERVAÇÃO."""
-    for cod in ("055041-2025", "055047-2025", "055050-2025", "055052-2025", "058167-2026"):
+    for cod in ("055041-2025", "055047-2025", "055050-2025", "055052-2025", "055363-2025", "058167-2026"):
         for pac in carregar(cod).pacotes.values():
             assert not pac.itens_no_procedimento
             assert itens_declarados_texto({"observacao": None, "procedimento": "3 Consultas"}, pac) is None

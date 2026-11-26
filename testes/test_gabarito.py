@@ -27,6 +27,10 @@ from nucleo.parametros import carregar   # noqa: E402
 
 ROTULO = "07/2026"
 BASE = ROTULO.replace("/", "-")
+# Regras novas depois do retrato, com o efeito esperado em cada paciente (nº da ordem). Nenhum valor muda: o alerta é
+# aceito, como o auditor faria, e a observação ganha só a linha do alerta aceito.
+#   R29 (26/11/2026, Pedro: em todos os contratos): nº 30, consulta pré 13/02/2026 × autorização 03/07/2026.
+ALERTAS_NOVOS_ACEITOS = {30: {"R29"}}
 CAMPOS_RESULTADO = ["total_cobrado", "glosa", "aprovado", "glosa_total", "glosa_qtd",
                     "realizados", "previstos", "pendentes", "bloqueios", "orfas"]
 
@@ -48,9 +52,19 @@ def diferencas(pasta: Path) -> list[str]:
         comp = banco.linha(conn, "SELECT * FROM competencia WHERE rotulo=? ORDER BY id DESC", (ROTULO,))
         cid = comp["id"]
         hist = servico._historico_efetivo(conn)
+        linhas_extras: dict[int, list[str]] = {}
+        antes_por_id = {e["atendimento"]["id"]: e for e in retrato["atendimentos"]}
         for a in servico.atendimentos(conn, cid):
             if a["status"] != "nao_iniciado":
                 servico.validar_atendimento(conn, a["id"], p, hist)
+            esperado = antes_por_id.get(a["id"])
+            regras_novas = ALERTAS_NOVOS_ACEITOS.get(a["ordem"], set())
+            chaves_antes = {x["chave"] for x in esperado["apontamentos"]} if esperado else set()
+            for ap in servico.apontamentos(conn, a["id"]):
+                if ap["chave"] not in chaves_antes and ap["regra"] in regras_novas and ap["efeito"] == "alerta":
+                    servico.decidir(conn, a["id"], ap, "aceitar", p=p)
+                    esperado["apontamentos"].append(ap)       # já conferido acima: não conta como diferença
+                    linhas_extras.setdefault(a["id"], []).append(ap["regra"])
         linhas = servico.analise(conn, cid, p)
         por_id = {l.at["id"]: l for l in linhas}
 
@@ -67,6 +81,9 @@ def diferencas(pasta: Path) -> list[str]:
                 out.append(f"{rot}: apontamento deixou de existir {chave} ({aps_antes[chave]['mensagem']})")
             for chave in sorted(aps_atuais.keys() - aps_antes.keys()):
                 out.append(f"{rot}: apontamento novo {chave} ({aps_atuais[chave]['mensagem']})")
+            novos_aceitos = ALERTAS_NOVOS_ACEITOS.get(at["ordem"], set()) - set(linhas_extras.get(at["id"], []))
+            for regra in sorted(novos_aceitos):
+                out.append(f"{rot}: alerta {regra} esperado e não encontrado")
             for chave in sorted(aps_antes.keys() & aps_atuais.keys()):
                 for campo in ("efeito", "item_sigtap", "qtd", "valor_em_risco", "mensagem"):
                     if aps_antes[chave][campo] != aps_atuais[chave][campo]:
@@ -79,7 +96,13 @@ def diferencas(pasta: Path) -> list[str]:
             for campo in CAMPOS_RESULTADO:
                 if esperado["resultado"][campo] != atual[campo]:
                     out.append(f"{rot}: {campo}: {esperado['resultado'][campo]!r} -> {atual[campo]!r}")
-            if esperado["observacao"] != l.observacao:
+            obs_atual = l.observacao
+            if "R29" in linhas_extras.get(at["id"], []):     # alerta aceito: a observação ganha uma linha
+                linha_r29 = [x for x in obs_atual.splitlines() if "anterior à autorização do SISREG" in x]
+                if len(linha_r29) != 1:
+                    out.append(f"{rot}: observação sem a linha do alerta R29 aceito")
+                obs_atual = "\n".join(x for x in obs_atual.splitlines() if x not in linha_r29)
+            if esperado["observacao"] != obs_atual:
                 out.append(f"{rot}: observação mudou\n    antes: {esperado['observacao']!r}\n    agora: {l.observacao!r}")
 
         t = servico.totais(linhas, conn, cid)

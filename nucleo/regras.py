@@ -50,6 +50,7 @@ NOMES_REGRAS = {
     "R26": "Cirurgia unilateral cobrada como bilateral",
     "R27": "Cirurgia fora da competência",
     "R28": "Cirurgia sem nenhum lado comprovado",
+    "R29": "Consulta pré antes da autorização do SISREG",
 }
 
 
@@ -682,13 +683,26 @@ def r28_nenhum_lado(caso: Caso, ctx: Contexto):
                         v.get("clausula", ""), valor_em_risco=caso.total_cobrado, docs=["descricao_cirurgica"])]
 
 
+def r29_pre_antes_da_autorizacao(caso: Caso, ctx: Contexto):
+    """Consulta pré anterior à autorização do SISREG: o paciente pode ter sido atendido antes da regulação
+    (Ap. I item 5 dos contratos de cabeça e pescoço). Só alerta, em todos os contratos: o auditor decide glosar o total
+    (Pedro, 26/11/2026; São Mateus, Agosto/26, consulta pré em 26/01/2026 e autorização em 16/07/2026)."""
+    aut, pre = caso.at.get("data_autorizacao"), caso.at.get("data_consulta_pre")
+    if not (aut and pre and pre < aut):
+        return []
+    return [Apontamento("R29", "alerta",
+                        f"Consulta pré em {pre:%d/%m/%Y}, antes da autorização do SISREG ({aut:%d/%m/%Y}): "
+                        "paciente atendido antes da regulação?",
+                        ctx.p.clausula("R29", ctx.p.clausula("R01", PADRAO_CLAUSULA)))]
+
+
 REGRAS = [
     r00_nao_conferido, r01_sisreg, r02_autorizacao_vencida, r03_menor_idade, r04_duplicidade,
     r05_r06_item_sem_comprovacao, r07_qtd_acima_prevista, r08_valor_acima, r09_oci_vasectomia,
     r10_risco_cardiologista, r11_duplo_j, r12_segunda_pos_antes_ap, r13_consulta_pos_prazo,
     r14_pre_depois_cirurgia, r15_prazos, r16_internacao_curta, r17_divergencia, r18_r19_extras,
     r20_uti, r21_documentos_gerais, r22_datas_impossiveis, r23_aih, r24_documento_glosa_total,
-    r26_unilateral, r27_fora_da_competencia, r28_nenhum_lado,
+    r26_unilateral, r27_fora_da_competencia, r28_nenhum_lado, r29_pre_antes_da_autorizacao,
 ]
 
 

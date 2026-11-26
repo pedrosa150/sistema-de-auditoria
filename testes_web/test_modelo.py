@@ -43,8 +43,9 @@ def test_hueb_carregado_com_valores_exatos(s):
         assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
     assert len(c.documentos) == 17   # sem o relatório de internação e resumo de alta (cliente, 13/11/2026)
     regras = {r.regra: r for r in s.scalars(select(RegraContrato).where(RegraContrato.contrato_id == c.id))}
-    # R00–R24 + R26 (unilateral), R27 (fora da competência) e R28 (nenhum lado), do contrato vascular
-    assert len(regras) == 28 and regras["R02"].parametros == {"autorizacao_validade_dias": 90}
+    # R00–R24 + R26 (unilateral), R27 (fora da competência) e R28 (nenhum lado), do contrato vascular; R29 (consulta
+    # pré antes da autorização do SISREG, 26/11/2026)
+    assert len(regras) == 29 and regras["R02"].parametros == {"autorizacao_validade_dias": 90}
     assert regras["R15"].parametros == {"encaminhamento_consulta_dias": 15, "consulta_cirurgia_dias": 30}
 
 
@@ -228,6 +229,18 @@ def test_lago_sul_cabeca_pescoco_carrega_ao_lado_do_vascular(s):
     (pac,) = c.pacotes
     assert pac.valor_total == Decimal("7370.00") and pac.qtd_anual == 150
     assert sum(i.qtd_prevista * i.precos[0].valor for i in pac.itens) == pac.valor_total
+
+
+def test_sao_mateus_cabeca_pescoco_carrega_com_total_e_parcial(s):
+    """Contrato 055363/2025 (docs/plano_contrato_cabeca_pescoco_saomateus.md): 2 pacotes, anatomopatológico R$ 40,78."""
+    from nucleo.parametros import pasta_contrato
+    c = contratos.carregar_de_yaml(s, POR, pasta_contrato("055363-2025"))
+    assert c.numero == "055363/2025" and c.hospital == "HOSPITAL SÃO MATEUS"
+    assert c.valor_total_clausula == Decimal("2449859.97") and c.tipos_extras == ["exame", "complicacao", "uti"]
+    assert sorted((p.valor_total, p.qtd_anual) for p in c.pacotes) == [(Decimal("5322.47"), 110),
+                                                                       (Decimal("7370.78"), 245)]
+    for p in c.pacotes:
+        assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
 
 
 def test_v3_3_2_lado_operado_em_coluna_propria(s):

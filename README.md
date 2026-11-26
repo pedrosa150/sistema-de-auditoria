@@ -23,6 +23,7 @@ C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   contratos\055047-2025\fiscalizacao.db     HUEB Vascular      (+ backups\)
   contratos\055050-2025\fiscalizacao.db     Lago Sul Vascular  (+ backups\)
   contratos\055052-2025\fiscalizacao.db     HC Ceilândia       (+ backups\)
+  contratos\055363-2025\fiscalizacao.db     São Mateus Cabeça e Pescoço (+ backups\)
   contratos\058167-2026\fiscalizacao.db     HUEB Ginecologia   (+ backups\)
 C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesma organização
 ```
@@ -53,7 +54,7 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
 
 ## Testes
 
-`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os cinco gabaritos** e falha
+`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os seis gabaritos** e falha
 se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
 
 - `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
@@ -63,7 +64,9 @@ se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados
 - `FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL` = `...\fiscalizacao-dados\gabarito\lago-sul-vascular\agosto-2026` (Lago Sul
   Vascular, Agosto/26: entrada real + análise dos auditores);
 - `FISCALIZACAO_GABARITO_CABECA_PESCOCO_LAGOSUL` = `...\fiscalizacao-dados\gabarito\lago-sul-cabeca-pescoco\agosto-2026`
-  (Lago Sul - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores).
+  (Lago Sul - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores);
+- `FISCALIZACAO_GABARITO_CABECA_PESCOCO_SAOMATEUS` = `...\fiscalizacao-dados\gabarito\sao-mateus-cabeca-pescoco\agosto-2026`
+  (São Mateus - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores).
 
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
@@ -203,6 +206,18 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   O importador lê o valor numa 2ª aba (mesma linha) e os itens cobrados no PROCEDIMENTO (`itens_no_procedimento`, só
   neste pacote). Gabarito Agosto/26 (entrada real, 2 pacientes): glosa R$ 180,00 (planilha: "glosa técnica" R$ 80 e
   "descontado" R$ 40 — diferenças pelas decisões, explicadas no teste); IMR 3 78,57% → 2%.
+- **Contrato 055363/2025 — São Mateus - Cabeça e Pescoço (Pedro, 26/11/2026; `docs/plano_contrato_cabeca_pescoco_saomateus.md`):**
+  mesmo Edital 06/2025 do Lago Sul, com 2 pacotes: tireoidectomia total R$ 7.370,78 (245/ano) e parcial R$ 5.322,47
+  (110/ano); anatomopatológico R$ 40,78; total da cl. 5.1 R$ 2.449.859,97 (contingência de 10% só do parcial, como no
+  contrato). TSH e T4 livre (cl. 4.7.1.5, R$ 20,56) cobrados junto com o pacote viram **exame extra** na importação
+  (`excedente_como_extra`): com laudo paga, sem laudo a R18 glosa. O importador passou a aceitar títulos em outra aba,
+  competência no meio do texto, SIGTAP só com números, "VALOR TOTAL" ao lado de "VALOR SIGTAP" e duas datas na
+  consulta pós ("24/08;14/09/2026": a 1ª vale, a 2ª é avisada). Gabarito Agosto/26 (entrada real, 6 pacientes): todos
+  iguais à planilha — glosa R$ 12.854,93, aprovado R$ 29.424,24, IMR 5%.
+- **R29 — consulta pré antes da autorização do SISREG (Pedro, 26/11/2026):** só alerta, em todos os contratos; o
+  auditor decide glosar o total (Ap. I 5, paciente atendido antes da regulação). `VERSAO_REGRAS` = 10. No gabarito
+  Julho/26 do HUEB apareceu em 1 paciente (nº 30), aceito sem mudar valor (`testes/test_gabarito.py`,
+  `ALERTAS_NOVOS_ACEITOS`).
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da
