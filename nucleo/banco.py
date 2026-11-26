@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -115,6 +116,17 @@ def dados_reais(caminho: Path | None = None) -> bool:
     except (ValueError, OSError):
         return False
     return not rel.parts or rel.parts[0].lower() != "dev"
+
+
+def copia_de_desenvolvimento(caminho: Path | None = None) -> bool:
+    """O banco em uso é a cópia fiscalizacao-dados\\dev\\? Ela é cópia dos dados REAIS (nomes, chaves, AIH): a faixa
+    do topo diz isso, para ninguém tratar como dado fictício (revisão v6, 0.7)."""
+    caminho = Path(caminho or caminho_acesso())
+    try:
+        rel = caminho.resolve().relative_to(PASTA_DADOS_REAL.resolve())
+    except (ValueError, OSError):
+        return False
+    return bool(rel.parts) and rel.parts[0].lower() == "dev"
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS pacote (
@@ -485,7 +497,30 @@ def backup(conn: sqlite3.Connection | None = None, sufixo: str = "") -> Path | N
             conn.backup(alvo)
         finally:
             alvo.close()
+        podar_backups(destino.parent, caminho.stem)
         return destino
     finally:
         if propria:
             conn.close()
+
+
+# Retenção (revisão v6, 3.2; Pedro, 26/11/2026): as cópias de fechamento e de antes de excluir ficam sempre; as
+# demais (antes de atualizar, antes de limpar...), só as 30 mais novas de cada banco.
+BACKUPS_PERMANENTES = ("_fechada.db", "_antes_de_excluir.db")
+BACKUPS_MANTIDOS = 30
+
+
+def podar_backups(pasta: Path, stem: str, manter: int = BACKUPS_MANTIDOS) -> list[Path]:
+    """Apaga as cópias avulsas mais antigas deste banco além das `manter` mais novas. Devolve as apagadas."""
+    padrao = re.compile(re.escape(stem) + r"_\d{8}_\d{6}_\d+.*\.db$")
+    avulsas = sorted((f for f in pasta.glob(f"{stem}_*.db")
+                      if padrao.match(f.name) and not f.name.endswith(BACKUPS_PERMANENTES)),
+                     key=lambda f: f.name, reverse=True)   # o nome começa pela data: ordem do nome = ordem do tempo
+    apagadas = []
+    for f in avulsas[manter:]:
+        try:
+            f.unlink()
+            apagadas.append(f)
+        except OSError:
+            pass   # em uso ou sem permissão: fica para a próxima
+    return apagadas

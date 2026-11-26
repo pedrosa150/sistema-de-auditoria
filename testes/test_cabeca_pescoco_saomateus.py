@@ -200,3 +200,13 @@ def test_gravar_separa_o_tsh_t4_e_mantem_o_total(tmp_path):
     cob = {r["sigtap"]: r["qtd_cobrada"] for r in conn.execute("SELECT * FROM item_cobrado WHERE atendimento_id=?",
                                                                (um["id"],))}
     assert cob[CONSULTA] == 4 and sum(cob.values()) == 7     # pacote cheio
+
+
+def test_r30_tsh_t4_acima_de_20_56_glosa_a_diferenca_mesmo_com_laudo():
+    """Revisão v6, N.1: TSH/T4 de R$ 500,00 com o laudo → glosa de R$ 479,44 (previsto 1 × R$ 20,56, cl. 4.7.1.5)."""
+    from nucleo.calculo import separar_excedente
+    c = caso(extras=[{"id": 1, "tipo": "exame", "qtd": 1, "valor_cobrado": 500.00, "tem_justificativa": 1}])
+    r30 = [a for a in regras(c) if a.regra == "R30"]
+    assert [(a.valor_em_risco, a.clausula) for a in r30] == [(479.44, "cl. 4.7.1.5")]
+    assert proposta(c).glosa == pytest.approx(479.44)
+    assert separar_excedente(500.00, TOTAL.excedente_como_extra) == (20.56, 1)

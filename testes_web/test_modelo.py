@@ -44,8 +44,8 @@ def test_hueb_carregado_com_valores_exatos(s):
     assert len(c.documentos) == 17   # sem o relatório de internação e resumo de alta (cliente, 13/11/2026)
     regras = {r.regra: r for r in s.scalars(select(RegraContrato).where(RegraContrato.contrato_id == c.id))}
     # R00–R24 + R26 (unilateral), R27 (fora da competência) e R28 (nenhum lado), do contrato vascular; R29 (consulta
-    # pré antes da autorização do SISREG, 26/11/2026)
-    assert len(regras) == 29 and regras["R02"].parametros == {"autorizacao_validade_dias": 90}
+    # pré antes da autorização do SISREG, 26/11/2026); R30 (extra acima do previsto, revisão v6, N.1)
+    assert len(regras) == 30 and regras["R02"].parametros == {"autorizacao_validade_dias": 90}
     assert regras["R15"].parametros == {"encaminhamento_consulta_dias": 15, "consulta_cirurgia_dias": 30}
 
 
@@ -270,3 +270,68 @@ def test_v3_3_2_lado_operado_em_coluna_propria(s):
     with pytest.raises(IntegrityError):
         s.flush()
     s.rollback()
+
+
+# ------------------------------------------------------------------ revisão v6, 2.1 e 2.2: regras como no núcleo
+def _pastas():
+    from app.contratos.servico import PASTA_YAML
+    return sorted(p for p in PASTA_YAML.parent.glob("*") if (p / "contrato.yaml").exists())   # parametros/contratos
+
+
+def test_v6_2_todos_os_contratos_carregam_com_as_regras_do_nucleo(s):
+    from nucleo.parametros import carregar
+    pastas = _pastas()
+    assert len(pastas) >= 8
+    for pasta in pastas:
+        c = contratos.carregar_de_yaml(s, POR, pasta)
+        s.flush()
+        p = carregar(pasta.name)
+        regras = {r.regra: r for r in s.scalars(select(RegraContrato).where(RegraContrato.contrato_id == c.id))}
+        ligadas = {k for k, r in regras.items() if r.ativa}
+        assert ligadas == {k for k in regras if p.regra_ligada(k) or k in ("R00", "R22")}, pasta.name
+        r13 = regras["R13"].parametros.get("prazos_consulta_pos", {})
+        assert set(r13) == {str(pac.id) for pac in p.pacotes.values() if pac.prazos_consulta_pos}, pasta.name
+        assert "vasectomia_consulta_pos_dias" not in regras["R13"].parametros
+    s.rollback()
+
+
+def test_v6_2_imr3_da_ginecologia_pelas_consultas_pos(s):
+    from app.contratos.modelos import IndicadorContrato
+    pasta = next(p for p in _pastas() if p.name == "058167-2026")
+    c = contratos.carregar_de_yaml(s, POR, pasta)
+    s.flush()
+    ids = [i.indicador for i in s.scalars(select(IndicadorContrato).where(IndicadorContrato.contrato_id == c.id)
+                                          .order_by(IndicadorContrato.ordem))]
+    assert "imr3_consultas_pos" in ids and "imr3_itens_executados" not in ids
+    s.rollback()
+
+
+def test_v6_2_migracao_acerta_contrato_carregado_do_jeito_antigo(servidor_pg, url_pg):
+    from alembic import command
+    from alembic.config import Config
+    cfg = Config(servidor_pg["alembic"].config_file_name)
+    cfg.set_main_option("script_location", servidor_pg["alembic"].get_main_option("script_location"))
+    cfg.attributes["url"] = url_pg
+    motor = create_engine(url_pg, future=True)
+    sessao = sessionmaker(bind=motor, expire_on_commit=False)()
+    pasta = next(p for p in _pastas() if p.name == "058167-2026")
+    c = contratos.carregar_de_yaml(sessao, POR, pasta)
+    sessao.commit()
+    command.downgrade(cfg, "0002")
+    with motor.begin() as conn:   # como era antes: tudo ativo, R13 antigo
+        conn.execute(text("UPDATE regra_contrato SET ativa = true, parametros = '{}'::jsonb WHERE contrato_id = :c"),
+                     {"c": c.id})
+        conn.execute(text("UPDATE regra_contrato SET parametros = '{\"vasectomia_consulta_pos_dias\": 15}'::jsonb"
+                          " WHERE contrato_id = :c AND regra = 'R13'"), {"c": c.id})
+    command.upgrade(cfg, "head")
+    with motor.connect() as conn:
+        ativas = dict(conn.execute(text("SELECT regra, ativa FROM regra_contrato WHERE contrato_id = :c"),
+                                   {"c": c.id}).fetchall())
+        r13 = conn.execute(text("SELECT parametros FROM regra_contrato WHERE contrato_id = :c AND regra = 'R13'"),
+                           {"c": c.id}).scalar()
+        n_r30 = conn.execute(text("SELECT count(*) FROM regra_contrato WHERE contrato_id = :c AND regra = 'R30'"),
+                             {"c": c.id}).scalar()
+    assert ativas["R09"] is False and ativas["R26"] is False and ativas["R05"] is True and ativas["R00"] is True
+    assert "prazos_consulta_pos" in r13 and n_r30 == 1
+    sessao.close()
+    motor.dispose()

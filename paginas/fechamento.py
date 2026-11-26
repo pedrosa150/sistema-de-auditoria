@@ -104,8 +104,12 @@ else:
         st.markdown("A reabertura fica registrada com a justificativa.")
         motivo = st.text_input("Por que reabrir?", key="motivo_reabrir", placeholder="Ex.: hospital reenviou o laudo")
         if st.button("Confirmar reabertura", type="primary", disabled=not motivo.strip(), icon=":material/lock_open:"):
-            servico.reabrir_competencia(conn, cid, motivo, por=por())
-            st.session_state["_aviso_fech"] = "Competência reaberta."
+            try:
+                servico.reabrir_competencia(conn, cid, motivo, por=por())
+            except ValueError as e:   # outra aba já reabriu
+                st.session_state["_aviso_fech"] = str(e)
+            else:
+                st.session_state["_aviso_fech"] = "Competência reaberta."
             st.rerun()
 eventos = servico.eventos_competencia(conn, cid)
 if eventos:

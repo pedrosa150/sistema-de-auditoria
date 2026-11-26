@@ -56,8 +56,13 @@ DOCUMENTO_DO_ROTULO = {
 # Erros de digitação da ANÁLISE (não do hospital), corrigidos ao montar a entrada / na conferência:
 #   - 5 colecistectomias com o SIGTAP de hérnia na coluna "CÓDIGO SIGTAP" (procedimento e valor de colecistectomia,
 #     R$ 7.923,90): P.G.C., R.B.D.O., S.C.D.M., S.D.D.N., W.P.D.A. → SIGTAP da colecistectomia;
+#   - 2 hernioplastias inguinais unilaterais (procedimento e valor de unilateral, R$ 5.755,00 com a tela) com o SIGTAP
+#     da umbilical: O.V.D.S. e R.E.A.D.S. → SIGTAP da unilateral (Pedro, 26/11/2026: o hospital cobra mesmo a
+#     hérnia inguinal/crural unilateral; o SIGTAP da análise estava errado). Antes da R30 a sobra de R$ 1.425,00 virava "1 tela" e
+#     era paga inteira por acaso; com o teto (1 tela de R$ 125,00), a R08 glosaria R$ 1.300,00 (revisão v6, N.1);
 #   - J.H.C.P.: alta 19/06/2026 antes da admissão 19/07/2026 → alta corrigida na tela para 19/07/2026 (R22 bloquearia).
 SIGTAP_COLECISTECTOMIA = 407030034
+SIGTAP_UNILATERAL, SIGTAP_UMBILICAL = 407040102, 407040129
 CORRECOES_DA_ANALISE = {"J.H.C.P.": {"data_alta": "2026-07-19"}}
 
 
@@ -101,6 +106,8 @@ def montar_entrada(analise: list[dict], destino: Path) -> Path:
     for a in analise:
         if "COLECISTECTOMIA" in normalizar(a["procedimento"]) and a["sigtap"] != SIGTAP_COLECISTECTOMIA:
             a["sigtap_da_analise"], a["sigtap"] = a["sigtap"], SIGTAP_COLECISTECTOMIA
+        elif "INGUINAL/CRURAL UNILATERAL" in normalizar(a["procedimento"]) and a["sigtap"] == SIGTAP_UMBILICAL:
+            a["sigtap_da_analise"], a["sigtap"] = a["sigtap"], SIGTAP_UNILATERAL
         ws.append([a["ordem"], None, a["nome"], a["sigtap"], int(a["chave"]) if a["chave"].isdigit() else a["chave"],
                    a["aih"], a["pre"], a["admissao"], a["alta"], a["pos"], a["procedimento"], None,
                    f"R$ {a['empresa']:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."), None])
@@ -252,7 +259,7 @@ def test_imr(resultado):
 
 def test_erros_da_analise_corrigidos_e_documentados(resultado):
     corrigidos = sorted(a["iniciais"] for a in resultado["analise"] if "sigtap_da_analise" in a)
-    assert corrigidos == ["P.G.C.", "R.B.D.O.", "S.C.D.M.", "S.D.D.N.", "W.P.D.A."]
+    assert corrigidos == ["O.V.D.S.", "P.G.C.", "R.B.D.O.", "R.E.A.D.S.", "S.C.D.M.", "S.D.D.N.", "W.P.D.A."]
 
 
 def test_saidas_do_sao_mateus_cirurgia_geral(resultado):

@@ -4,12 +4,17 @@ port = 8501
 # O endereço NÃO fica aqui. No seu computador ele vem da configuração global do Streamlit
 # (C:/Users/<você>/.streamlit/config.toml, address = "127.0.0.1": só este computador acessa).
 # Na nuvem (Streamlit Community Cloud), a hospedagem define o endereço.
+# Planilha de faturamento tem poucos KB: 10 MB evita upload gigante (revisão v6, 0.5).
+maxUploadSize = 10
 
 [browser]
 gatherUsageStats = false
 
 [client]
 toolbarMode = "viewer"
+# Erro inesperado não mostra traceback, caminhos nem dados na tela (revisão v6, 0.3): o app.py mostra uma mensagem
+# amigável e grava o detalhe no log local (fiscalizacao-dados\logs).
+showErrorDetails = "none"
 
 # Padrão Apple, claro e escuro (o restante do visual está em ui_comum.py).
 # Segue o tema do sistema; para trocar, use o menu ⋮ › Settings › Theme.

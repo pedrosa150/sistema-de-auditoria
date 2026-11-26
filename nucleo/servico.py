@@ -129,7 +129,9 @@ def reabrir_competencia(conn, comp_id: int, justificativa: str, por: str | None 
     if not (justificativa or "").strip():
         raise ValueError("Informe por que a competência está sendo reaberta.")
     with conn:
-        conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='fechada'", (comp_id,))
+        cur = conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='fechada'", (comp_id,))
+        if cur.rowcount == 0:   # não estava fechada: nada a reabrir, sem evento (revisão v6, 3.5)
+            raise ValueError("A competência não está fechada.")
         conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em, por) VALUES (?,?,?,?,?)",
                      (comp_id, "reabertura", justificativa.strip(), agora(), acesso.normalizar_email(por) or None))
     acesso.registrar(conn, por, "reabriu_competencia", competencia_id=comp_id, detalhe=justificativa.strip())
@@ -183,6 +185,20 @@ def salvar_atendimento(conn, at_id: int, campos: dict) -> None:
     sets = ", ".join(f"{k}=?" for k in campos)
     with conn:
         conn.execute(f"UPDATE atendimento SET {sets} WHERE id=?", (*campos.values(), at_id))
+
+
+def consultas_justificaveis(p: Parametros) -> list[str]:
+    """Consultas que podem ser marcadas "não compareceu ou recusou, com justificativa" (IMR 3 por consultas pós,
+    058167/2026, nota ** da cl. 7.1.3)."""
+    cfg = p.imr.get(3) or {}
+    return (cfg.get("documentos") or ["consulta_pos_1", "consulta_pos_2"]) if cfg.get("base") == "consultas_pos" else []
+
+
+def justificativas_faltando(p: Parametros, docs: dict[str, dict]) -> list[str]:
+    """Consultas marcadas "não compareceu" sem o texto da justificativa (Pedro, 26/11/2026; revisão v6, 1.5): a
+    consulta sai do IMR 3, então o motivo precisa ficar registrado."""
+    return [p.documentos[d].nome if d in p.documentos else d for d in consultas_justificaveis(p)
+            if (docs.get(d) or {}).get("status") == "nao_se_aplica" and not ((docs[d].get("observacao") or "").strip())]
 
 
 def salvar_documentos(conn, at_id: int, docs: dict[str, dict]) -> None:
@@ -299,7 +315,12 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 #     admissão; nunca a autorização); feriados.yaml na assinatura dos parâmetros.
 # 10 = R29 (consulta pré antes da autorização do SISREG, só alerta, todos os contratos); R03 sem idade mínima não
 #     avalia; importador do São Mateus (TSH e T4 como exame extra). Pedro, 26/11/2026.
-VERSAO_REGRAS = 10
+# 11 = revisão v6 (26/11/2026): R30 (extra acima do teto do contrato: telas do São Mateus Cirurgia Geral, TSH/T4
+#     do São Mateus Cabeça e Pescoço até R$ 20,56); a importação deixa no pacote o que passa do teto (R08). Data da
+#     cirurgia única (descrição cirúrgica → admissão) em R02, R03 (idade), R13, R15 e IMR 1; sem as duas, os prazos
+#     contam da autorização e dizem isso no texto (v6, 1.1 e 1.4). R27 com data da descrição incoerente vira
+#     alerta, sem glosa (v6, 1.7).
+VERSAO_REGRAS = 11
 
 
 def assinatura_regras(p: Parametros) -> str:
@@ -389,9 +410,9 @@ def precisa_justificativa(efeito: str, decisao: str) -> bool:
 DECISOES = ("glosar", "aceitar")
 
 
-def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None = None,
-            justificativa: str | None = None, p: Parametros | None = None, por: str | None = None) -> None:
-    _exigir_aberta_do_atendimento(conn, at_id)
+def _preparar_decisao(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None,
+                      justificativa: str | None, por: str | None) -> tuple:
+    """Confere a decisão sem gravar nada e devolve os valores do INSERT. Levanta ValueError se for inválida."""
     if decisao not in DECISOES:
         raise ValueError(f"Decisão inválida: {decisao!r}. Use glosar ou aceitar.")
     if ap["efeito"] == "bloqueio":
@@ -406,22 +427,67 @@ def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None 
         teto = limite_da_decisao(conn, at_id, ap)
         if float(valor_final) > teto + 0.005:
             raise ValueError(f"O valor ({valor_final:.2f}) passa do limite deste apontamento ({teto:.2f}).")
+    return (at_id, ap["chave"], ap["regra"], decisao, ap["item_sigtap"],
+            ap["qtd"] if decisao != "aceitar" else 0, valor_final, justificativa, agora(),
+            ap["valor_em_risco"], ap["qtd"], acesso.normalizar_email(por) or None)
+
+
+def _gravar_decisao(conn, valores: tuple) -> None:
+    conn.execute(
+        "INSERT INTO decisao (atendimento_id, chave_apontamento, regra, decisao, item_sigtap, qtd, valor_final,"
+        " justificativa, decidido_em, orfa, valor_proposto, qtd_proposta, desatualizada, decidido_por)"
+        " VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0,?)"
+        " ON CONFLICT(atendimento_id, chave_apontamento) DO UPDATE SET decisao=excluded.decisao,"
+        " regra=excluded.regra, item_sigtap=excluded.item_sigtap, qtd=excluded.qtd,"
+        " valor_final=excluded.valor_final, justificativa=excluded.justificativa,"
+        " decidido_em=excluded.decidido_em, orfa=0, valor_proposto=excluded.valor_proposto,"
+        " qtd_proposta=excluded.qtd_proposta, desatualizada=0, decidido_por=excluded.decidido_por",
+        valores,
+    )
+
+
+def decidir(conn, at_id: int, ap: dict, decisao: str, valor_final: float | None = None,
+            justificativa: str | None = None, p: Parametros | None = None, por: str | None = None) -> None:
+    _exigir_aberta_do_atendimento(conn, at_id)
+    valores = _preparar_decisao(conn, at_id, ap, decisao, valor_final, justificativa, por)
     with conn:
-        conn.execute(
-            "INSERT INTO decisao (atendimento_id, chave_apontamento, regra, decisao, item_sigtap, qtd, valor_final,"
-            " justificativa, decidido_em, orfa, valor_proposto, qtd_proposta, desatualizada, decidido_por)"
-            " VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0,?)"
-            " ON CONFLICT(atendimento_id, chave_apontamento) DO UPDATE SET decisao=excluded.decisao,"
-            " regra=excluded.regra, item_sigtap=excluded.item_sigtap, qtd=excluded.qtd,"
-            " valor_final=excluded.valor_final, justificativa=excluded.justificativa,"
-            " decidido_em=excluded.decidido_em, orfa=0, valor_proposto=excluded.valor_proposto,"
-            " qtd_proposta=excluded.qtd_proposta, desatualizada=0, decidido_por=excluded.decidido_por",
-            (at_id, ap["chave"], ap["regra"], decisao, ap["item_sigtap"],
-             ap["qtd"] if decisao != "aceitar" else 0, valor_final, justificativa, agora(),
-             ap["valor_em_risco"], ap["qtd"], acesso.normalizar_email(por) or None),
-        )
+        _gravar_decisao(conn, valores)
     if p is not None:
         atualizar_rascunho(conn, at_id, p)
+
+
+def decidir_varias(conn, at_id: int, entradas: list[tuple], p: Parametros | None = None,
+                   por: str | None = None) -> tuple[list[str], int]:
+    """Decisões de um paciente de uma vez (revisão v6, 1.3). entradas = [(apontamento, decisão, valor, justificativa)].
+
+    Confere todas antes de gravar: com qualquer erro, nada é gravado e volta a lista de erros. Sem erro, grava numa
+    transação só e apenas o que mudou em relação à decisão vigente (decisão, valor ou justificativa), mantendo autor e
+    data das demais; o rascunho da observação é refeito uma vez. Devolve (erros, quantas foram gravadas)."""
+    from .regras import nome_regra
+    _exigir_aberta_do_atendimento(conn, at_id)
+    vigentes = decisoes(conn, at_id)
+    preparadas, erros = [], []
+    for ap, decisao, valor, just in entradas:
+        try:
+            v = _preparar_decisao(conn, at_id, ap, decisao, valor, just, por)
+        except ValueError as e:
+            erros.append(f"{nome_regra(ap['regra'], p)}: {e}")
+            continue
+        d = vigentes.get(ap["chave"])
+        igual = (decisao_vigente(d) and d["decisao"] == decisao
+                 and abs(float(d["valor_final"] or 0) - float(v[6] or 0)) < 0.005
+                 and (d["justificativa"] or "").strip() == (just or "").strip())
+        if not igual:
+            preparadas.append(v)
+    if erros:
+        return erros, 0
+    if preparadas:
+        with conn:
+            for v in preparadas:
+                _gravar_decisao(conn, v)
+        if p is not None:
+            atualizar_rascunho(conn, at_id, p)
+    return [], len(preparadas)
 
 
 def desfazer_decisao(conn, at_id: int, chave: str, p: Parametros | None = None, por: str | None = None) -> None:

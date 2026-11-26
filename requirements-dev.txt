@@ -1,0 +1,4 @@
+# Desenvolvimento e testes do Streamlit (máquina do Pedro): .venv\Scripts\python -m pip install -r requirements-dev.txt
+# (os testes do web usam requirements-web-dev.txt, no Python 3.12)
+-r requirements.txt
+pytest==9.2.0

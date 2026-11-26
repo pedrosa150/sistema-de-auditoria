@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import html
 import os
+import re
 
 import streamlit as st
 
-from nucleo import acesso, banco, servico
-from nucleo.parametros import CONTRATO_PADRAO, brl, carregar, contratos_disponiveis
+from nucleo import acesso, banco, servico, versao
+from nucleo.parametros import brl, carregar, contratos_disponiveis
 
 # Paleta (os mesmos valores estão como variáveis CSS em :root)
 ROXO = "#7B3FE4"
@@ -534,8 +535,16 @@ def faixa_banco() -> None:
     """Revisão v3, 0.1: deixa claro, em toda tela, se o sistema está gravando nos dados de verdade.
     Organização antiga (só FISCALIZACAO_DB): aviso para rodar scripts/organizar_bancos.py."""
     real = banco.dados_reais()
-    st.markdown(f'<div class="gx-faixa-banco {"real" if real else "dev"}">'
-                f'{"BANCO REAL" if real else "BANCO DE DESENVOLVIMENTO"} · {_e(banco.caminho_acesso().parent)}</div>',
+    if real:
+        rotulo = "BANCO REAL"
+    elif banco.copia_de_desenvolvimento():
+        rotulo = "CÓPIA DE DESENVOLVIMENTO (dados reais)"   # revisão v6, 0.7: não é dado fictício
+    else:
+        rotulo = "BANCO DE TESTE"
+    # revisão v6, 3.3: o caminho da pasta de dados (do servidor) só para o administrador
+    u = usuario_atual() or {}
+    onde = f" · {_e(banco.caminho_acesso().parent)}" if u.get("papel") == "admin" else ""
+    st.markdown(f'<div class="gx-faixa-banco {"real" if real else "dev"}">{_e(rotulo)}{onde}</div>',
                 unsafe_allow_html=True)
     if banco.organizacao_antiga():
         mensagem("<b>Bancos na organização antiga</b> (só FISCALIZACAO_DB): os usuários ainda ficam no banco do HUEB. "
@@ -620,6 +629,11 @@ def _seguro(texto: str) -> str:
     for t in TAGS_PERMITIDAS:
         out = out.replace(html.escape(t, quote=False), t)
     return out
+
+
+def sem_markdown(texto) -> str:
+    """Texto do usuário dentro de st.markdown sem virar link, imagem ou ênfase (revisão v6, 3.4)."""
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|<>~])", r"\\\1", str(texto or ""))
 
 
 def mensagem(texto: str, tipo: str = "info", itens: list[str] | None = None) -> None:
@@ -838,8 +852,10 @@ def _tela_sem_configuracao() -> None:
         _cartao_login("settings_alert", "Login não configurado",
                       "Faltam as chaves do Google em <b>.streamlit/secrets.toml</b> (seção [auth]). "
                       "Veja o passo a passo no README.", "alerta")
-        st.markdown(f'<div class="gx-login-pe">Para desenvolver sem login neste computador, rode com '
-                    f'<code>{VARIAVEL_SEM_LOGIN}=1</code> (só vale com o servidor em 127.0.0.1).</div>', unsafe_allow_html=True)
+        st.markdown('<div class="gx-login-pe">Para usar sem login neste computador, feche esta janela e abra o '
+                    'sistema pelo atalho <b>Iniciar sistema.cmd</b>, na pasta do sistema '
+                    f'(ou rode com <code>{VARIAVEL_SEM_LOGIN}=1</code> e o servidor em 127.0.0.1).</div>',
+                    unsafe_allow_html=True)
 
 
 def exigir_login() -> dict:
@@ -849,15 +865,20 @@ def exigir_login() -> dict:
     Sem chaves configuradas, mostra erro (nunca abre sem proteção), a não ser no modo local explícito.
     """
     if sem_login():
-        papel = st.session_state.get(CHAVE_PAPEL_LOCAL) or "admin"
-        dados = USUARIOS_LOCAIS[papel]
-        if st.session_state.get("_local_ok") != papel:   # grava uma vez por troca, não a cada clique
+        # Máquina de uma pessoa só (o auditor): FISCALIZACAO_USUARIO dá o nome, que vira o autor das decisões.
+        # Sem ela (máquina de desenvolvimento): os usuários de teste, com o seletor "Ver como".
+        nomeado = acesso.usuario_local_do_nome(os.environ.get(acesso.VARIAVEL_USUARIO))
+        papel = "admin" if nomeado else (st.session_state.get(CHAVE_PAPEL_LOCAL) or "admin")
+        dados = nomeado or USUARIOS_LOCAIS[papel]
+        marca = f"{dados['email']}|{papel}"
+        if st.session_state.get("_local_ok") != marca:   # grava uma vez por troca, não a cada clique
             acesso.garantir_usuario_local(conexao_acesso(), dados["email"], papel, dados["nome"])
-            st.session_state["_local_ok"] = papel
-        usuario = {**dados, "papel": papel, "local": True}
+            st.session_state["_local_ok"] = marca
+        usuario = {**dados, "papel": papel, "local": True, "nomeado": bool(nomeado)}
         st.session_state[CHAVE_USUARIO] = usuario
-        st.markdown(f'<div class="gx-faixa-local">Modo local, sem login · vendo como '
-                    f'{_e(acesso.ROTULO_PAPEL[papel].lower())}</div>', unsafe_allow_html=True)
+        quem = _e(dados["nome"]) if nomeado else f"vendo como {_e(acesso.ROTULO_PAPEL[papel].lower())}"
+        st.markdown(f'<div class="gx-faixa-local">Modo local, sem login · {quem} · {_e(versao.versao())}</div>',
+                    unsafe_allow_html=True)
         return usuario
     if not _segredo("auth").get("client_id"):
         _tela_sem_configuracao()
@@ -922,7 +943,9 @@ def usuario_lateral() -> None:
                 f'<div class="gx-usuario-nome">{_e(u["nome"])}</div>'
                 f'<div class="gx-usuario-sub">{_e(acesso.ROTULO_PAPEL.get(u["papel"], u["papel"]))} · {_e(u["email"])}</div>'
                 '</div></div>', unsafe_allow_html=True)
-    if u.get("local"):
+    sb.markdown(f'<div class="gx-lateral-txt" style="margin-top:6px;opacity:.7">Versão {_e(versao.versao())}</div>',
+                unsafe_allow_html=True)
+    if u.get("local") and not u.get("nomeado"):
         sb.segmented_control("Ver como", list(USUARIOS_LOCAIS), format_func=acesso.ROTULO_PAPEL.get,
                              default=u["papel"], key=CHAVE_PAPEL_LOCAL, width="stretch",
                              help="Só no modo local: mostra o sistema como cada papel vê")

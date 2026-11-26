@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from .calculo import CAMPOS_CORRIGIVEIS, Caso, calculo_base, valor_unitario
+from .calculo import CAMPOS_CORRIGIVEIS, Caso, calculo_base, teto_do_extra, valor_unitario
 from .parametros import Parametros, brl
 
 EFEITOS = {
@@ -51,6 +51,7 @@ NOMES_REGRAS = {
     "R27": "Cirurgia fora da competência",
     "R28": "Cirurgia sem nenhum lado comprovado",
     "R29": "Consulta pré antes da autorização do SISREG",
+    "R30": "Extra acima do previsto no contrato",
 }
 
 
@@ -115,6 +116,29 @@ def admissao(caso: "Caso"):
     return caso.at.get("data_admissao") or caso.at.get("data_autorizacao")
 
 
+def data_da_cirurgia(caso: "Caso") -> tuple[date | None, str]:
+    """(data, origem) da cirurgia: a data da descrição cirúrgica (checklist); sem ela, a admissão. Nunca a autorização
+    do SISREG, que não é data de cirurgia. Uma conta só para R02, R03, R13, R14, R15, IMR 1 e a coluna I da saída 1
+    (Pedro, 24/11 e 26/11/2026; revisão v6, 1.4)."""
+    if caso.at.get("data_cirurgia"):
+        return caso.at["data_cirurgia"], "descrição cirúrgica"
+    return caso.at.get("data_admissao"), "admissão"
+
+
+def inicio_dos_prazos(caso: "Caso") -> tuple[date | None, str]:
+    """Data da cirurgia para os prazos (R02, R13, R15). Sem descrição nem admissão, a autorização do SISREG
+    (cliente, 16/11/2026); a origem vai para o texto ("após a autorização do SISREG")."""
+    cir, origem = data_da_cirurgia(caso)
+    if cir:
+        return cir, origem
+    return caso.at.get("data_autorizacao"), "autorização do SISREG"
+
+
+def depois_de(origem: str) -> str:
+    """'após a cirurgia' ou, quando a conta começou na autorização, 'após a autorização do SISREG'."""
+    return "após a autorização do SISREG (sem data da cirurgia)" if origem == "autorização do SISREG"         else "após a cirurgia"
+
+
 def _dias(a: date | None, b: date | None) -> int | None:
     if a is None or b is None:
         return None
@@ -168,7 +192,7 @@ def r01_sisreg(caso: Caso, ctx: Contexto):
 
 
 def r02_autorizacao_vencida(caso: Caso, ctx: Contexto):
-    aut, cir = caso.at.get("data_autorizacao"), caso.at.get("data_admissao")
+    aut, cir = caso.at.get("data_autorizacao"), data_da_cirurgia(caso)[0]
     d = _dias(aut, cir)
     lim = ctx.p.prazos["autorizacao_validade_dias"]
     if d is not None and d > lim:
@@ -178,7 +202,10 @@ def r02_autorizacao_vencida(caso: Caso, ctx: Contexto):
 
 
 def r03_menor_idade(caso: Caso, ctx: Contexto):
-    nasc, cir = caso.at.get("data_nascimento"), caso.at.get("data_admissao") or ctx.hoje
+    # idade na data da cirurgia (Pedro, 26/11/2026), nunca na data da auditoria; sem data da cirurgia, a autorização
+    # do SISREG; sem nenhuma, o 1º dia da competência
+    nasc = caso.at.get("data_nascimento")
+    cir = data_da_cirurgia(caso)[0] or caso.at.get("data_autorizacao") or caso.data_ref
     minima = ctx.p.prazos.get("idade_minima")     # sem limite no contrato (054990/2025: qualquer faixa etária)
     if nasc is None or minima is None:
         return []
@@ -388,7 +415,7 @@ def prazo_consulta_pos(caso: Caso, cfg: dict) -> tuple[int | None, int, str]:
     """(dias da cirurgia até a consulta pós, limite, unidade) de um prazo da R13. Também usado pela observação."""
     from .calculo import DATA_DO_DOCUMENTO
     campo = DATA_DO_DOCUMENTO.get(cfg["documento"], "data_consulta_pos_1")
-    inicio, fim = admissao(caso), caso.at.get(campo)
+    inicio, fim = inicio_dos_prazos(caso)[0], caso.at.get(campo)
     if cfg.get("uteis"):
         from .calendario import dias_uteis
         return dias_uteis(inicio, fim), int(cfg["dias"]), "dias úteis"
@@ -404,22 +431,16 @@ def r13_consulta_pos_prazo(caso: Caso, ctx: Contexto):
         d, lim, unid = prazo_consulta_pos(caso, cfg)
         if d is None or d <= lim:
             continue
+        apos = depois_de(inicio_dos_prazos(caso)[1])
         if len(prazos) == 1:   # HUEB e vascular: mensagem e chave de sempre (gabaritos)
-            out.append(Apontamento("R13", "alerta", f"Consulta pós {d} dias após a cirurgia (limite {lim}).",
+            out.append(Apontamento("R13", "alerta", f"Consulta pós {d} dias {apos} (limite {lim}).",
                                    cfg.get("clausula", "")))
         else:
             nome = "2ª consulta pós" if cfg["documento"] == "consulta_pos_2" else "1ª consulta pós"
-            out.append(Apontamento("R13", "alerta", f"{nome} {d} {unid} após a cirurgia (limite {lim}).",
+            out.append(Apontamento("R13", "alerta", f"{nome} {d} {unid} {apos} (limite {lim}).",
                                    cfg.get("clausula", ""), detalhe=cfg["documento"], docs=[cfg["documento"]]))
     return out
 
-
-def data_da_cirurgia(caso: Caso) -> tuple[date | None, str]:
-    """(data, origem) da cirurgia para a R14 (Pedro, 24/11/2026; revisão v4, 1.3): a data da descrição cirúrgica
-    (checklist); sem ela, a admissão. Nunca a autorização do SISREG, que não é data de cirurgia."""
-    if caso.at.get("data_cirurgia"):
-        return caso.at["data_cirurgia"], "descrição cirúrgica"
-    return caso.at.get("data_admissao"), "admissão"
 
 
 def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
@@ -448,8 +469,8 @@ def prazo_cirurgia(caso: Caso, p) -> tuple[int | None, int, str, str | None]:
     lim = p.prazos["consulta_cirurgia_dias"]
     if p.prazos.get("consulta_cirurgia_uteis"):
         from .calendario import dias_uteis
-        return dias_uteis(inicio, admissao(caso)), lim, "dias úteis", doc
-    return _dias(inicio, admissao(caso)), lim, "dias", doc
+        return dias_uteis(inicio, inicio_dos_prazos(caso)[0]), lim, "dias úteis", doc
+    return _dias(inicio, inicio_dos_prazos(caso)[0]), lim, "dias", doc
 
 
 def r15_prazos(caso: Caso, ctx: Contexto):
@@ -528,11 +549,22 @@ def _extra_nome(e: dict, p: Parametros | None = None) -> str:
     return nomes.get(e.get("tipo"), e.get("tipo") or "Extra")
 
 
+def _teto(caso: Caso, e: dict) -> tuple[float, int] | None:
+    """Teto do contrato para este extra (pacotes.yaml, excedente_como_extra do mesmo tipo), ou None."""
+    cfg = caso.pacote.excedente_como_extra
+    if not cfg or cfg.get("tipo") != e.get("tipo"):
+        return None
+    return teto_do_extra(cfg, int(e.get("qtd") or 1), float(e.get("valor_cobrado") or 0))
+
+
 def r18_r19_extras(caso: Caso, ctx: Contexto):
     out = []
     for e in caso.extras:
         nome = _extra_nome(e, ctx.p)
         valor = float(e.get("valor_cobrado") or 0)
+        qtd = int(e.get("qtd") or 1)
+        if teto := _teto(caso, e):   # o que passa do teto é da R30; a R18/R19 ficam com o resto (sem glosa dupla)
+            valor, qtd = teto[0], min(qtd, teto[1])
         det = f"extra-{e.get('id')}"
         if not e.get("tem_justificativa"):
             # contrato.yaml, regras.extras_sem_comprovante: o que falta por tipo (São Mateus Cirurgia Geral: a tela
@@ -540,7 +572,7 @@ def r18_r19_extras(caso: Caso, ctx: Contexto):
             falta = (ctx.p.regras.get("extras_sem_comprovante") or {}).get(e.get("tipo"), "sem justificativa")
             out.append(Apontamento("R18", "glosa_item", f"{nome} cobrado {falta}.",
                                    _cl(ctx, "R18"), item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}",
-                                   qtd=int(e.get("qtd") or 1), valor_em_risco=valor, detalhe=det))
+                                   qtd=qtd, valor_em_risco=valor, detalhe=det))
             continue
         from .calculo import para_data
         previo = para_data(e.get("data_exame_previo"))
@@ -550,7 +582,31 @@ def r18_r19_extras(caso: Caso, ctx: Contexto):
         if lim and d is not None and d <= lim:
             out.append(Apontamento("R19", "glosa_item", f"{nome} com exame prévio de {d} dias (pago só acima de {lim}).",
                                    _cl(ctx, "R19"), item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}",
-                                   qtd=int(e.get("qtd") or 1), valor_em_risco=valor, detalhe=det))
+                                   qtd=qtd, valor_em_risco=valor, detalhe=det))
+    return out
+
+
+def r30_extra_acima_do_previsto(caso: Caso, ctx: Contexto):
+    """Extra separado da sobra do pacote acima do teto do contrato: telas além do máximo, valor que não fecha em telas
+    de R$ 125, TSH/T4 acima de R$ 20,56. Glosa a diferença mesmo com o lacre ou o laudo (Pedro, 26/11/2026;
+    revisão v6, N.1)."""
+    out = []
+    cfg = caso.pacote.excedente_como_extra or {}
+    for e in caso.extras:
+        teto = _teto(caso, e)
+        valor = float(e.get("valor_cobrado") or 0)
+        if not teto or valor - teto[0] <= 0.005:
+            continue
+        qtd = int(e.get("qtd") or 1)
+        glosa = round(valor - teto[0], 2)
+        maximo = cfg.get("max_qtd")
+        previsto = f"até {maximo} × {brl(float(cfg['valor_unitario']))}" if maximo else             f"{brl(float(cfg['valor_unitario']))} por unidade"
+        out.append(Apontamento(
+            "R30", "glosa_item",
+            f"{_extra_nome(e, ctx.p)} cobrado {brl(valor)} (qtd {qtd}), acima do previsto no contrato ({previsto}).",
+            cfg.get("clausula") or ctx.p.clausula("R30", ctx.p.clausula("R18", PADRAO_CLAUSULA)),
+            item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}", qtd=max(qtd - teto[1], 0),
+            valor_em_risco=glosa, detalhe=f"extra-{e.get('id')}"))
     return out
 
 
@@ -671,7 +727,12 @@ def r27_fora_da_competencia(caso: Caso, ctx: Contexto):
         return []
     adm, alta = admissao(caso), caso.at.get("data_alta")
     if data > ctx.hoje or (adm and data < adm) or (alta and data > alta):
-        return []   # data da descrição incoerente com admissão/alta: não vira glosa total (pode ser digitação)
+        # data da descrição incoerente com admissão/alta: não vira glosa total (pode ser digitação), mas o auditor fica
+        # sabendo que a competência não foi conferida (Pedro, 26/11/2026; revisão v6, 1.7). Sem glosa e sem bloqueio.
+        return [Apontamento("R27", "alerta",
+                            f"Data da descrição cirúrgica ({data:%d/%m/%Y}) incoerente com a admissão/alta ou no "
+                            f"futuro: competência {ref:%m/%Y} não conferida.",
+                            _cl(ctx, "R27"), detalhe="data_incoerente", docs=["descricao_cirurgica"])]
     return [Apontamento("R27", "glosa_total",
                         f"Cirurgia em {data:%d/%m/%Y} (descrição cirúrgica), fora da competência {ref:%m/%Y}.",
                         _cl(ctx, "R27"), valor_em_risco=caso.total_cobrado, docs=["descricao_cirurgica"])]
@@ -706,6 +767,7 @@ REGRAS = [
     r14_pre_depois_cirurgia, r15_prazos, r16_internacao_curta, r17_divergencia, r18_r19_extras,
     r20_uti, r21_documentos_gerais, r22_datas_impossiveis, r23_aih, r24_documento_glosa_total,
     r26_unilateral, r27_fora_da_competencia, r28_nenhum_lado, r29_pre_antes_da_autorizacao,
+    r30_extra_acima_do_previsto,
 ]
 
 

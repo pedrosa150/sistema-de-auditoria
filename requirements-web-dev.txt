@@ -1,0 +1,4 @@
+# Desenvolvimento e testes do web: py -3.12 -m pip install -r requirements-web-dev.txt
+-r requirements-web.txt
+pytest==9.2.0
+pgserver==0.1.4       # PostgreSQL embutido, só para os testes

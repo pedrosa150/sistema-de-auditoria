@@ -11,7 +11,7 @@ import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.contratos.catalogo import INDICADORES, REGRAS
+from app.contratos.catalogo import indicador, regras_do_contrato
 from app.contratos.modelos import (Contrato, DocumentoTipo, Frase, IndicadorContrato, ItemForaDoPacote, ItemPacote,
                                    Pacote, PrecoItem, RegraContrato, VersaoParametros)
 
@@ -82,14 +82,14 @@ def carregar_de_yaml(s: Session, por: str, pasta: Path = PASTA_YAML) -> Contrato
     for chave, valor in frases.items():
         s.add(Frase(contrato_id=c.id, chave=chave, valor=valor))
 
-    prazos = con_raw["prazos"]
-    for codigo, regra in REGRAS.items():
-        params = {k: prazos[k] for k in regra.parametros if k in prazos}
-        s.add(RegraContrato(contrato_id=c.id, regra=codigo, ativa=True, parametros=params, inicio=INICIO_PADRAO))
+    # ativa = ligada no contrato.yaml, como no núcleo (revisão v6, 2.1)
+    for codigo, (ativa, params) in regras_do_contrato(con_raw, pac_raw).items():
+        s.add(RegraContrato(contrato_id=c.id, regra=codigo, ativa=ativa,
+                            parametros=json.loads(json.dumps(params, default=str)), inicio=INICIO_PADRAO))
 
     for ordem, ind in enumerate(con_raw["imr"]):
         params = {k: v for k, v in ind.items() if k not in ("id", "nome", "meta")}
-        s.add(IndicadorContrato(contrato_id=c.id, indicador=INDICADORES[ind["id"]], ordem=ordem, nome=ind["nome"],
+        s.add(IndicadorContrato(contrato_id=c.id, indicador=indicador(ind), ordem=ordem, nome=ind["nome"],
                                 meta=ind["meta"], parametros=json.loads(json.dumps(params, default=str)),
                                 inicio=INICIO_PADRAO))
     s.flush()

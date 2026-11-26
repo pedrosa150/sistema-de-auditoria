@@ -27,8 +27,7 @@ LISTA = "paginas/conferencia.py"
 TAG_STATUS = {"nao_iniciado": "neutro", "em_conferencia": "alerta", "conferido": "ok", "com_pendencia": "erro"}
 EXTRA_TIPOS = tipos_extras(P)   # por contrato (contrato.yaml, regras.tipos_extras); HUEB: TC, USG, complicação, UTI
 # Consultas que podem ser marcadas "não compareceu, justificado" (IMR 3 por consultas pós, contrato.yaml)
-JUSTIFICAVEIS_IMR3 = (P.imr[3].get("documentos") or ["consulta_pos_1", "consulta_pos_2"]) \
-    if P.imr[3].get("base") == "consultas_pos" else []
+JUSTIFICAVEIS_IMR3 = servico.consultas_justificaveis(P)
 LADO_TXT = {"bilateral": "Os dois lados (bilateral)", "direita": "Só o lado direito", "esquerda": "Só o lado esquerdo",
             "nenhuma": "Nenhum lado comprovado"}
 EFEITO_TXT = {"glosa_total": "Se faltar: glosa total do paciente", "observacao": "Se faltar: só observação",
@@ -471,6 +470,11 @@ with st.container(border=True, key="gxc_paciente"):
                                   disabled=fechada or idx == len(ids) - 1, icon=":material/arrow_forward:",
                                   icon_position="right", help="Grava, marca como conferido e abre o próximo da lista")
 
+if (salvar or concluir or concluir_prox) and (sem_just := servico.justificativas_faltando(P, docs_novos)):
+    # "não compareceu" sem o motivo: nada é gravado (revisão v6, 1.5)
+    mensagem("<b>Nada foi salvo.</b> Escreva a justificativa do não comparecimento (ou desmarque a caixa):", "erro",
+             sem_just)
+    salvar = concluir = concluir_prox = False
 if salvar or concluir or concluir_prox:
     chaves_antes = {caso.at.get("chave_sisreg"), caso.at.get("aih_planilha")}
     servico.salvar_documentos(conn, at_id, docs_novos)

@@ -56,7 +56,7 @@ foreach ($v in @("3.12", "3.13", "3.14")) {
     if ($LASTEXITCODE -eq 0) { $pyweb = $v; break }
 }
 if (-not $pyweb) {
-    Write-Host "Nenhum Python com as dependências do web (requirements-web.txt). Instale e rode de novo." -ForegroundColor Red
+    Write-Host "Nenhum Python com as dependências do web (requirements-web-dev.txt). Instale e rode de novo." -ForegroundColor Red
     exit 1
 }
 & py "-$pyweb" -m pytest testes_web -q

@@ -68,10 +68,12 @@ def test_fluxo_completo(comp):
     wb = openpyxl.load_workbook(io.BytesIO(xlsx1))
     ws = wb["Análise"]
     assert ws["A2"].value == "UROLOGIA - Competência: AGOSTO/2026"
-    assert ws["B4"].value == "NOME" and ws["W4"].value == "OBSERVAÇÕES"
-    assert ws.cell(5 + 83, 22).value == "=SUM(V5:V87)"
+    assert ws["B4"].value == "NOME" and ws["V4"].value == "OBSERVAÇÕES"     # sem a coluna VALOR AIH (dúvida 10)
+    assert "VALOR AIH" not in [c.value for c in ws[4]]
+    assert ws.cell(5 + 83, 21).value == "=SUM(U5:U87)"                       # aprovado
+    assert ws.cell(5 + 83, 9).value == "=IFERROR(AVERAGE(I5:I87),0)"          # média como no IMR 1
     assert set(wb.sheetnames) == {"Análise", "Memória IMR", "Apontamentos"}
-    obs = [ws.cell(r, 23).value for r in range(5, 88)]
+    obs = [ws.cell(r, 22).value for r in range(5, 88)]
     assert any("pesquisa de espermatozoide" in (o or "") and "R$ 4,80" in o for o in obs)
     openpyxl.load_workbook(io.BytesIO(xlsx2))
 

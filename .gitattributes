@@ -1,0 +1,4 @@
+# Atalhos e scripts do Windows sempre com quebra de linha do Windows (CRLF): o cmd.exe se perde com LF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

@@ -31,6 +31,20 @@ BASE = ROTULO.replace("/", "-")
 # aceito, como o auditor faria, e a observação ganha só a linha do alerta aceito.
 #   R29 (26/11/2026, Pedro: em todos os contratos): nº 30, consulta pré 13/02/2026 × autorização 03/07/2026.
 ALERTAS_NOVOS_ACEITOS = {30: {"R29"}}
+# Diferenças da revisão v6, 1.4 (data da cirurgia = descrição cirúrgica → admissão em R02, R13, R15 e IMR 1),
+# APROVADAS PELO PEDRO em 26/11/2026 sobre o retrato v2. Nenhum valor de glosa muda. Cada item é (nº, trecho);
+# None = total da competência. Todas precisam aparecer (se sumirem, algo mudou de novo) e nenhuma outra pode aparecer.
+DIFERENCAS_APROVADAS = [
+    (22, "apontamento deixou de existir R15||cir (Cirurgia 52 dias após a consulta pré"),   # pela descrição: ≤ 30
+    (22, "orfas: 0 -> 1"),                                                                    # a decisão do R15 sobra
+    (22, "observação mudou"),                                                                 # sai a linha do R15
+    (30, "R15||cir mensagem: 'Cirurgia 146 dias após a consulta pré (limite 30: exames + cirurgia).' -> "
+         "'Cirurgia 143 dias após a consulta pré"),
+    (30, "observação mudou"),                                                                 # 146 → 143 dias
+    (None, "TOTAL orfas: 0 -> 1"),
+    (None, "IMR 1 numerador: 913 -> 864"),
+    (None, "IMR 1 resultado: 20.29 -> 19.2"),                                                # tempo médio, sem desconto
+]
 CAMPOS_RESULTADO = ["total_cobrado", "glosa", "aprovado", "glosa_total", "glosa_qtd",
                     "realizados", "previstos", "pendentes", "bloqueios", "orfas"]
 
@@ -140,7 +154,14 @@ def diferencas(pasta: Path) -> list[str]:
                     reason="retrato de Julho/26 não configurado (variável FISCALIZACAO_GABARITO)")
 def test_gabarito_julho_2026():
     difs = diferencas(_pasta())
-    assert not difs, "Diferenças em relação ao gabarito:\n" + "\n".join(difs)
+
+    def pendente(dif: str, ordem, trecho) -> bool:
+        return (dif.startswith(f"{ordem}. ") if ordem is not None else not dif[:1].isdigit()) and trecho in dif
+
+    faltando = [(o, tr) for o, tr in DIFERENCAS_APROVADAS if not any(pendente(d, o, tr) for d in difs)]
+    outras = [d for d in difs if not any(pendente(d, o, tr) for o, tr in DIFERENCAS_APROVADAS)]
+    assert not faltando, f"Diferenças aprovadas (26/11) que não apareceram: {faltando}"
+    assert not outras, "Diferenças em relação ao gabarito:\n" + "\n".join(outras)
 
 
 if __name__ == "__main__":

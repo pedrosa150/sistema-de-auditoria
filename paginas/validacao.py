@@ -11,7 +11,7 @@ from nucleo.regras import DECISAO_PROPOSTA, EFEITOS, nome_regra
 from nucleo.saida_analise import MESES
 from nucleo import acesso
 from ui_comum import (aviso_fechada, brl, cabecalho, cartoes, competencia_ativa, conexao, conexao_acesso, mensagem,
-                      params, por, secao)
+                      params, por, secao, sem_markdown)
 
 conn, P = conexao(), params()
 comp = competencia_ativa()
@@ -170,8 +170,9 @@ if orfas:
         for d in orfas:
             at = ats_por_id.get(d["atendimento_id"])
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
-            c1.markdown(f"**{at['ordem']}. {at['nome']}** · {nome_regra(d['regra'])} · {d['decisao']} {brl(d['valor_final'])} · "
-                        f"_{d['justificativa'] or 'sem justificativa'}_")
+            c1.markdown(f"**{at['ordem']}. {sem_markdown(at['nome'])}** · {nome_regra(d['regra'])} · {d['decisao']} "
+                        f"{sem_markdown(brl(d['valor_final']))} · "
+                        f"_{sem_markdown(d['justificativa'] or 'sem justificativa')}_")
             if c2.button("Descartar", key=f"orf_{d['id']}", width="stretch", disabled=fechada):
                 servico.desfazer_decisao(conn, d["atendimento_id"], d["chave_apontamento"], P, por=por())
                 st.rerun()
@@ -236,7 +237,9 @@ paginacao("topo")
 ids_pag = list(grupos)[(pg - 1) * POR_PAGINA: pg * POR_PAGINA]
 
 OPC = ["glosar", "aceitar"]
-ROT = {"glosar": "Glosar", "aceitar": "Aceitar"}
+ROT = {"glosar": "Glosar", "aceitar": "Aceitar", "glosar_total": "Glosar o total"}
+# Alerta sem item (R29, boletim ilegível...): quando o auditor glosa, é sempre o total do paciente (Pedro, 26/11/2026;
+# revisão v6, N.2). "Glosar o total" grava o total cobrado, e o cálculo trata como glosa total (GACAC item a item).
 
 for at_id in ids_pag:
     aps = grupos[at_id]
@@ -281,32 +284,41 @@ for at_id in ids_pag:
                             f"{' por ' + html.escape(d['decidido_por']) if d and d.get('decidido_por') else ''}</span>",
                             unsafe_allow_html=True)
                 c1, c2, c3 = st.columns([1.6, 1, 2.4])
-                atual = d["decisao"] if d else (velha["decisao"] if velha else proposto)
-                escolha = c1.radio("Decisão", OPC, index=OPC.index(atual) if atual in OPC else 0, format_func=ROT.get, horizontal=True,
-                                   key=f"r_{at_id}_{a['id']}", label_visibility="collapsed")
                 teto = servico.limite_da_decisao(conn, at_id, a)
+                opcoes = OPC + (["glosar_total"] if a["efeito"] == "alerta" and not a["item_sigtap"] else [])
+                base = d or velha
+                atual = base["decisao"] if base else proposto
+                if (atual == "glosar" and "glosar_total" in opcoes
+                        and float(base["valor_final"] or 0) >= teto - 0.005):
+                    atual = "glosar_total"
+                escolha = c1.radio("Decisão", opcoes, index=opcoes.index(atual) if atual in opcoes else 0,
+                                   format_func=ROT.get, horizontal=True,
+                                   key=f"r_{at_id}_{a['id']}", label_visibility="collapsed")
                 inicial = float(d["valor_final"] if d and d["decisao"] != "aceitar" else a["valor_em_risco"] or 0)
                 valor = c2.number_input("Valor", 0.0, max_value=teto, value=min(inicial, teto),
                                         format="%.2f", key=f"v_{at_id}_{a['id']}", label_visibility="collapsed",
                                         disabled=a["efeito"] == "glosa_total",
                                         help="Glosa total: sempre o total cobrado" if a["efeito"] == "glosa_total"
-                                        else f"Valor a glosar, até {brl(teto)} (ignorado em 'Aceitar')")
+                                        else f"Valor a glosar, até {brl(teto)} (ignorado em 'Aceitar' e em "
+                                             "'Glosar o total')")
                 just = c3.text_input("Justificativa", (d or velha or {}).get("justificativa") or "", key=f"j_{at_id}_{a['id']}",
                                      placeholder="Obrigatória se contrariar o proposto",
                                      label_visibility="collapsed")
                 entradas.append((a, escolha, valor, just))
             if st.form_submit_button("Salvar decisões deste paciente", type="primary", disabled=fechada,
                                      icon=":material/save:"):
-                erros = []
+                lote = []
                 for a, escolha, valor, just in entradas:
-                    try:
-                        servico.decidir(conn, at_id, a, escolha, valor, just, P, por=por())
-                    except ValueError as e:
-                        erros.append(f"{nome_regra(a['regra'])}: {e}")
+                    if escolha == "glosar_total":   # o valor digitado não vale: trava no total cobrado
+                        escolha, valor = "glosar", servico.limite_da_decisao(conn, at_id, a)
+                    lote.append((a, escolha, valor, just))
+                # tudo ou nada, e só o que mudou (revisão v6, 1.3)
+                erros, gravadas = servico.decidir_varias(conn, at_id, lote, P, por=por())
                 if erros:
-                    mensagem("<b>Decisões não salvas.</b>", "erro", erros)
+                    mensagem("<b>Nenhuma decisão foi salva.</b> Corrija e salve de novo:", "erro", erros)
                 else:
-                    st.session_state["_aviso_val"] = f"Decisões de {nome} salvas."
+                    st.session_state["_aviso_val"] = (f"Decisões de {nome} salvas ({gravadas} alterada(s))."
+                                                      if gravadas else f"Nada mudou nas decisões de {nome}.")
                     st.rerun()
 
 paginacao("fim")
