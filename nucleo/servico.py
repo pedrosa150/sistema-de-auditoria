@@ -297,7 +297,9 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 #     (24/11/2026). Os outros contratos não mudam de resultado (gabaritos).
 # 9 = revisão v4 (24/11/2026): R14 compara a consulta pré com a data da cirurgia da descrição cirúrgica (sem ela, a
 #     admissão; nunca a autorização); feriados.yaml na assinatura dos parâmetros.
-VERSAO_REGRAS = 9
+# 10 = R29 (consulta pré antes da autorização do SISREG, só alerta, todos os contratos); R03 sem idade mínima não
+#     avalia; importador do São Mateus (TSH e T4 como exame extra). Pedro, 26/11/2026.
+VERSAO_REGRAS = 10
 
 
 def assinatura_regras(p: Parametros) -> str:

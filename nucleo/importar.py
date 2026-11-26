@@ -18,7 +18,7 @@ import openpyxl
 from .acesso import normalizar_email, registrar
 from .banco import agora
 from .cobranca import docs_cobrados_padrao
-from .parametros import Pacote, Parametros
+from .parametros import Pacote, Parametros, brl
 
 COLUNAS = {
     # chave interna: palavras que identificam o título da coluna (sem acento, maiúsculas)
@@ -111,9 +111,20 @@ def _achar_coluna(titulos: list[str]) -> dict[str, int]:
                 continue  # evita casar com "VALOR DO PROCEDIMENTO"
             if chave == "numero" and t not in ("N°", "Nº", "NO", "N", "N.O", "N O"):
                 continue
+            if chave == "valor":
+                continue   # por prioridade, abaixo
             if any(k in t for k in COLUNAS[chave]):
                 mapa[chave] = idx
                 break
+        if chave == "valor":
+            # São Mateus: "VALOR SIGTAP" (valor da AIH) vem antes de "VALOR TOTAL" (o cobrado). Procura por prioridade
+            # e nunca usa a coluna do valor SIGTAP/AIH.
+            for k in ("VALOR DO PROCEDIMENTO", "VALOR TOTAL", "VALOR"):
+                idx = next((i for i, t in enumerate(titulos) if i not in mapa.values() and k in t
+                            and "SIGTAP" not in t and "AIH" not in t), None)
+                if idx is not None:
+                    mapa["valor"] = idx
+                    break
     return mapa
 
 
@@ -156,6 +167,45 @@ def ler_competencia_sozinha(texto: str) -> tuple[int, int] | None:
     return None
 
 
+def ler_competencia_no_texto(texto: str) -> tuple[int, int] | None:
+    """Competência no meio de um texto maior (São Mateus: "RESUMO FATURAS ... CONTRATO Nº 055363/2025
+    COMPETÊNCIA :08/2026"). Só com a palavra COMPETÊNCIA antes, para não confundir com o número do contrato."""
+    m = re.search(r"\bCOMPETENCIA\s*:?\s*(\d{1,2})/(\d{4})\b", normalizar(texto))
+    if m and 1 <= int(m.group(1)) <= 12:
+        return int(m.group(1)), int(m.group(2))
+    return None
+
+
+def sigtap_formatado(v) -> str | None:
+    """SIGTAP só com números (São Mateus: 402010043, número no Excel) vira "04.02.01.004-3". O que já vem formatado,
+    ou não tem 9–10 dígitos, fica como está."""
+    if v is None:
+        return None
+    s = str(v).strip()
+    if s.endswith(".0"):
+        s = s[:-2]
+    if s.isdigit() and len(s) in (9, 10):
+        z = s.zfill(10)
+        return f"{z[0:2]}.{z[2:4]}.{z[4:6]}.{z[6:9]}-{z[9]}"
+    return s
+
+
+def datas_da_consulta_pos(v) -> tuple[date, date] | None:
+    """Duas datas na coluna da consulta pós (São Mateus: "24/08;14/09/2026", "31/08;14/09/26"): 1ª e 2ª consulta pós.
+    A 1ª sem ano usa o ano da 2ª. Devolve None se não for esse formato."""
+    if not isinstance(v, str) or ";" not in v:
+        return None
+    partes = [x.strip() for x in v.split(";")]
+    if len(partes) != 2:
+        return None
+    try:
+        segunda = para_data(partes[1])
+        primeira = para_data(partes[0] if partes[0].count("/") == 2 else f"{partes[0]}/{segunda.year}")
+    except (ValueError, AttributeError):
+        return None
+    return (primeira, segunda) if primeira and segunda else None
+
+
 def ler_contrato_competencia(texto: str) -> tuple[str | None, int | None, int | None]:
     """Contrato e mês do cabeçalho da planilha. Aceita os jeitos que os hospitais escrevem:
     "055041/2025 - 08/2026" (HUEB), "CONTRATO Nº 0550522025 - AGOSTO 2026" (HC Ceilândia) e o número com hífen
@@ -174,10 +224,12 @@ def ler_contrato_competencia(texto: str) -> tuple[str | None, int | None, int | 
     return _contrato_formatado(m.group(1)), mes, ano
 
 
-def _valor_em_outra_aba(wb, linha_titulos: int) -> tuple[str, list[list], int] | None:
+def _valor_em_outra_aba(wb, linha_titulos: int, principal) -> tuple[str, list[list], int] | None:
     """(nome da aba, linhas, coluna) da coluna de valor numa aba que não é a principal, com o título "VALOR..." na
     MESMA linha dos títulos da aba principal (as linhas das duas abas se correspondem uma a uma)."""
-    for ws in wb.worksheets[1:]:
+    for ws in wb.worksheets:
+        if ws is principal:
+            continue
         linhas = [list(r) for r in ws.iter_rows(values_only=True)]
         if linha_titulos >= len(linhas):
             continue
@@ -195,28 +247,34 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     else:
         wb = openpyxl.load_workbook(arquivo, data_only=True)
         nome_arquivo = nome_arquivo or Path(arquivo).name
-    ws = wb.worksheets[0]
-    rows = [list(r) for r in ws.iter_rows(values_only=True)]
-
     cab = Cabecalho(None, None, None, None, None)
-    linha_titulos = None
-    for i, r in enumerate(rows[:30]):
-        texto = " ".join(str(c) for c in r if c is not None)
+
+    def ler_cabecalho(texto: str) -> None:
         if not cab.rotulo:
             contrato, mes, ano = ler_contrato_competencia(texto)
             if contrato:
                 cab.contrato, cab.mes, cab.ano = contrato, mes, ano
                 cab.rotulo = f"{mes:02d}/{ano}"
-            else:   # contrato e competência em linhas separadas (Lago Sul)
+            else:   # contrato e competência em linhas separadas (Lago Sul) ou no meio do texto (São Mateus)
                 cab.contrato = cab.contrato or ler_contrato_sozinho(texto)
-                comp = ler_competencia_sozinha(texto)
+                comp = ler_competencia_sozinha(texto) or ler_competencia_no_texto(texto)
                 if comp and cab.contrato:
                     cab.mes, cab.ano = comp
                     cab.rotulo = f"{comp[0]:02d}/{comp[1]}"
         if "HOSPITAL" in normalizar(texto) and not cab.hospital:
             cab.hospital = texto.strip()
-        if any(re.search(r"\bNOME (DO )?PACIENTE\b", normalizar(c)) for c in r):   # HUEB: "do"; vascular: sem
-            linha_titulos = i
+
+    # A linha de títulos fica na 1ª aba; no São Mateus (PDF convertido), a 1ª aba só tem o título e a tabela está na
+    # 2ª ("Table 2"). O cabeçalho é lido de todas as abas até a dos títulos, na ordem.
+    ws, rows, linha_titulos = None, [], None
+    for aba in wb.worksheets:
+        linhas_aba = [list(r) for r in aba.iter_rows(values_only=True)]
+        for i, r in enumerate(linhas_aba[:30]):
+            ler_cabecalho(" ".join(str(c) for c in r if c is not None))
+            if any(re.search(r"\bNOME (DO )?PACIENTE\b", normalizar(c)) for c in r):   # HUEB: "do"; vascular: sem
+                ws, rows, linha_titulos = aba, linhas_aba, i
+                break
+        if linha_titulos is not None:
             break
     if linha_titulos is None:
         raise ValueError("Não encontrei a linha de títulos (coluna 'NOME DO PACIENTE' ou 'NOME PACIENTE').")
@@ -226,7 +284,7 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     avisos = []
     # Valor em outra aba (Lago Sul - Cabeça e Pescoço, 08/2026: o PDF convertido pôs "VALOR DO PROCEDIMENTO" na
     # aba "Table 2", na mesma linha do Excel de cada paciente). Só quando a aba principal não tem a coluna.
-    valor_fora = _valor_em_outra_aba(wb, linha_titulos) if "valor" not in mapa else None
+    valor_fora = _valor_em_outra_aba(wb, linha_titulos, ws) if "valor" not in mapa else None
     if valor_fora:
         avisos.append(f"Valor lido da aba '{valor_fora[0]}' (mesma linha de cada paciente).")
     faltando = [c for c in ("nome", "sigtap", "chave_sisreg", "aih", "valor")
@@ -272,6 +330,10 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
                 bruto[c] = str(bruto[c]).strip()
                 if bruto[c].endswith(".0"):
                     bruto[c] = bruto[c][:-2]
+        bruto["sigtap"] = sigtap_formatado(bruto["sigtap"])
+        duas = datas_da_consulta_pos(bruto["data_consulta_pos_1"])
+        if duas:   # "24/08;14/09/2026": a 1ª vira a consulta pós; a 2ª só aparece no aviso da prévia
+            bruto["data_consulta_pos_1"], bruto["data_consulta_pos_2_planilha"] = duas
         for c in ("data_consulta_pre", "data_admissao", "data_alta", "data_consulta_pos_1"):
             try:
                 bruto[c] = para_data(bruto[c])
@@ -324,6 +386,23 @@ def itens_declarados_texto(linha: dict, pacote: Pacote) -> str | None:
     if (obs is None or not str(obs).strip()) and pacote.itens_no_procedimento:
         return linha.get("procedimento")
     return obs
+
+
+def excedente_extra(linha: dict, pacote: Pacote | None, data_ref: date) -> float | None:
+    """Valor acima do pacote que a planilha explica como exame pela tabela SIGTAP (pacotes.yaml, excedente_como_extra;
+    São Mateus: "4.7.1.5 ... TSH e T4 livre ... SIGTAP", R$ 20,56). Devolve a sobra, que o importador grava como item
+    extra; None quando o pacote não pede, o valor não passa do pacote ou o texto não cita as palavras."""
+    cfg = pacote.excedente_como_extra if pacote else None
+    valor = linha.get("valor")
+    if not cfg or not isinstance(valor, (int, float)):
+        return None
+    sobra = round(valor - pacote.valor_contratual(data_ref), 2)
+    if sobra <= 0.005:
+        return None
+    texto = normalizar(" ".join(str(linha.get(c) or "") for c in ("observacao", "procedimento"))).lower()
+    if any(re.search(r"\b" + re.escape(normalizar(p).lower()), texto) for p in cfg.get("palavras", [])):
+        return sobra
+    return None
 
 
 def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote, data_ref: date) -> dict[str, int]:
@@ -402,8 +481,14 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
         valor = l.get("valor")
         if not isinstance(valor, (int, float)):
             prob.append(("erro", "Valor do procedimento vazio" if valor in (None, "") else f"Valor inválido: {valor}"))
+        elif pac and (sobra := excedente_extra(l, pac, data_ref or hoje)):
+            prob.append(("alerta", f"{brl(sobra)} acima do pacote separados como exame extra "
+                                   f"({pac.excedente_como_extra.get('tipo')}): confira o laudo (R18)"))
         elif pac and abs(valor - pac.valor_contratual(data_ref or hoje)) > 0.005:
             prob.append(("alerta", f"Valor diferente do pacote ({pac.valor_contratual(data_ref or hoje):.2f}) — R08"))
+        if isinstance(l.get("data_consulta_pos_2_planilha"), date):
+            prob.append(("alerta", f"2ª data informada na consulta pós ({l['data_consulta_pos_2_planilha']:%d/%m/%Y}): "
+                                   "confira a consulta pós do AP"))
         proc = normalizar(l.get("procedimento"))
         if pac and proc and pac.palavra_chave_procedimento not in proc:
             prob.append(("alerta", f"Procedimento '{l.get('procedimento')}' não corresponde ao SIGTAP"))
@@ -448,6 +533,10 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
         for n, l in enumerate(ordenadas, start=1):
             pac = p.pacote_por_sigtap(str(l["sigtap"]))
             declarado = itens_declarados_texto(l, pac)
+            # São Mateus: TSH e T4 (cl. 4.7.1.5) cobrados junto com o pacote → o pacote fica com o valor contratual e
+            # a sobra vira um exame extra; o total cobrado do paciente continua o da planilha.
+            sobra = excedente_extra(l, pac, data_ref)
+            valor_pacote = round(l["valor"] - sobra, 2) if sobra else l["valor"]
             def iso(v):
                 v = para_data(v) if v not in (None, "") and not texto_sem_data(v) else None
                 return v.isoformat() if v else None
@@ -457,12 +546,16 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
                 " data_alta, data_consulta_pos_1, itens_declarados, correcoes, status)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (comp_id, n, l["nome"].strip(), _texto(l.get("chave_sisreg")), _texto(l.get("aih")), pac.id,
-                 l["sigtap"], l.get("procedimento"), l["valor"], iso(l.get("data_consulta_pre")),
+                 l["sigtap"], l.get("procedimento"), valor_pacote, iso(l.get("data_consulta_pre")),
                  iso(l.get("data_admissao")), iso(l.get("data_alta")), iso(l.get("data_consulta_pos_1")),
                  declarado, json.dumps({}), "nao_iniciado"),
             )
             at_id = cur.lastrowid
-            for sig, q in inferir_cobrados(l["valor"], declarado, pac, data_ref).items():
+            if sobra:   # laudo ainda não conferido: tem_justificativa = 0 (a R18 propõe glosar até o auditor marcar)
+                conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa)"
+                             " VALUES (?,?,?,?,?,?)", (at_id, pac.excedente_como_extra.get("tipo", "exame"), None, 1,
+                                                       sobra, 0))
+            for sig, q in inferir_cobrados(valor_pacote, declarado, pac, data_ref).items():
                 it = pac.item(sig)
                 docs = docs_cobrados_padrao(pac, sig, q, declarado)
                 conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado, documentos)"

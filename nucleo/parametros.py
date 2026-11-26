@@ -103,6 +103,9 @@ class Pacote:
     # Sem coluna OBSERVAÇÃO, os itens cobrados vêm no texto do PROCEDIMENTO (Lago Sul - Cabeça e Pescoço:
     # "TIREOIDECTOMIA TOTAL +3 Consultas + OCI + Exame Anatomo Patologico"). Desligado nos demais contratos.
     itens_no_procedimento: bool = False
+    # Valor acima do pacote que a OBSERVAÇÃO explica como exame cobrado pela tabela SIGTAP (São Mateus: TSH e T4 livre,
+    # cl. 4.7.1.5): {tipo, palavras}. O importador grava a sobra como item extra. Desligado nos demais contratos.
+    excedente_como_extra: dict | None = None
     # Códigos e documento que as regras usam (revisão v3, 2.2). Os padrões são os da SES/DF (HUEB e vascular).
     item_consulta: str = "03.01.01.007-2"          # consulta especializada (R12, R14, tela de itens, OBSERVAÇÃO)
     item_oci: str = "09.02.01.001-8"               # OCI de risco cirúrgico (R09, R10)
@@ -273,6 +276,7 @@ def carregar(pasta: Path | str | None = None) -> Parametros:
             variante_unilateral=p.get("variante_unilateral"),
             palavras_itens=dict(p.get("palavras_itens") or {}),
             itens_no_procedimento=bool(p.get("itens_no_procedimento", False)),
+            excedente_como_extra=p.get("excedente_como_extra"),
             **{k: str(p[k]) for k in ("item_consulta", "item_oci", "documento_consulta_pre") if p.get(k)},
         )
 
