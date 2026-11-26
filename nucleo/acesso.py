@@ -50,7 +50,26 @@ def sem_login_permitido(variavel: str | None, endereco_servidor: str | None) -> 
     return variavel == "1" and (endereco_servidor or "").strip().lower() in ENDERECOS_LOCAIS
 
 
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+VARIAVEL_USUARIO = "FISCALIZACAO_USUARIO"   # nome de quem usa esta máquina no modo sem login (ex.: "Maria Souza")
+DOMINIO_LOCAL = "modo.local"                # nenhuma conta Google tem este domínio: com login, ninguém entra com ele
+
+
+def usuario_local_do_nome(nome: str | None) -> dict | None:
+    """Usuário do modo sem login com o nome de quem usa a máquina (variável FISCALIZACAO_USUARIO).
+    "Maria Souza" -> {"email": "maria.souza@modo.local", "nome": "Maria Souza"}. É o autor gravado nas decisões,
+    conferências e no registro, já que sem login o sistema não sabe quem está usando. Nome vazio: None."""
+    import unicodedata
+    nome = " ".join((nome or "").split())
+    if not nome:
+        return None
+    base = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower()
+    parte = ".".join(re.findall(r"[a-z0-9]+", base))
+    if not parte:
+        return None
+    return {"email": f"{parte}@{DOMINIO_LOCAL}", "nome": nome}
+
+
+_EMAIL =re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class AcessoNegado(PermissionError):

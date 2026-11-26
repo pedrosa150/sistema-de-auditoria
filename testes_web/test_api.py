@@ -40,7 +40,8 @@ def sessao_db(url_pg):
 
 @pytest.fixture
 def local(url_pg):
-    return TestClient(criar(cfg(True), url_pg, com_front=False))
+    # o modo sem login só atende este computador (revisão v6, 0.6): cliente de teste em 127.0.0.1
+    return TestClient(criar(cfg(True), url_pg, com_front=False), client=("127.0.0.1", 50000))
 
 
 @pytest.fixture
@@ -60,6 +61,14 @@ def com_login(url_pg):
 ])
 def test_modo_local_so_com_variavel_e_endereco_local(variavel, endereco, esperado):
     assert sem_login_permitido(variavel, endereco) is esperado
+
+
+def test_v6_0_6_modo_local_recusa_acesso_de_outro_computador(url_pg):
+    """uvicorn --host 0.0.0.0 com a variável de desenvolvimento ligada: quem vem da rede não vira admin."""
+    de_fora = TestClient(criar(cfg(True), url_pg, com_front=False), client=("10.0.0.5", 50000))
+    r = de_fora.get("/api/contratos")
+    assert r.status_code == 403 and "deste computador" in r.json()["detail"]
+    assert de_fora.get("/api/sessao").json()["usuario"] is None
 
 
 def test_sem_segredo_de_sessao_fora_do_modo_local_nao_sobe(monkeypatch):
@@ -303,3 +312,13 @@ def test_v3_3_4_exportacao_por_contrato_nao_leva_o_outro(sessao_db, dois_contrat
     assert dados["contrato"]["numero"] == "055052/2025"
     assert len(dados["competencias"]) == 1 and len(dados["competencias"][0]["atendimentos"]) == 1
     assert "VASECTOMIA" not in texto.upper() and "04.09.04.024-0" not in texto
+
+
+def test_v6_0_6_cookie_seguro_por_padrao_fora_do_modo_local(monkeypatch):
+    monkeypatch.delenv("FISCALIZACAO_SEM_LOGIN", raising=False)
+    monkeypatch.delenv("FISCALIZACAO_COOKIE_SEGURO", raising=False)
+    monkeypatch.setenv("FISCALIZACAO_SESSAO", "a" * 64)
+    monkeypatch.setenv("FISCALIZACAO_HOST", "127.0.0.1")       # atrás de proxy: host local, mas é produção
+    assert config_mod.carregar().cookie_seguro is True
+    monkeypatch.setenv("FISCALIZACAO_COOKIE_SEGURO", "0")
+    assert config_mod.carregar().cookie_seguro is False

@@ -172,11 +172,13 @@ def test_previa_avisa_telas_acima_do_contrato_e_valor_que_nao_fecha():
               base | {"sigtap": "04.07.04.009-9", "procedimento": "HERNIA INGUINAL BILATERAL", "valor": 7225.00},
               base | {"sigtap": "04.07.04.010-2", "procedimento": "HERNIA INGUINAL/CRURAL UNILATERAL", "valor": 5810.00}]
     msgs_umb = [m for n, m in validar_linhas(linhas, C, hoje=HOJE, data_ref=REF)[0]]
-    assert any("2 unidades de OPME (tela), acima do previsto no contrato (1" in m for m in msgs_umb)
+    assert any("R$ 125,00 acima do pacote separados como OPME (tela) (qtd 1)" in m for m in msgs_umb)
+    assert any("R$ 125,00 da sobra de R$ 250,00 acima do previsto no contrato (cl. 4.3.6.5): fica no valor do pacote"
+               in m for m in msgs_umb)
     msgs_bil = [m for n, m in validar_linhas(linhas, C, hoje=HOJE, data_ref=REF)[1]]
-    assert any("(qtd 2)" in m for m in msgs_bil) and not any("acima do previsto" in m for m in msgs_bil)
+    assert any("(qtd 2)" in m for m in msgs_bil) and not any("fica no valor do pacote" in m for m in msgs_bil)
     msgs_uni = [m for n, m in validar_linhas(linhas, C, hoje=HOJE, data_ref=REF)[2]]
-    assert any("confira o modelo da tela" in m for m in msgs_uni)
+    assert any("R$ 55,00 da sobra de R$ 180,00 não fecha em unidades de R$ 125,00" in m for m in msgs_uni)
 
 
 def test_duas_datas_sem_ano_na_consulta_pos():
@@ -210,3 +212,47 @@ def test_gravar_separa_a_tela_com_a_quantidade(tmp_path):
     assert ats["PACIENTE COLECISTECTOMIA"]["valor_cobrado"] == 7923.90
     extras = [tuple(r) for r in conn.execute("SELECT tipo, qtd, valor_cobrado, tem_justificativa FROM item_extra")]
     assert extras == [("opme", 2, 250.00, 0)]
+
+
+# ------------------------------------------------------------------ R30: extra acima do previsto (revisão v6, N.1)
+def test_r30_tres_telas_na_bilateral_glosa_uma_mesmo_com_lacre():
+    """Máximo 2 telas (cl. 4.3.7.4): 3 telas de R$ 125 com o lacre → glosa de 1 tela."""
+    c = caso(BIL, extras=[{"id": 1, "tipo": "opme", "qtd": 3, "valor_cobrado": 375.00, "tem_justificativa": 1}])
+    r30 = [a for a in regras(c) if a.regra == "R30"]
+    assert [(a.efeito, a.valor_em_risco, a.qtd, a.item_sigtap) for a in r30] == [("glosa_item", 125.00, 1, "EXTRA-opme")]
+    assert r30[0].mensagem == ("OPME (tela) cobrado R$ 375,00 (qtd 3), acima do previsto no contrato "
+                               "(até 2 × R$ 125,00).")
+    assert proposta(c).glosa == pytest.approx(125.00)
+    linhas = observacao.gerar(c, regras(c), {}, C).splitlines()
+    assert any(l.endswith("gerando glosa do valor (R$ 125,00).") and "R$ 375,00" in l for l in linhas)
+
+
+def test_r30_sem_lacre_glosa_tudo_sem_contar_duas_vezes():
+    """R18 glosa o que o contrato aceitaria (2 telas) e a R30 a tela a mais: total = o extra inteiro."""
+    c = caso(BIL, extras=[{"id": 1, "tipo": "opme", "qtd": 3, "valor_cobrado": 375.00, "tem_justificativa": 0}])
+    glosas = sorted((a.regra, a.valor_em_risco, a.qtd) for a in regras(c) if a.efeito == "glosa_item")
+    assert glosas == [("R18", 250.00, 2), ("R30", 125.00, 1)]
+    assert proposta(c).glosa == pytest.approx(375.00)
+
+
+def test_r30_valor_que_nao_fecha_em_telas_glosa_a_diferenca():
+    c = caso(UNI, extras=[{"id": 1, "tipo": "opme", "qtd": 1, "valor_cobrado": 200.00, "tem_justificativa": 1}])
+    assert [(a.regra, a.valor_em_risco) for a in regras(c) if a.efeito == "glosa_item"] == [("R30", 75.00)]
+
+
+def test_r30_dentro_do_teto_nao_aponta():
+    for extra in (TELA | {"tem_justificativa": 1}, {"id": 1, "tipo": "opme", "qtd": 2, "valor_cobrado": 250.00,
+                                                     "tem_justificativa": 1}):
+        c = caso(BIL, extras=[extra])
+        assert not [a for a in regras(c) if a.regra == "R30"]
+        assert proposta(c).glosa == 0
+
+
+def test_r30_importacao_deixa_no_pacote_o_que_passa_do_teto(tmp_path):
+    """Umbilical (máximo 1 tela) cobrada com 3 telas: 1 tela vira extra, R$ 250,00 ficam no pacote e a R08 glosa."""
+    from nucleo.calculo import separar_excedente, teto_do_extra
+    assert separar_excedente(375.00, UMB.excedente_como_extra) == (125.00, 1)
+    assert separar_excedente(300.00, BIL.excedente_como_extra) == (250.00, 2)
+    assert separar_excedente(200.00, BIL.excedente_como_extra) == (125.00, 1)
+    assert teto_do_extra(BIL.excedente_como_extra, 2, 200.00) == (200.00, 2)   # 2 telas mais baratas: sem glosa
+    assert teto_do_extra(None, 1, 999.00) is None

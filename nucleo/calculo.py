@@ -203,6 +203,17 @@ class Resultado:
         return round(self.total_cobrado - self.glosa, 2)
 
 
+def glosa_total_decidida(d: dict, total: float) -> bool:
+    """A decisão glosa o paciente inteiro? Regra de glosa total, ou alerta (sem item) glosado no total cobrado: R29
+    e boletim ilegível, "Glosar o total" na Validação (Pedro, 26/11/2026: nesses casos a glosa é sempre do total;
+    revisão v6, N.2). Assim a GACAC glosa item a item e a observação usa a frase de glosa total."""
+    if d.get("decisao") != "glosar":
+        return False
+    if d.get("regra") in REGRAS_GLOSA_TOTAL:
+        return True
+    return not d.get("item_sigtap") and total > 0.005 and float(d.get("valor_final") or 0) >= total - 0.005
+
+
 def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
     """Aplica as decisões do auditor (só elas valem) sobre o valor cobrado.
     Decisão órfã ou desatualizada não vale: o valor dela volta a ser proposta aguardando decisão
@@ -211,7 +222,7 @@ def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
     validas = [d for d in decisoes if not d.get("orfa") and not d.get("desatualizada")]
     glosar = [d for d in validas if d["decisao"] == "glosar"]   # sobrestar saiu do sistema (dúvida 23)
 
-    if any(d["regra"] in REGRAS_GLOSA_TOTAL for d in glosar):
+    if any(glosa_total_decidida(d, total) for d in glosar):
         qtd = dict(caso.cobrados)
         for e in caso.extras:   # extras sem SIGTAP entram pela chave EXTRA-{tipo} (plano A1)
             chave = chave_extra(e)
@@ -232,6 +243,35 @@ def consolidar(caso: Caso, decisoes: list[dict]) -> Resultado:
     glosa = min(total, round(sum(float(d.get("valor_final") or 0) for d in glosar), 2))
     gq, gv = somar(glosar)
     return Resultado(total, glosa, False, gq, gv)
+
+
+def teto_do_extra(cfg: dict | None, qtd: int, valor: float) -> tuple[float, int] | None:
+    """Quanto o contrato aceita pagar por um extra separado da sobra do pacote (pacotes.yaml, excedente_como_extra com
+    valor_unitario e max_qtd; Pedro, 26/11/2026). Devolve (valor devido, unidades aceitas), ou None sem limite.
+
+    As unidades cobradas são a quantidade informada ou as que o valor paga (o que for maior), limitadas ao máximo:
+    3 telas de R$ 125 numa hérnia com máximo 2 → devido R$ 250; R$ 200 em 1 tela (não fecha) → devido R$ 125;
+    TSH/T4 de R$ 500 com previsto 1 × R$ 20,56 → devido R$ 20,56."""
+    unit = float((cfg or {}).get("valor_unitario") or 0)
+    if unit <= 0:
+        return None
+    qtd = max(int(qtd or 1), 1)
+    pelo_valor = int(valor / unit + 1e-6)
+    unidades = max(qtd, pelo_valor)
+    maximo = int((cfg or {}).get("max_qtd") or 0)
+    if maximo:
+        unidades = min(unidades, maximo)
+    return round(min(valor, unidades * unit), 2), unidades
+
+
+def separar_excedente(sobra: float, cfg: dict | None) -> tuple[float, int]:
+    """(valor do extra, quantidade) que a importação separa da sobra acima do pacote. O que passa do teto do contrato
+    não vira extra: fica no valor do pacote e a R08 glosa (revisão v6, N.1)."""
+    unit = float((cfg or {}).get("valor_unitario") or 0)
+    if unit <= 0:
+        return round(sobra, 2), 1
+    devido, unidades = teto_do_extra(cfg, 1, sobra)
+    return devido, unidades
 
 
 def chave_extra(e: dict) -> str:

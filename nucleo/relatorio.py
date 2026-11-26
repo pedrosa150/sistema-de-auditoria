@@ -156,15 +156,22 @@ def _linhas(texto: str) -> list[str]:
     return out
 
 
+def _frase_de_glosa(ln: str) -> bool:
+    if re.search(r"n[ãa]o\s+gera\s+glosa|sem\s+glosa", ln, re.I):
+        return False
+    return bool(re.search(r"glos", ln, re.I) and re.search(r"R\$\s?[\d.]+,\d{2}", ln))
+
+
 def separar_observacao(texto: str, glosa: float, glosas_decididas: list[tuple[str, float]]) -> tuple[list[str], list[str]]:
     """Divide a Observação em (análise, motivo de glosa).
 
-    Frase que fala em glosa vai para o motivo. Sem glosa decidida, essas frases saem do relatório
-    (o relatório só fala do que repercutiu financeiramente). Se houver glosa e nenhuma frase a explicar,
-    o motivo vem das próprias decisões."""
+    Frase de glosa com valor ("gerando glosa ... (R$ 130,00)") vai para o motivo; "não gera glosa" e "sem glosa"
+    ficam na análise (revisão v6, 1.2: as frases da R12/R14 com consulta não cobrada sumiam do relatório ou viravam
+    motivo). Sem glosa decidida, as frases de glosa saem do relatório (o relatório só fala do que repercutiu
+    financeiramente). Se houver glosa e nenhuma frase a explicar, o motivo vem das próprias decisões."""
     analise, motivo = [], []
     for ln in _linhas(texto):
-        (motivo if re.search(r"glos", ln, re.I) else analise).append(ln)
+        (motivo if _frase_de_glosa(ln) else analise).append(ln)
     if glosa <= 0:
         return analise, []
     if not motivo:
@@ -347,11 +354,12 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
             chave.append(rot)
 
         decs = servico.decisoes(conn, l.at["id"])
+        # só decisões vigentes, como no consolidar; nomes próprios do contrato.yaml (revisão v6, 3.5)
         glosas = [(d["regra"], float(d["valor_final"] or 0)) for d in decs.values()
-                  if d["decisao"] == "glosar" and not d["orfa"]]
+                  if d["decisao"] == "glosar" and servico.decisao_vigente(d)]
         from .regras import nome_regra
         analise, motivo = separar_observacao(l.observacao, l.resultado.glosa,
-                                             [(nome_regra(r), v) for r, v in glosas])
+                                             [(nome_regra(r, p), v) for r, v in glosas])
         pacientes.append(Paciente(numero, ini, analise, motivo, round(l.resultado.glosa, 2)))
 
     entend = []

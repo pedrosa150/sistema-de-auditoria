@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.config import ENDERECOS_LOCAIS
 from app.contas import acesso
 from app.contas.modelos import Usuario
 
@@ -28,6 +29,11 @@ def usuario_atual(request: Request, s: Session = Depends(db)) -> Usuario:
     """Relê o usuário do banco a cada requisição: desativado perde o acesso na hora (regra 4)."""
     cfg = request.app.state.config
     if cfg.sem_login:
+        # Revisão v6, 0.6: a variável FISCALIZACAO_HOST não garante onde o uvicorn escuta (--host 0.0.0.0).
+        # No modo sem login (admin automático), só atende quem acessa deste computador.
+        cliente = (request.client.host if request.client else "") or ""
+        if cliente not in ENDERECOS_LOCAIS and not cliente.startswith("127."):
+            raise HTTPException(403, "Modo local sem login: acesso só deste computador.")
         papel = request.session.get("papel_local", "admin")
         return acesso.garantir_usuario_local(s, papel)
     email = request.session.get("email")

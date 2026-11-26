@@ -9,3 +9,6 @@ __pycache__/
 node_modules/
 web/dist/
 .env
+
+# versão anterior registrada pelo scripts/atualizar.ps1 (para voltar)
+.versao_anterior

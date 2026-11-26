@@ -157,7 +157,9 @@ def test_previa_sem_erro_e_com_os_avisos(resultado):
     probs = validar_linhas(resultado["leitura"].linhas, resultado["p"], hoje=HOJE, data_ref=date(2026, 8, 1))
     msgs = [m for pr in probs for n, m in pr]
     assert not [m for pr in probs for n, m in pr if n == "erro"]
-    assert sum("R$ 20,56 acima do pacote separados como exame extra" in m for m in msgs) == 5
+    assert sum("R$ 20,56 acima do pacote separados como Exame complementar (SIGTAP) (qtd 1), previsto até 1 × R$ 20,56: "
+               "confira o laudo (R18)" in m for m in msgs) == 5
+    assert not any("fica no valor do pacote" in m for m in msgs)   # nenhuma sobra acima do teto (R30)
     assert sum("2ª data informada na consulta pós" in m for m in msgs) == 3
 
 

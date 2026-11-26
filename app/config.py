@@ -7,6 +7,7 @@ GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET   login Google (OIDC).
 FISCALIZACAO_ADMINS        e-mails separados por vírgula: sempre administradores ativos.
 FISCALIZACAO_SEM_LOGIN=1   modo local sem login; só vale com FISCALIZACAO_HOST em 127.0.0.1/localhost.
 FISCALIZACAO_HOST          endereço em que a API escuta (padrão 127.0.0.1).
+FISCALIZACAO_COOKIE_SEGURO cookie de sessão só por HTTPS: ligado por padrão (fora do modo local); 0 desliga.
 """
 from __future__ import annotations
 
@@ -63,5 +64,7 @@ def carregar() -> Config:
         admins=tuple(e.strip().lower() for e in os.environ.get("FISCALIZACAO_ADMINS", "").split(",") if e.strip()),
         host=host,
         sem_login=sem_login,
-        cookie_seguro=host not in ENDERECOS_LOCAIS,   # fora deste computador, cookie só por HTTPS
+        # Revisão v6, 0.6: explícito. Atrás de um proxy o host é local e o cookie sairia sem HTTPS em produção.
+        # Padrão: ligado, exceto no modo local sem login; FISCALIZACAO_COOKIE_SEGURO=0 desliga (só desenvolvimento).
+        cookie_seguro=os.environ.get("FISCALIZACAO_COOKIE_SEGURO", "0" if sem_login else "1") != "0",
     )

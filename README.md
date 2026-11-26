@@ -1,15 +1,39 @@
 # Sistema de Apoio à Fiscalização — contratos de cirurgias eletivas SES/DF · v1
 
-Ferramenta local para analisar a prestação de contas mensal dos contratos da SES/DF: HUEB (055041/2025, urologia)
-e HC Ceilândia (055052/2025, cirurgia vascular). O sistema calcula e aponta; o auditor confere os documentos e decide.
+Ferramenta local para analisar a prestação de contas mensal dos contratos de cirurgias eletivas da SES/DF (os
+contratos ficam em `parametros/contratos/`). O sistema calcula e aponta; o auditor confere os documentos e decide.
 
 ## Como rodar
 
+**Nesta fase, o sistema roda sem login, na máquina de cada um** (decisão de 26/11/2026). O login com Google está
+pronto e desligado; ele é ligado na publicação (veja **Publicação: ligar o login**).
+
+- **Abrir:** duplo clique em **`Iniciar sistema.cmd`**. Ele liga o modo sem login só naquela janela, prende o sistema
+  a este computador (`127.0.0.1`) e recusa abrir sem a pasta de dados (`FISCALIZACAO_DADOS`).
+- **Testes** (comando oficial, ver "Testes"): `powershell -ExecutionPolicy Bypass -File scripts\testar.ps1`
+
+### Auditor: instalar e atualizar
+
+O auditor usa o sistema no computador dele, com dados reais. Ele recebe só **versões liberadas** (tags `vAAAA.MM.DD`):
+- instalação, uma vez: **[INSTALAR.md](INSTALAR.md)**;
+- atualização: duplo clique em **`Atualizar sistema.cmd`**. O atalho confere que o sistema está fechado, faz backup de
+  todos os bancos, mostra o que mudou (`NOVIDADES.md`) e troca a versão. Para voltar:
+  `scripts\atualizar.ps1 -Voltar`;
+- com `FISCALIZACAO_USUARIO` (o nome dele), as decisões e conferências ficam com ele como autor
+  (`nome.sobrenome@modo.local`), e não "Admin (modo local)".
+
+### Pedro: liberar uma versão para o auditor
+
 ```powershell
-pip install -r requirements.txt
-streamlit run app.py          # abre em http://localhost:8501 (só neste computador)
-powershell -ExecutionPolicy Bypass -File scripts\testar.ps1   # COMANDO OFICIAL de testes (ver "Testes")
+powershell -ExecutionPolicy Bypass -File scripts\liberar_versao.ps1
 ```
+
+O script:
+- recusa se houver algo sem commit ou se o `testar.ps1` falhar;
+- pede o texto das novidades, em linguagem de auditor;
+- grava no `NOVIDADES.md`;
+- cria a tag do dia;
+- envia branch e tag ao GitHub.
 
 ## Onde ficam os dados (revisão v3, 1.1)
 
@@ -46,8 +70,9 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
   o script lista o que pode ser apagado depois do aceite. Em seguida `setx FISCALIZACAO_DADOS "C:\Users\osrod\fiscalizacao-dados"`.
 - **Desenvolvimento nunca usa os dados reais (0.1):** no terminal de desenvolvimento,
   `$env:FISCALIZACAO_DADOS = "C:\Users\osrod\fiscalizacao-dados\dev"` (cópia feita com
-  `organizar_bancos.py ... dev --gravar --copia-dev`). O topo de toda tela mostra **BANCO REAL** (vermelho) ou
-  **BANCO DE DESENVOLVIMENTO** (verde).
+  `organizar_bancos.py ... dev --gravar --copia-dev`). O topo de toda tela mostra **BANCO REAL** (vermelho),
+  **CÓPIA DE DESENVOLVIMENTO (dados reais)** (verde; a cópia tem nomes, chaves e AIH de verdade) ou
+  **BANCO DE TESTE**. O caminho da pasta só aparece para o administrador.
 - **Uso do dia a dia** roda de uma versão fixa, aprovada pelo Pedro: `C:\Users\osrod\sistema-glosa-uso`
   (`git worktree`). Atualizar só quando uma versão for aprovada:
   `git -C C:\Users\osrod\sistema-glosa-uso checkout --detach <commit aprovado>`. O código em edição (esta pasta)
@@ -75,15 +100,15 @@ se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
 
-O sistema exige login (veja **Login** abaixo). Para desenvolver neste computador sem configurar o Google:
+Sem o atalho, o modo sem login liga assim (máquina de desenvolvimento):
 
 ```powershell
-$env:FISCALIZACAO_SEM_LOGIN = "1"; streamlit run app.py    # entra como "Desenvolvimento local" (admin)
+$env:FISCALIZACAO_SEM_LOGIN = "1"; streamlit run app.py --server.address 127.0.0.1   # "Admin (modo local)", com "Ver como"
 ```
 
-Esse modo mostra a faixa "Modo local, sem login". Ele **só liga pela variável de ambiente** e só com o
-servidor preso a este computador (`server.address = "127.0.0.1"` em `.streamlit/config.toml`). O `secrets.toml`
-não liga mais esse modo, e abrir o endereço para a rede o desliga sozinho. Sem as chaves e sem essa
+Esse modo mostra a faixa "Modo local, sem login", com o nome de quem usa e a versão. Ele **só liga pela variável de ambiente** e só com o
+servidor preso a este computador (`--server.address 127.0.0.1`, que o atalho já passa, ou o `config.toml` global do
+Streamlit). O `secrets.toml` não liga esse modo, e abrir o endereço para a rede o desliga sozinho. Sem as chaves e sem essa
 variável, o sistema não abre: mostra "Login não configurado".
 
 Para testar sem dados reais: na tela **1. Competências**, clique em **Usar planilha de exemplo**
@@ -117,6 +142,33 @@ confirmado pelo Google. A lista é conferida a cada clique: desativar alguém co
    um `cookie_secret` aleatório (`python -c "import secrets; print(secrets.token_hex(32))"`) e o seu e-mail em
    `admins`. O `secrets.toml` está no `.gitignore`: **nunca** o envie para o git.
 5. `streamlit run app.py`, clique em **Entrar com Google** e cadastre os demais na tela **Usuários**.
+
+### Publicação: ligar o login
+
+Nesta fase o login fica **desligado** (cada um roda na própria máquina pelo `Iniciar sistema.cmd`). O código do
+login **não foi removido**: Google no Streamlit (`st.login`), OIDC no sistema web, usuários, papéis e registro.
+Na publicação, ele é ligado sem reescrever nada. Roteiro:
+
+1. **Onde roda:** servidor da SES ou nuvem, sempre com **HTTPS**. Banco e backups em disco local criptografado,
+   fora de pasta sincronizada (OneDrive, Drive, Dropbox).
+2. **Google Cloud:**
+   - publicar o app OAuth (ou tipo **Interno**, se a SES usar Google Workspace);
+   - cadastrar a URI de retorno do endereço definitivo (`https://<endereço>/oauth2callback`);
+   - gerar um **`client_secret` novo**, que fica **só no servidor** (nunca no git nem no OneDrive).
+3. **Segredos no servidor:**
+   - `cookie_secret` e `FISCALIZACAO_SESSAO` novos (32+ caracteres);
+   - `[acesso] admins` com o e-mail do administrador.
+4. **Sem modo local:** `FISCALIZACAO_SEM_LOGIN` não existe no servidor, e o `Iniciar sistema.cmd` não é usado lá.
+   Mesmo com a variável, o modo sem login não liga fora de `127.0.0.1`.
+5. **Usuários:** o admin entra com o Google e cadastra os auditores na tela **Usuários** (papéis admin e auditor).
+   O que cada auditor já fez na máquina dele fica com o autor `nome.sobrenome@modo.local`.
+6. **Dados das máquinas locais:** levar ao servidor com os scripts existentes (`organizar_bancos.py` e, no sistema
+   web, `importar_sqlite.py --contrato ...`), sempre com backup e conferência de totais.
+7. **Antes de abrir para a equipe:** aplicar os itens de segurança da revisão v6 (Fase 0):
+   - erros sem detalhes na tela;
+   - limite de upload;
+   - planilha exportada sem fórmula;
+   - trava do modo sem login do web pelo endereço real.
 
 ## Fluxo (seção 2 do planejamento)
 
@@ -222,6 +274,14 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   auditor decide glosar o total (Ap. I 5, paciente atendido antes da regulação). `VERSAO_REGRAS` = 10. No gabarito
   Julho/26 do HUEB apareceu em 1 paciente (nº 30), aceito sem mudar valor (`testes/test_gabarito.py`,
   `ALERTAS_NOVOS_ACEITOS`).
+- **R30 — extra acima do previsto no contrato (Pedro, 26/11/2026; revisão v6, N.1):** extras separados da sobra do
+  pacote têm teto (`excedente_como_extra`, `valor_unitario` e `max_qtd`): telas das hérnias do São Mateus Cirurgia
+  Geral (R$ 125,00; até 1 ou 2) e TSH/T4 do São Mateus Cabeça e Pescoço (1 × R$ 20,56, cl. 4.7.1.5). Telas além do
+  máximo, valor que não fecha em telas e TSH/T4 acima de R$ 20,56 são glosados **mesmo com o lacre ou o laudo**; sem o
+  comprovante, a R18 glosa só a parte aceita (sem contar duas vezes). Na importação, o que passa do teto fica no valor
+  do pacote e a R08 glosa. `VERSAO_REGRAS` = 11. Gabarito Julho/26 da Cirurgia Geral: 2 hérnias unilaterais com o
+  SIGTAP da umbilical na análise (O.V.D.S., R.E.A.D.S.) corrigidas na montagem da entrada (Pedro confirmou: é a
+  unilateral); com o SIGTAP errado numa planilha real, a R08 glosa R$ 1.300,00 de cada e a prévia avisa.
 - **Contrato 055157/2025 — São Mateus - Cirurgia Geral (Pedro, 26/11/2026; `docs/plano_contrato_cirurgia_geral_saomateus.md`):**
   primeiro de cirurgia geral (Edital 08/2025): colecistectomia R$ 7.923,90 (4 consultas; pós até 10 dias e pós do
   histopatológico até 30 dias, R13 só alerta; R12), hernioplastias umbilical R$ 4.330, inguinal bilateral R$ 6.975 e
@@ -250,14 +310,18 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
 
 Pendências de negócio do plano de correção (não implementadas até haver resposta):
 
-20. **"Não se aplica" em documento de item:** tira o item do previsto ou não pode ser usado? Hoje conta como ausente
-    (glosa o item e reduz o IMR 3); a tela só oferece essa opção para a declaração de óbito.
-21. **IMR 1:** a média conta todos os pacientes ou só os que têm as duas datas? Dias negativos contam como zero?
-    Hoje o IMR 1 divide pelos que têm data e zera negativos; a coluna I da saída 1 divide por todos e mantém negativos.
-22. **Datas:** a data da descrição cirúrgica deve substituir a de admissão nos prazos?
+20. ~~"Não se aplica" em documento de item~~ **Resolvida (26/11/2026):** fica como está (só óbito e consultas pós
+    da Ginecologia, com justificativa obrigatória).
+21. ~~IMR 1~~ **Resolvida (26/11/2026):** data da cirurgia = descrição cirúrgica → admissão; sem as duas, o paciente
+    fica fora da média; negativos contam 0. A coluna I da saída 1 faz a mesma conta e a média do rodapé é a do IMR 1.
+22. ~~Datas~~ **Resolvida (26/11/2026):** R02, R03 (idade), R13, R14, R15 e IMR 1 usam a mesma data da cirurgia
+    (`regras.data_da_cirurgia`). Nos prazos, sem descrição nem admissão, conta da autorização do SISREG (16/11) e o
+    texto diz isso; quando o auditor lança a admissão ou a data da descrição, o paciente entra no IMR 1 e o prazo
+    conta da cirurgia. Gabarito HUEB Julho/26: 2 alertas R15 mudam e o IMR 1 vai de 20,29 para 19,20 dias, **sem
+    mudar valor** — aprovado pelo Pedro em 26/11 (`testes/test_gabarito.py`, `DIFERENCAS_APROVADAS`).
 23. ~~Sobrestado na saída 1~~ **Resolvida (11/11/2026):** o sobrestado saiu do sistema.
 26. ~~Consulta fora de prazo e não cobrada~~ **Resolvida (11/11/2026):** a R12/R14 só gera observação, sem glosa.
-24. **Valor da AIH:** vem da planilha, é digitado ou a coluna R sai do modelo?
+24. ~~Valor da AIH~~ **Resolvida (26/11/2026):** a coluna "VALOR AIH" saiu da saída 1.
 
 25. **Valor total da cl. 5.1.** Σ qtd anual × valor por paciente dá **R$ 4.557.697,45**. O planejamento cita
     **R$ 5.013.467,20**, que é exatamente 10% a mais. Pode ser acréscimo do Termo Aditivo, reserva ou erro de
@@ -285,7 +349,15 @@ Pendências de negócio do plano de correção (não implementadas até haver re
 ## LGPD
 
 Dados de saúde são sensíveis (art. 11). Os bancos ficam fora do Git e do OneDrive (`fiscalizacao-dados`). Não use dados reais
-antes de confirmar a autorização, e mantenha o disco criptografado.
+antes de confirmar a autorização, e mantenha o disco criptografado (**BitLocker** ligado em toda máquina com dados reais,
+inclusive a do auditor: os backups são cópias completas).
+
+- **Retenção dos backups (revisão v6, 3.2):** em cada `backups\`, as cópias de fechamento (`_fechada`) e de antes de
+  excluir (`_antes_de_excluir`) ficam sempre; as demais (antes de atualizar, antes de limpar) ficam só as **30 mais
+  novas** de cada banco (`banco.podar_backups`, a cada backup novo).
+- **Dependências com versão fixa (3.1):** `requirements.txt` (uso), `requirements-dev.txt` (+ pytest),
+  `requirements-web.txt` (web) e `requirements-web-dev.txt` (+ pytest e pgserver). Para subir uma versão, mude o
+  arquivo, rode `scripts	estar.ps1` com os gabaritos e só então libere.
 
 ## Sistema web (etapa 3, em construção na branch `sistema-web`)
 
@@ -293,7 +365,7 @@ FastAPI + PostgreSQL (API em `app/`, migrações em `migrations/`) e front React
 O Streamlit continua sendo o sistema em uso até a etapa 3.6.
 
 ```powershell
-pip install -r requirements-web.txt
+pip install -r requirements-web.txt                  # testes: requirements-web-dev.txt (pytest, pgserver)
 cd web; npm install; npm run build; cd ..            # front pronto em web/dist (a API entrega)
 $env:FISCALIZACAO_SEM_LOGIN = "1"                    # modo local, só em 127.0.0.1
 alembic upgrade head                                 # cria/atualiza as tabelas

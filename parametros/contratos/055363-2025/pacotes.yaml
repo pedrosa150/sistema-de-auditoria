@@ -6,7 +6,8 @@
 #
 # excedente_como_extra (Pedro, 26/11/2026): o São Mateus cobra o pacote + TSH e T4 livre pela tabela SIGTAP
 # (cl. 4.7.1.5; R$ 20,56) num valor só, citando a cláusula na OBSERVAÇÃO. O importador separa a sobra como exame extra;
-# o auditor marca se o laudo veio (sem laudo, a R18 glosa).
+# o auditor marca se o laudo veio (sem laudo, a R18 glosa). Teto (Pedro, 26/11/2026): 1 exame de R$ 20,56; o que passar
+# disso fica no pacote e a R08 glosa (na importação) ou a R30 glosa (extra editado), mesmo com o laudo.
 
 pacotes:
   - id: 1
@@ -22,7 +23,7 @@ pacotes:
     clausula_internacao: "-"
     tem_oci: true
     consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.7.1.4; 4.7.2.2}
-    excedente_como_extra: {tipo: exame, palavras: [tsh, t4, "4.7.1.5"]}
+    excedente_como_extra: {tipo: exame, palavras: [tsh, t4, "4.7.1.5"], valor_unitario: 20.56, max_qtd: 1, clausula: cl. 4.7.1.5}
     palavras_itens: {"02.03.02.003-0": [anatomo]}
     itens:
       - sigtap: "03.01.01.007-2"
@@ -65,7 +66,7 @@ pacotes:
     clausula_internacao: "-"
     tem_oci: true
     consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.7.1.4; 4.7.2.2}
-    excedente_como_extra: {tipo: exame, palavras: [tsh, t4, "4.7.1.5"]}
+    excedente_como_extra: {tipo: exame, palavras: [tsh, t4, "4.7.1.5"], valor_unitario: 20.56, max_qtd: 1, clausula: cl. 4.7.1.5}
     palavras_itens: {"02.03.02.003-0": [anatomo]}
     itens:
       - sigtap: "03.01.01.007-2"

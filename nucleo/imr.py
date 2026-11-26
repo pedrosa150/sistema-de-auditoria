@@ -53,10 +53,13 @@ class ResultadoIMR:
 
 
 def dias_consulta_cirurgia(caso: Caso) -> int | None:
-    pre, cir = caso.at.get("data_consulta_pre"), caso.at.get("data_admissao")
+    """IMR 1: dias da consulta pré até a cirurgia (descrição cirúrgica; sem ela, a admissão). Sem consulta pré ou sem
+    data da cirurgia, o paciente fica fora da média; negativo conta como 0 (Pedro, 26/11/2026; dúvida 12)."""
+    from .regras import data_da_cirurgia
+    pre, cir = caso.at.get("data_consulta_pre"), data_da_cirurgia(caso)[0]
     if pre is None or cir is None:
         return None
-    return max(0, (cir - pre).days)  # dúvida 12: consulta posterior à cirurgia conta como 0
+    return max(0, (cir - pre).days)
 
 
 def consultas_pos(casos: list[Caso], cfg: dict) -> tuple[int, int]:

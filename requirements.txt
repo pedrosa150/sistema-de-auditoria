@@ -1,7 +1,11 @@
-streamlit>=1.42
-Authlib>=1.3.2      # login com Google (st.login)
-httpx>=0.27         # usada pelo Authlib no login (sem ela: Internal Server Error ao entrar)
-openpyxl>=3.1
-pandas>=2.0
-PyYAML>=6.0
-pytest>=8.0
+# Uso do sistema (Streamlit) na máquina de cada auditor. Versões fixas, as mesmas testadas pelo Pedro antes de cada
+# versão liberada (revisão v6, 3.1): uma instalação nova não traz uma versão que mude o comportamento.
+# Para atualizar uma versão: mude aqui, rode scripts\testar.ps1 com os gabaritos e só então libere.
+# Testes e desenvolvimento: requirements-dev.txt.
+streamlit==1.67.0
+Authlib==1.9.5        # login com Google (st.login), para quando o sistema for ao ar
+httpx==0.28.1         # usada pelo Authlib no login (sem ela: Internal Server Error ao entrar)
+openpyxl==3.1.5
+defusedxml==0.7.1     # o openpyxl usa para ler planilhas sem XML malicioso (revisão v6, 0.5)
+pandas==3.1.1
+PyYAML==6.0.3

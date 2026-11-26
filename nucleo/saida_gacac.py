@@ -14,6 +14,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from .calculo import chave_extra, valor_unitario
 from .parametros import Parametros
+from .planilha import celula
 from .servico import LinhaAnalise
 
 AMARELO = PatternFill("solid", fgColor="FFFF00")
@@ -134,11 +135,11 @@ def exportar(blocos: list[BlocoGacac], titulo: str) -> bytes:
     ws.title = "GACAC"
     cols = COLUNAS
     ncol = len(cols)
-    ws.cell(1, 1, titulo).font = Font(bold=True, size=12)
+    celula(ws, 1, 1, titulo).font = Font(bold=True, size=12)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=ncol)
     r = 3
     for b in blocos:
-        c = ws.cell(r, 1, b.titulo)
+        c = celula(ws, r, 1, b.titulo)
         c.fill, c.font, c.alignment = AMARELO, Font(bold=True), Alignment(horizontal="center", wrap_text=True)
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncol)
         for col in range(1, ncol + 1):
@@ -146,7 +147,7 @@ def exportar(blocos: list[BlocoGacac], titulo: str) -> bytes:
         ws.row_dimensions[r].height = 30
         r += 1
         for i, t in enumerate(cols, start=1):
-            c = ws.cell(r, i, t)
+            c = celula(ws, r, i, t)
             c.font, c.fill, c.border = Font(bold=True), CINZA, BORDA
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         ws.row_dimensions[r].height = 32
@@ -156,7 +157,7 @@ def exportar(blocos: list[BlocoGacac], titulo: str) -> bytes:
             vals = [l.sigtap, l.descricao, l.valor_apresentado, l.qtd_apresentada, l.qtd_glosada,
                     l.valor_glosado, l.qtd_aprovada, l.valor_aprovado]
             for i, v in enumerate(vals, start=1):
-                c = ws.cell(r, i, v)
+                c = celula(ws, r, i, v)
                 c.border = BORDA
                 if i in (3, 6, 8):
                     c.number_format = FMT_BRL

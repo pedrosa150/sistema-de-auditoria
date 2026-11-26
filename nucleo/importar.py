@@ -17,6 +17,7 @@ import openpyxl
 
 from .acesso import normalizar_email, registrar
 from .banco import agora
+from .calculo import separar_excedente
 from .cobranca import docs_cobrados_padrao
 from .parametros import Pacote, Parametros, brl
 
@@ -35,6 +36,8 @@ COLUNAS = {
     "valor": ["VALOR DO PROCEDIMENTO", "VALOR"],
     "observacao": ["OBSERVACAO", "OBSERVACOES"],
 }
+
+LIMITE_LINHAS = 5000   # por aba: acima disso a planilha não é de faturamento mensal (revisão v6, 0.5)
 
 CAMPOS_PREVIA = ["nome", "sigtap", "chave_sisreg", "aih", "data_consulta_pre", "data_admissao",
                  "data_alta", "data_consulta_pos_1", "procedimento", "valor", "observacao"]
@@ -74,9 +77,16 @@ def para_valor(v) -> float | None:
         return None
     if isinstance(v, (int, float)):
         return round(float(v), 2)
-    s = str(v).replace("R$", "").replace(" ", "").strip()
-    if "," in s:
-        s = s.replace(".", "").replace(",", ".")
+    s = str(v).replace("R$", "").replace(" ", "").replace(" ", "").strip()
+    # o separador decimal é o último que aparece (revisão v6, 1.6): "1.213,11" e "1,213.11" valem 1213.11
+    if "," in s and "." in s:
+        decimal = "," if s.rfind(",") > s.rfind(".") else "."
+        milhar = "." if decimal == "," else ","
+        s = s.replace(milhar, "").replace(decimal, ".")
+    elif "," in s:
+        s = s.replace(",", ".") if s.count(",") == 1 else s.replace(",", "")
+    elif s.count(".") > 1:
+        s = s.replace(".", "")
     return round(float(s), 2)
 
 
@@ -200,10 +210,18 @@ def datas_da_consulta_pos(v, ano_padrao: int | None = None) -> tuple[date, date]
     if len(partes) != 2:
         return None
     try:
-        if partes[1].count("/") == 1 and ano_padrao:
+        segunda_sem_ano = partes[1].count("/") == 1
+        if segunda_sem_ano and ano_padrao:
             partes[1] = f"{partes[1]}/{ano_padrao}"
         segunda = para_data(partes[1])
-        primeira = para_data(partes[0] if partes[0].count("/") == 2 else f"{partes[0]}/{segunda.year}")
+        primeira_sem_ano = partes[0].count("/") != 2
+        primeira = para_data(f"{partes[0]}/{segunda.year}" if primeira_sem_ano else partes[0])
+        # virada do ano (revisão v6, N.3): "31/12;05/01" — a 2ª consulta é depois da 1ª
+        if primeira and segunda and primeira > segunda:
+            if segunda_sem_ano:
+                segunda = segunda.replace(year=segunda.year + 1)
+            elif primeira_sem_ano:
+                primeira = primeira.replace(year=primeira.year - 1)
     except (ValueError, AttributeError):
         return None
     return (primeira, segunda) if primeira and segunda else None
@@ -271,6 +289,9 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
     # 2ª ("Table 2"). O cabeçalho é lido de todas as abas até a dos títulos, na ordem.
     ws, rows, linha_titulos = None, [], None
     for aba in wb.worksheets:
+        if (aba.max_row or 0) > LIMITE_LINHAS:   # revisão v6, 0.5: planilha mensal tem centenas de linhas, não milhares
+            raise ValueError(f"A aba '{aba.title}' tem {aba.max_row} linhas (limite {LIMITE_LINHAS}). Confira se é a "
+                             "planilha de faturamento do mês.")
         linhas_aba = [list(r) for r in aba.iter_rows(values_only=True)]
         for i, r in enumerate(linhas_aba[:30]):
             ler_cabecalho(" ".join(str(c) for c in r if c is not None))
@@ -496,27 +517,35 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
         valor = l.get("valor")
         if not isinstance(valor, (int, float)):
             prob.append(("erro", "Valor do procedimento vazio" if valor in (None, "") else f"Valor inválido: {valor}"))
+        elif pac and valor < 0.1 * pac.valor_contratual(data_ref or hoje):
+            # valor lido 1.000 vezes menor (separador trocado) ou digitado errado: não deixa gravar (revisão v6, 1.6)
+            prob.append(("erro", f"Valor {brl(valor)} menor que 10% do pacote "
+                                 f"({brl(pac.valor_contratual(data_ref or hoje))}): confira o separador de milhar"))
         elif pac and (sobra := excedente_extra(l, pac, data_ref or hoje)):
             cfg = pac.excedente_como_extra
-            if cfg.get("valor_unitario"):   # tela (OPME) das hérnias do São Mateus Cirurgia Geral
-                nome_tipo = (p.regras.get("tipos_extras") or {}).get(cfg.get("tipo"), cfg.get("tipo"))
-                qtd, fecha = qtd_do_extra(sobra, cfg)
-                prob.append(("alerta", f"{brl(sobra)} acima do pacote separados como {nome_tipo} (qtd {qtd}): "
-                                       "confira o lacre (R18)"))
-                if not fecha:
-                    prob.append(("alerta", f"{brl(sobra)} não fecha em unidades de {brl(float(cfg['valor_unitario']))}: "
-                                           "confira o modelo da tela (duplo/grande)"))
-                elif cfg.get("max_qtd") and qtd > int(cfg["max_qtd"]):
-                    prob.append(("alerta", f"{qtd} unidades de {nome_tipo}, acima do previsto no contrato "
-                                           f"({cfg['max_qtd']}; {cfg.get('clausula', '')})"))
+            nome_tipo = (p.regras.get("tipos_extras") or {}).get(cfg.get("tipo"), cfg.get("tipo"))
+            comprovante = "o lacre" if cfg.get("tipo") == "opme" else "o laudo"
+            if cfg.get("valor_unitario"):   # tela (OPME) das hérnias e TSH/T4 do São Mateus: teto do contrato
+                unit = float(cfg["valor_unitario"])
+                extra, qtd = separar_excedente(sobra, cfg)
+                prob.append(("alerta", f"{brl(extra)} acima do pacote separados como {nome_tipo} (qtd {qtd}), previsto "
+                                       f"até {cfg.get('max_qtd') or '-'} × {brl(unit)}: confira {comprovante} (R18)"))
+                if sobra - extra > 0.005:
+                    _, fecha = qtd_do_extra(sobra, cfg)
+                    motivo = (f"acima do previsto no contrato ({cfg.get('clausula', '')})" if fecha
+                              else f"não fecha em unidades de {brl(unit)}")
+                    prob.append(("alerta", f"{brl(sobra - extra)} da sobra de {brl(sobra)} {motivo}: fica no valor do "
+                                           "pacote e a R08 glosa"))
             else:
                 prob.append(("alerta", f"{brl(sobra)} acima do pacote separados como exame extra "
-                                       f"({cfg.get('tipo')}): confira o laudo (R18)"))
+                                       f"({cfg.get('tipo')}): confira {comprovante} (R18)"))
         elif pac and abs(valor - pac.valor_contratual(data_ref or hoje)) > 0.005:
             prob.append(("alerta", f"Valor diferente do pacote ({pac.valor_contratual(data_ref or hoje):.2f}) — R08"))
         if isinstance(l.get("data_consulta_pos_2_planilha"), date):
+            vai_pro_checklist = pac and any(d.id == "consulta_pos_2" for d in p.documentos_do_pacote(pac.id))
             prob.append(("alerta", f"2ª data informada na consulta pós ({l['data_consulta_pos_2_planilha']:%d/%m/%Y}): "
-                                   "confira a consulta pós do AP"))
+                                   + ("já preenchida na 2ª consulta pós do checklist; confirme no prontuário"
+                                      if vai_pro_checklist else "confira a consulta pós do AP")))
         proc = normalizar(l.get("procedimento"))
         if pac and proc and pac.palavra_chave_procedimento not in proc:
             prob.append(("alerta", f"Procedimento '{l.get('procedimento')}' não corresponde ao SIGTAP"))
@@ -564,6 +593,8 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             # São Mateus: TSH e T4 (cl. 4.7.1.5) cobrados junto com o pacote → o pacote fica com o valor contratual e
             # a sobra vira um exame extra; o total cobrado do paciente continua o da planilha.
             sobra = excedente_extra(l, pac, data_ref)
+            if sobra:   # o que passa do teto do contrato fica no pacote: a R08 glosa (revisão v6, N.1)
+                sobra, qtd_extra = separar_excedente(sobra, pac.excedente_como_extra)
             valor_pacote = round(l["valor"] - sobra, 2) if sobra else l["valor"]
             def iso(v):
                 v = para_data(v) if v not in (None, "") and not texto_sem_data(v) else None
@@ -580,7 +611,6 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             )
             at_id = cur.lastrowid
             if sobra:   # laudo/lacre ainda não conferido: tem_justificativa = 0 (a R18 propõe glosar até o auditor marcar)
-                qtd_extra, _ = qtd_do_extra(sobra, pac.excedente_como_extra)
                 conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa)"
                              " VALUES (?,?,?,?,?,?)", (at_id, pac.excedente_como_extra.get("tipo", "exame"), None,
                                                        qtd_extra, sobra, 0))
@@ -589,9 +619,13 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
                 docs = docs_cobrados_padrao(pac, sig, q, declarado)
                 conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado, documentos)"
                              " VALUES (?,?,?,?,?)", (at_id, sig, q, round(q * it.valor(data_ref), 2), json.dumps(docs)))
+            # 2ª data da consulta pós (São Mateus, "24/08;14/09/2026"): já vai para a 2ª consulta pós do checklist, sem
+            # marcar como recebida; o auditor confirma (revisão v6, N.3)
+            pos2 = l.get("data_consulta_pos_2_planilha")
             for d in p.documentos_do_pacote(pac.id):
-                conn.execute("INSERT INTO verificacao_documento (atendimento_id, documento_id, status)"
-                             " VALUES (?,?,?)", (at_id, d.id, d.padrao))
+                data_doc = pos2.isoformat() if d.id == "consulta_pos_2" and isinstance(pos2, date) else None
+                conn.execute("INSERT INTO verificacao_documento (atendimento_id, documento_id, status, data_documento)"
+                             " VALUES (?,?,?,?)", (at_id, d.id, d.padrao, data_doc))
     registrar(conn, por, "importou_competencia", competencia_id=comp_id,
               detalhe=f"{leitura_cab.rotulo} · {len(linhas)} pacientes · {arquivo}")
     return comp_id
