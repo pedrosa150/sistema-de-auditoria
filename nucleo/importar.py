@@ -190,15 +190,18 @@ def sigtap_formatado(v) -> str | None:
     return s
 
 
-def datas_da_consulta_pos(v) -> tuple[date, date] | None:
-    """Duas datas na coluna da consulta pós (São Mateus: "24/08;14/09/2026", "31/08;14/09/26"): 1ª e 2ª consulta pós.
-    A 1ª sem ano usa o ano da 2ª. Devolve None se não for esse formato."""
+def datas_da_consulta_pos(v, ano_padrao: int | None = None) -> tuple[date, date] | None:
+    """Duas datas na coluna da consulta pós (São Mateus: "24/08;14/09/2026", "31/08;14/09/26", "17/08;24/08"): 1ª e
+    2ª consulta pós. A 1ª sem ano usa o ano da 2ª; as duas sem ano usam ano_padrao (o da competência).
+    Devolve None se não for esse formato."""
     if not isinstance(v, str) or ";" not in v:
         return None
     partes = [x.strip() for x in v.split(";")]
     if len(partes) != 2:
         return None
     try:
+        if partes[1].count("/") == 1 and ano_padrao:
+            partes[1] = f"{partes[1]}/{ano_padrao}"
         segunda = para_data(partes[1])
         primeira = para_data(partes[0] if partes[0].count("/") == 2 else f"{partes[0]}/{segunda.year}")
     except (ValueError, AttributeError):
@@ -331,7 +334,7 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
                 if bruto[c].endswith(".0"):
                     bruto[c] = bruto[c][:-2]
         bruto["sigtap"] = sigtap_formatado(bruto["sigtap"])
-        duas = datas_da_consulta_pos(bruto["data_consulta_pos_1"])
+        duas = datas_da_consulta_pos(bruto["data_consulta_pos_1"], cab.ano)
         if duas:   # "24/08;14/09/2026": a 1ª vira a consulta pós; a 2ª só aparece no aviso da prévia
             bruto["data_consulta_pos_1"], bruto["data_consulta_pos_2_planilha"] = duas
         for c in ("data_consulta_pre", "data_admissao", "data_alta", "data_consulta_pos_1"):
@@ -399,10 +402,22 @@ def excedente_extra(linha: dict, pacote: Pacote | None, data_ref: date) -> float
     sobra = round(valor - pacote.valor_contratual(data_ref), 2)
     if sobra <= 0.005:
         return None
+    if cfg.get("sem_texto"):   # São Mateus Cirurgia Geral: a tela das hérnias vem somada, sem texto na OBSERVAÇÃO
+        return sobra
     texto = normalizar(" ".join(str(linha.get(c) or "") for c in ("observacao", "procedimento"))).lower()
     if any(re.search(r"\b" + re.escape(normalizar(p).lower()), texto) for p in cfg.get("palavras", [])):
         return sobra
     return None
+
+
+def qtd_do_extra(sobra: float, cfg: dict) -> tuple[int, bool]:
+    """(quantidade, fecha?) do extra separado: com valor_unitario (tela média, R$ 125,00), quantas unidades a sobra
+    paga e se fecha exato; sem valor_unitario, 1."""
+    unit = float(cfg.get("valor_unitario") or 0)
+    if unit <= 0:
+        return 1, True
+    qtd = round(sobra / unit)
+    return (qtd, True) if qtd >= 1 and abs(qtd * unit - sobra) < 0.005 else (1, False)
 
 
 def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote, data_ref: date) -> dict[str, int]:
@@ -482,8 +497,21 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
         if not isinstance(valor, (int, float)):
             prob.append(("erro", "Valor do procedimento vazio" if valor in (None, "") else f"Valor inválido: {valor}"))
         elif pac and (sobra := excedente_extra(l, pac, data_ref or hoje)):
-            prob.append(("alerta", f"{brl(sobra)} acima do pacote separados como exame extra "
-                                   f"({pac.excedente_como_extra.get('tipo')}): confira o laudo (R18)"))
+            cfg = pac.excedente_como_extra
+            if cfg.get("valor_unitario"):   # tela (OPME) das hérnias do São Mateus Cirurgia Geral
+                nome_tipo = (p.regras.get("tipos_extras") or {}).get(cfg.get("tipo"), cfg.get("tipo"))
+                qtd, fecha = qtd_do_extra(sobra, cfg)
+                prob.append(("alerta", f"{brl(sobra)} acima do pacote separados como {nome_tipo} (qtd {qtd}): "
+                                       "confira o lacre (R18)"))
+                if not fecha:
+                    prob.append(("alerta", f"{brl(sobra)} não fecha em unidades de {brl(float(cfg['valor_unitario']))}: "
+                                           "confira o modelo da tela (duplo/grande)"))
+                elif cfg.get("max_qtd") and qtd > int(cfg["max_qtd"]):
+                    prob.append(("alerta", f"{qtd} unidades de {nome_tipo}, acima do previsto no contrato "
+                                           f"({cfg['max_qtd']}; {cfg.get('clausula', '')})"))
+            else:
+                prob.append(("alerta", f"{brl(sobra)} acima do pacote separados como exame extra "
+                                       f"({cfg.get('tipo')}): confira o laudo (R18)"))
         elif pac and abs(valor - pac.valor_contratual(data_ref or hoje)) > 0.005:
             prob.append(("alerta", f"Valor diferente do pacote ({pac.valor_contratual(data_ref or hoje):.2f}) — R08"))
         if isinstance(l.get("data_consulta_pos_2_planilha"), date):
@@ -551,10 +579,11 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
                  declarado, json.dumps({}), "nao_iniciado"),
             )
             at_id = cur.lastrowid
-            if sobra:   # laudo ainda não conferido: tem_justificativa = 0 (a R18 propõe glosar até o auditor marcar)
+            if sobra:   # laudo/lacre ainda não conferido: tem_justificativa = 0 (a R18 propõe glosar até o auditor marcar)
+                qtd_extra, _ = qtd_do_extra(sobra, pac.excedente_como_extra)
                 conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa)"
-                             " VALUES (?,?,?,?,?,?)", (at_id, pac.excedente_como_extra.get("tipo", "exame"), None, 1,
-                                                       sobra, 0))
+                             " VALUES (?,?,?,?,?,?)", (at_id, pac.excedente_como_extra.get("tipo", "exame"), None,
+                                                       qtd_extra, sobra, 0))
             for sig, q in inferir_cobrados(valor_pacote, declarado, pac, data_ref).items():
                 it = pac.item(sig)
                 docs = docs_cobrados_padrao(pac, sig, q, declarado)

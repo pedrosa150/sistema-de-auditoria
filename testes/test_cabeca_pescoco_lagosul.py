@@ -94,7 +94,7 @@ def test_regras_desligadas_e_prazos():
 
 def test_banco_proprio():
     outros = {banco.caminho_contrato(c) for c in ("055041-2025", "055047-2025", "055050-2025", "055052-2025",
-                                                  "055363-2025", "058167-2026")}
+                                                  "055157-2025", "055363-2025", "058167-2026")}
     assert banco.caminho_contrato("054990-2025") not in outros
 
 

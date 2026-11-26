@@ -243,6 +243,23 @@ def test_sao_mateus_cabeca_pescoco_carrega_com_total_e_parcial(s):
         assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
 
 
+def test_sao_mateus_cirurgia_geral_carrega_com_4_pacotes_e_a_tela(s):
+    """Contrato 055157/2025 (docs/plano_contrato_cirurgia_geral_saomateus.md): colecistectomia e 3 hernioplastias; a tela
+    (OPME) é extra próprio do contrato, aceito no banco."""
+    from app.auditoria.modelos import ItemExtra
+    from nucleo.parametros import pasta_contrato
+    c = contratos.carregar_de_yaml(s, POR, pasta_contrato("055157-2025"))
+    assert c.numero == "055157/2025" and c.valor_total_clausula == Decimal("8218155.00")
+    assert c.tipos_extras == ["opme", "exame", "complicacao", "uti"]
+    assert sorted((p.valor_total, p.qtd_anual) for p in c.pacotes) == [
+        (Decimal("4330.00"), 300), (Decimal("5630.00"), 120), (Decimal("6975.00"), 220), (Decimal("7923.90"), 500)]
+    for p in c.pacotes:
+        assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
+    at = _atendimento(s, c, competencia(s, c))
+    s.add(ItemExtra(atendimento_id=at.id, tipo="opme", qtd=2, valor_cobrado=Decimal("250.00")))
+    s.flush()
+
+
 def test_v3_3_2_lado_operado_em_coluna_propria(s):
     from nucleo.parametros import pasta_contrato
     v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))
