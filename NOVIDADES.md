@@ -2,6 +2,21 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.11.26.2 (26/11/2026)
+
+O mesmo sistema da v2026.11.26, com o texto das novidades completo (o da v2026.11.26 saiu cortado).
+
+- Sistema sem login nesta fase: abra pelo atalho "Iniciar sistema.cmd" e atualize pelo "Atualizar sistema.cmd".
+- Nova opção "Glosar o total" nos alertas (consulta pré antes da autorização, boletim anestésico ilegível).
+- Nova regra R30: tela (OPME) e TSH/T4 acima do previsto no contrato são glosados, mesmo com lacre ou laudo.
+- Prazos, idade e IMR 1 contam da data da descrição cirúrgica (sem ela, da admissão). Se a planilha vier sem a
+  admissão, lance a data na conferência para o paciente entrar no IMR 1.
+- Data da descrição cirúrgica incoerente com a admissão ou a alta agora gera alerta.
+- "Não compareceu" à consulta pós exige justificativa.
+- A 2ª data da consulta pós da planilha já vem preenchida no checklist (confirme no prontuário).
+- Salvar as decisões do paciente grava tudo ou nada, e só o que mudou.
+- A coluna "VALOR AIH" saiu da planilha de análise.
+
 ## v2026.11.26 (26/11/2026)
 
-- Sistema sem login nesta fase: abra pelo atalho Iniciar
+- Sistema sem login nesta fase (texto cortado; ver a v2026.11.26.2).

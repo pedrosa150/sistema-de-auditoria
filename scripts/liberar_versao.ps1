@@ -10,6 +10,8 @@
 # Uso (na pasta do sistema, na branch main):
 #   powershell -ExecutionPolicy Bypass -File scripts\liberar_versao.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\liberar_versao.ps1 -Texto "Nova regra X; correção Y"
+# No -Texto, NÃO use aspas duplas dentro do texto: o Windows corta o texto nelas (aconteceu na v2026.11.26).
+# Para citar um nome, use aspas simples ou escreva o texto quando o script perguntar (sem -Texto).
 param([string]$Texto)
 
 $ErrorActionPreference = "Stop"
