@@ -1,0 +1,130 @@
+# Checklist de documentos do Contrato 055157/2025 (cl. 7.4.1.1 e 7.6 d; aba "Checklist" da análise dos auditores).
+# escopo "item": comprova um item do pacote (a ligação está em pacotes.yaml).
+# escopo "geral": valida o atendimento inteiro; "efeito" diz o que acontece quando falta.
+# Pacotes: 1 colecistectomia; 2 umbilical; 3 inguinal bilateral; 4 inguinal/crural unilateral.
+# Fica de fora DE PROPÓSITO, como no vascular: e-mail de encaminhamento do CRDF (cl. 7.6 d I).
+
+documentos:
+  # ---- documentos que comprovam itens ----
+  - id: anamnese_pre
+    nome: Anamnese / consulta pré-operatória
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 IV
+    pede_data: true
+  - id: pre_anestesica
+    nome: Ficha pré-anestésica
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 IV
+    pede_data: true
+  - id: consulta_pos_1
+    nome: Consulta pós-operatória (1ª)
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 IV; 4.3.5.1.4
+    pede_data: true
+  - id: consulta_pos_2
+    nome: 2ª consulta pós-operatória (após o histopatológico)
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.3.5.1.4
+    pede_data: true
+  - id: risco_cirurgico
+    nome: Laudo do risco cirúrgico (cardiologia)
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 4.3.9.5 II; 4.3.9.7
+    pede_data: true
+  - id: descricao_cirurgica
+    nome: Descrição cirúrgica
+    escopo: item
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 VII
+    pede_data: true
+  - id: anatomopatologico
+    nome: Laudo do anatomopatológico (histopatológico)
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 7.4.1.1 V
+    pede_data: true
+
+  # ---- documentos gerais do paciente ----
+  - id: sisreg
+    nome: Folha de rosto SISREG com chave
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 II; Ap. I 5
+    efeito: glosa_total          # regra R01
+    fonte: Contrato
+  - id: aih
+    nome: Espelho da AIH
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 III
+    efeito: glosa_total          # regra R23
+    fonte: Contrato
+  - id: lacre_opme
+    nome: Lacre da tela (OPME) anexado à descrição cirúrgica
+    escopo: geral
+    pacotes: [2, 3, 4]
+    clausula: cl. 7.4.1.1 VIII
+    efeito: observacao           # o pagamento da tela segue o extra "OPME (tela)" (com lacre paga; sem lacre, R18)
+    fonte: Contrato
+  - id: tcle
+    nome: TCLE assinado, com descrição do procedimento e lateralidade
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 XI; Ap. II
+    efeito: observacao
+    fonte: Contrato
+  - id: apac_risco
+    nome: APAC do risco cirúrgico
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: prática
+    efeito: observacao           # só anotada, sem glosa (como nos contratos de cabeça e pescoço)
+    fonte: prática dos auditores
+  - id: resumo_clinico
+    nome: Relatório da internação (resumo clínico) / evolução médica
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 IX; 7.6 d II
+    efeito: observacao
+    fonte: Contrato
+  - id: resumo_alta
+    nome: Resumo de alta hospitalar
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 X; 7.6 d III
+    efeito: observacao
+    fonte: Contrato
+  - id: pesquisa_satisfacao
+    nome: Pesquisa de satisfação do paciente
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 11.1.39
+    efeito: observacao
+    fonte: Contrato + prática dos auditores
+  - id: doc_foto
+    nome: Documento com foto legível
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.6 d V
+    efeito: glosa_total          # regra R24 (igual aos outros contratos)
+    fonte: Contrato + fiscalização
+  - id: boletim_anestesico
+    nome: Boletim anestésico carimbado, assinado e datado
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.4.1.1 VI
+    efeito: alerta               # o auditor decide glosar o total quando ilegível (Pedro, 26/11/2026)
+    fonte: Contrato
+  - id: declaracao_obito
+    nome: Declaração de óbito (se houver óbito)
+    escopo: geral
+    pacotes: [1, 2, 3, 4]
+    clausula: cl. 7.6 d IV
+    efeito: alerta
+    fonte: Contrato
+    padrao: nao_se_aplica

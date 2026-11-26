@@ -23,6 +23,7 @@ C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   contratos\055047-2025\fiscalizacao.db     HUEB Vascular      (+ backups\)
   contratos\055050-2025\fiscalizacao.db     Lago Sul Vascular  (+ backups\)
   contratos\055052-2025\fiscalizacao.db     HC Ceilândia       (+ backups\)
+  contratos\055157-2025\fiscalizacao.db     São Mateus Cirurgia Geral (+ backups\)
   contratos\055363-2025\fiscalizacao.db     São Mateus Cabeça e Pescoço (+ backups\)
   contratos\058167-2026\fiscalizacao.db     HUEB Ginecologia   (+ backups\)
 C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesma organização
@@ -54,7 +55,7 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
 
 ## Testes
 
-`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os seis gabaritos** e falha
+`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os sete gabaritos** e falha
 se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
 
 - `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
@@ -66,7 +67,10 @@ se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados
 - `FISCALIZACAO_GABARITO_CABECA_PESCOCO_LAGOSUL` = `...\fiscalizacao-dados\gabarito\lago-sul-cabeca-pescoco\agosto-2026`
   (Lago Sul - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores);
 - `FISCALIZACAO_GABARITO_CABECA_PESCOCO_SAOMATEUS` = `...\fiscalizacao-dados\gabarito\sao-mateus-cabeca-pescoco\agosto-2026`
-  (São Mateus - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores).
+  (São Mateus - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores);
+- `FISCALIZACAO_GABARITO_CIRURGIA_GERAL_SAOMATEUS` = `...\fiscalizacao-dados\gabarito\sao-mateus-cirurgia-geral`
+  (São Mateus - Cirurgia Geral: `julho-2026\` análise dos auditores, de onde a entrada é montada; `agosto-2026\`
+  entrada real, só leitura).
 
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
@@ -218,6 +222,16 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   auditor decide glosar o total (Ap. I 5, paciente atendido antes da regulação). `VERSAO_REGRAS` = 10. No gabarito
   Julho/26 do HUEB apareceu em 1 paciente (nº 30), aceito sem mudar valor (`testes/test_gabarito.py`,
   `ALERTAS_NOVOS_ACEITOS`).
+- **Contrato 055157/2025 — São Mateus - Cirurgia Geral (Pedro, 26/11/2026; `docs/plano_contrato_cirurgia_geral_saomateus.md`):**
+  primeiro de cirurgia geral (Edital 08/2025): colecistectomia R$ 7.923,90 (4 consultas; pós até 10 dias e pós do
+  histopatológico até 30 dias, R13 só alerta; R12), hernioplastias umbilical R$ 4.330, inguinal bilateral R$ 6.975 e
+  inguinal/crural unilateral R$ 5.630; total da cl. 5.1 R$ 8.218.155,00. A **tela (OPME)** das hérnias, paga pela
+  SIGTAP fora do pacote, vem somada no valor e o importador a separa como extra "OPME (tela)" (`excedente_como_extra`
+  com `sem_texto`, `valor_unitario` R$ 125 e `max_qtd`); o lacre é o comprovante (sem lacre, R18: "cobrado sem o
+  lacre", `regras.extras_sem_comprovante`). Bilateral feita de um lado só paga a unilateral (R26, glosa R$ 1.345).
+  Duas datas sem ano na consulta pós ("17/08;24/08") usam o ano da competência. Gabarito Julho/26 (entrada montada
+  da análise, 126 pacientes): todos iguais à planilha — glosa R$ 52.989,50, aprovado R$ 796.739,70, IMR 1%; 5 SIGTAP
+  digitados errado na análise e 1 data de alta corrigidos e documentados no teste.
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da

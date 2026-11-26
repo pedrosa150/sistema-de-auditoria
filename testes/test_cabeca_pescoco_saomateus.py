@@ -86,7 +86,7 @@ def test_mesmas_regras_do_lago_sul_cabeca_pescoco():
 
 def test_banco_proprio():
     outros = {banco.caminho_contrato(c) for c in ("054990-2025", "055041-2025", "055047-2025", "055050-2025",
-                                                  "055052-2025", "058167-2026")}
+                                                  "055052-2025", "055157-2025", "058167-2026")}
     assert banco.caminho_contrato("055363-2025") not in outros
 
 

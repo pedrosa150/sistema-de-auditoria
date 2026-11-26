@@ -535,7 +535,10 @@ def r18_r19_extras(caso: Caso, ctx: Contexto):
         valor = float(e.get("valor_cobrado") or 0)
         det = f"extra-{e.get('id')}"
         if not e.get("tem_justificativa"):
-            out.append(Apontamento("R18", "glosa_item", f"{nome} cobrado sem justificativa.",
+            # contrato.yaml, regras.extras_sem_comprovante: o que falta por tipo (São Mateus Cirurgia Geral: a tela
+            # sem o lacre); sem isso, a frase de sempre ("sem justificativa")
+            falta = (ctx.p.regras.get("extras_sem_comprovante") or {}).get(e.get("tipo"), "sem justificativa")
+            out.append(Apontamento("R18", "glosa_item", f"{nome} cobrado {falta}.",
                                    _cl(ctx, "R18"), item_sigtap=e.get("sigtap") or f"EXTRA-{e.get('tipo')}",
                                    qtd=int(e.get("qtd") or 1), valor_em_risco=valor, detalhe=det))
             continue
