@@ -2,6 +2,13 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.11.27 (27/11/2026)
+
+- Novo contrato: Lago Sul - Cirurgia Geral (055569/2026, colecistectomia).
+- Novo contrato: HC Ceilândia - Cirurgia Geral (055147/2025, colecistectomia e hérnias).
+- Planilha do Lago Sul que cita o contrato como 055569/2025 é aceita, com aviso.
+- Tela cobrada em linha própria (HC) é somada ao paciente e separada como OPME; tela fora da lista do contrato aparece como aviso.
+
 ## v2026.11.26.2 (26/11/2026)
 
 O mesmo sistema da v2026.11.26, com o texto das novidades completo (o da v2026.11.26 saiu cortado).
