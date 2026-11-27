@@ -19,7 +19,7 @@ os.environ["FISCALIZACAO_DB"] = str(_SESSAO / "dados" / "antigo.db")
 VARIAVEIS_GABARITO = ("FISCALIZACAO_GABARITO", "FISCALIZACAO_GABARITO_VASCULAR", "FISCALIZACAO_GABARITO_VASCULAR_HUEB",
                       "FISCALIZACAO_GABARITO_VASCULAR_LAGOSUL", "FISCALIZACAO_GABARITO_CABECA_PESCOCO_LAGOSUL",
                       "FISCALIZACAO_GABARITO_CABECA_PESCOCO_SAOMATEUS", "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_SAOMATEUS",
-                      "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL")
+                      "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL", "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC")
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
@@ -31,7 +31,8 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
                                     "HUEB Urologia, Setembro/26 do HC Ceilândia, Junho/26 do HUEB Vascular, "
                                     "Agosto/26 do Lago Sul Vascular, do Lago Sul - Cabeça e Pescoço e do São Mateus - "
                                     "Cabeça e Pescoço, Julho/26 do São Mateus - Cirurgia Geral, também com os "
-                                    "parâmetros do Lago Sul - Cirurgia Geral) não foram comparados.",
+                                    "parâmetros do Lago Sul - Cirurgia Geral, e do HC Ceilândia - Cirurgia Geral) não "
+                                    "foram comparados.",
                                     red=True, bold=True)
         terminalreporter.write_line("Rode o comando oficial: powershell -ExecutionPolicy Bypass -File scripts\\testar.ps1",
                                     red=True, bold=True)

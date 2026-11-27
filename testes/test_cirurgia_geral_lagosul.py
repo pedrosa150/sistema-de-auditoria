@@ -111,7 +111,7 @@ def test_regras_desligadas():
 
 def test_banco_proprio():
     outros = {banco.caminho_contrato(c) for c in contratos_disponiveis() if c != "055569-2026"}
-    assert len(outros) == 8 and banco.caminho_contrato("055569-2026") not in outros
+    assert len(outros) == len(contratos_disponiveis()) - 1 and banco.caminho_contrato("055569-2026") not in outros
 
 
 # ------------------------------------------------------------------ número do contrato na planilha
