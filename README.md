@@ -49,6 +49,7 @@ C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   contratos\055052-2025\fiscalizacao.db     HC Ceilândia       (+ backups\)
   contratos\055157-2025\fiscalizacao.db     São Mateus Cirurgia Geral (+ backups\)
   contratos\055363-2025\fiscalizacao.db     São Mateus Cabeça e Pescoço (+ backups\)
+  contratos\055569-2026\fiscalizacao.db     Lago Sul Cirurgia Geral (+ backups\)
   contratos\058167-2026\fiscalizacao.db     HUEB Ginecologia   (+ backups\)
 C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesma organização
 ```
@@ -80,7 +81,7 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
 
 ## Testes
 
-`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os sete gabaritos** e falha
+`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os oito gabaritos** e falha
 se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
 
 - `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
@@ -95,7 +96,10 @@ se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados
   (São Mateus - Cabeça e Pescoço, Agosto/26: entrada real + análise dos auditores);
 - `FISCALIZACAO_GABARITO_CIRURGIA_GERAL_SAOMATEUS` = `...\fiscalizacao-dados\gabarito\sao-mateus-cirurgia-geral`
   (São Mateus - Cirurgia Geral: `julho-2026\` análise dos auditores, de onde a entrada é montada; `agosto-2026\`
-  entrada real, só leitura).
+  entrada real, só leitura). As colecistectomias de Julho/26 também rodam com os parâmetros do Lago Sul - Cirurgia
+  Geral e têm de dar a mesma glosa;
+- `FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL` = `...\fiscalizacao-dados\gabarito\lago-sul-cirurgia-geral`
+  (Lago Sul - Cirurgia Geral: `agosto-2026\` entrada real transcrita do PDF do hospital, só leitura).
 
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
@@ -292,6 +296,14 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   Duas datas sem ano na consulta pós ("17/08;24/08") usam o ano da competência. Gabarito Julho/26 (entrada montada
   da análise, 126 pacientes): todos iguais à planilha — glosa R$ 52.989,50, aprovado R$ 796.739,70, IMR 1%; 5 SIGTAP
   digitados errado na análise e 1 data de alta corrigidos e documentados no teste.
+- **Contrato 055569/2026 — Lago Sul - Cirurgia Geral (Pedro, 27/11/2026; `docs/plano_contrato_cirurgia_geral_lagosul.md`):**
+  mesmo Edital 08/2025 e mesmo texto do São Mateus - Cirurgia Geral, só com a colecistectomia (R$ 7.923,90, 184/ano;
+  total da cl. 5.1 R$ 1.603.797,36; preços desde 04/03/2026). Cláusulas gerais renumeradas (4.3.6.x, 4.3.12.3,
+  4.3.13.1); sem tela (OPME). Planilha do Daher: itens cobrados no PROCEDIMENTO, como no Lago Sul - Cabeça e Pescoço
+  ("3 Consultas / OCI / Exame Anatomo Patologico" = R$ 7.823,90). O cabeçalho de Agosto/26 cita "055569/2025" (erro de
+  ano do hospital): `contrato.numeros_aceitos_na_planilha` lista números aceitos com aviso na importação; qualquer
+  outro número continua bloqueando. Sem análise própria ainda: as 78 colecistectomias do gabarito Julho/26 do São
+  Mateus rodam com os parâmetros do Daher e dão a mesma glosa, paciente a paciente (R$ 49.969,50).
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da

@@ -113,7 +113,11 @@ if leitura:
                 f"**Competência:** {cab.rotulo or '—'}  ·  **Linhas:** {len(leitura.linhas)}")
     for a in leitura.avisos:
         mensagem(a, "alerta")
-    contrato_errado = bool(cab.contrato) and cab.contrato != P.contrato["numero"]
+    situacao_contrato = P.situacao_contrato_planilha(cab.contrato)
+    contrato_errado = situacao_contrato == "outro"
+    if situacao_contrato == "aceito":
+        mensagem(f"A planilha cita o contrato <b>{cab.contrato}</b>; o contrato é <b>{P.contrato['numero']}</b> "
+                 "(erro conhecido do cabeçalho do hospital). A importação segue.", "alerta")
     if contrato_errado:
         mensagem(f"A planilha é do contrato <b>{cab.contrato}</b>, mas o sistema está configurado para "
                  f"<b>{P.contrato['numero']}</b>. A importação está bloqueada.", "erro")
