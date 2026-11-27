@@ -1,0 +1,170 @@
+# Pacotes do Contrato 055147/2025 — HC Ceilândia, Cirurgia Geral (cl. 4.3.5 a 4.3.8 e 5.1;
+# docs/plano_contrato_cirurgia_geral_hc.md). Os mesmos 4 pacotes do São Mateus - Cirurgia Geral (mesmo edital), com
+# outras quantidades anuais. Preços desde 21/08/2025 (assinatura da SES). Para um reajuste (cl. 5.2), feche o "fim" do
+# preço atual e acrescente uma nova linha em "precos".
+#
+# Tela (OPME) das hérnias: paga pela tabela SIGTAP, fora do pacote — 1 por paciente na umbilical e na unilateral, até
+# 2 na bilateral (cl. 4.3.6.5, 4.3.7.4, 4.3.8.4); o lacre é o comprovante (cl. 7.4.1.1 VIII). Teto de R$ 125,00 por
+# tela, como no São Mateus (tela média 07.02.05.056-3).
+# O HC cobra a tela numa LINHA PRÓPRIA, abaixo do pacote, com o SIGTAP dela (Julho/26: "07.02.05.057-1 TELA ...
+# PEQUENA", R$ 102,00); o importador junta essa linha ao paciente de cima e a sobra vira o extra "opme".
+# A tela pequena (057-1) não está na lista do contrato, mas é aceita (Pedro, 27/11/2026: os auditores pagaram); a
+# prévia avisa quando o SIGTAP da tela não está em "sigtaps".
+
+pacotes:
+  - id: 1
+    nome: Cirurgia de colecistectomia videolaparoscópica
+    nome_curto: Colecistectomia
+    procedimento: CIRURGIA DE COLECISTECTOMIA VIDEOLAPAROSCÓPICA
+    titulo_gacac: PACOTE - COLECISTECTOMIA VIDEOLAPAROSCÓPICA
+    palavra_chave_procedimento: COLECISTECTOMIA
+    sigtap_principal: "04.07.03.003-4"
+    valor_total: 7923.90
+    qtd_anual: 184
+    internacao_minima_h: 0               # o contrato não exige internação mínima (R16 desligada)
+    clausula_internacao: "-"
+    tem_oci: true
+    # R12: a última consulta pós avalia o resultado do histopatológico (cl. 4.3.5.1.4)
+    consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.3.5.1.4}
+    # R13 (só alerta): pós até 10 dias e pós do histopatológico até 30 dias após a cirurgia (cl. 4.3.5.1.4)
+    prazo_consulta_pos:
+      - {documento: consulta_pos_1, dias: 10, clausula: cl. 4.3.5.1.4}
+      - {documento: consulta_pos_2, dias: 30, clausula: cl. 4.3.5.1.4}
+    palavras_itens: {"02.03.02.003-0": [anatomo, histopatol]}
+    itens:
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-08-21"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.3.5.1; 4.3.9.5 II; 4.3.9.7
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica na atenção especializada (pré e pós-cirúrgica e pré-anestésica)
+        qtd_prevista: 4
+        precos: [{valor: 100.00, inicio: "2025-08-21"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1, consulta_pos_2]
+        base: cl. 4.3.5.1; 4.3.5.1.4; 7.4.1.1 IV
+      - sigtap: "02.03.02.003-0"
+        descricao: Exame anatomo-patológico (histopatológico geral)
+        qtd_prevista: 1
+        precos: [{valor: 40.78, inicio: "2025-08-21"}]
+        documentos: [anatomopatologico]
+        base: cl. 4.3.5.1; 7.4.1.1 V
+      - sigtap: "04.07.03.003-4"
+        descricao: Colecistectomia videolaparoscópica
+        qtd_prevista: 1
+        precos: [{valor: 7353.12, inicio: "2025-08-21"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.3.5.1; 7.4.1.1 VII
+
+  - id: 2
+    nome: Cirurgia de hernioplastia umbilical
+    nome_curto: Hérnia umbilical
+    procedimento: CIRURGIA DE HERNIOPLASTIA UMBILICAL
+    titulo_gacac: PACOTE - CIRURGIA DE HERNIOPLASTIA UMBILICAL
+    palavra_chave_procedimento: UMBILICAL
+    sigtap_principal: "04.07.04.012-9"
+    valor_total: 4330.00
+    qtd_anual: 60
+    internacao_minima_h: 0
+    clausula_internacao: "-"
+    tem_oci: true
+    excedente_como_extra: {tipo: opme, sem_texto: true, valor_unitario: 125.00, max_qtd: 1, clausula: cl. 4.3.6.5,
+                           sigtaps: ["07.02.05.054-7", "07.02.05.055-5", "07.02.05.056-3"]}
+    itens:
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-08-21"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.3.6; 4.3.9.5 II; 4.3.9.7
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica na atenção especializada (pré e pós-cirúrgica e pré-anestésica)
+        qtd_prevista: 3
+        precos: [{valor: 100.00, inicio: "2025-08-21"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1]
+        base: cl. 4.3.6; 4.3.6.4; 7.4.1.1 IV
+      - sigtap: "04.07.04.012-9"
+        descricao: Hernioplastia umbilical
+        qtd_prevista: 1
+        precos: [{valor: 3900.00, inicio: "2025-08-21"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.3.6; 7.4.1.1 VII
+
+  - id: 3
+    nome: Cirurgia de hernioplastia inguinal bilateral
+    nome_curto: Hérnia inguinal bilateral
+    procedimento: CIRURGIA DE HERNIOPLASTIA INGUINAL BILATERAL
+    titulo_gacac: PACOTE - CIRURGIA DE HERNIOPLASTIA INGUINAL BILATERAL
+    palavra_chave_procedimento: BILATERAL
+    sigtap_principal: "04.07.04.009-9"
+    valor_total: 6975.00
+    qtd_anual: 37
+    internacao_minima_h: 0
+    clausula_internacao: "-"
+    tem_oci: true
+    excedente_como_extra: {tipo: opme, sem_texto: true, valor_unitario: 125.00, max_qtd: 2, clausula: cl. 4.3.7.4,
+                           sigtaps: ["07.02.05.054-7", "07.02.05.055-5", "07.02.05.056-3"]}
+    # R26/R28: feita só de um lado vale a hernioplastia unilateral (R$ 5.200,00); glosa = 6.545 − 5.200 = 1.345,00
+    variante_unilateral:
+      item: "04.07.04.009-9"
+      sigtap: "04.07.04.010-2"
+      descricao: hernioplastia inguinal/crural (unilateral)
+      valor: 5200.00
+      clausula: cl. 4.3.7; 4.3.8; Ap. I 6
+    itens:
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-08-21"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.3.7; 4.3.9.5 II; 4.3.9.7
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica na atenção especializada (pré e pós-cirúrgica e pré-anestésica)
+        qtd_prevista: 3
+        precos: [{valor: 100.00, inicio: "2025-08-21"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1]
+        base: cl. 4.3.7; 4.3.7.3; 7.4.1.1 IV
+      - sigtap: "04.07.04.009-9"
+        descricao: Hernioplastia inguinal bilateral
+        qtd_prevista: 1
+        precos: [{valor: 6545.00, inicio: "2025-08-21"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.3.7; 7.4.1.1 VII
+
+  - id: 4
+    nome: Cirurgia de hernioplastia inguinal/crural unilateral
+    nome_curto: Hérnia inguinal/crural unilateral
+    procedimento: CIRURGIA DE HERNIOPLASTIA INGUINAL/CRURAL (UNILATERAL)
+    titulo_gacac: PACOTE - HERNIOPLASTIA INGUINAL UNILATERAL
+    palavra_chave_procedimento: CRURAL
+    sigtap_principal: "04.07.04.010-2"
+    valor_total: 5630.00
+    qtd_anual: 26
+    internacao_minima_h: 0
+    clausula_internacao: "-"
+    tem_oci: true
+    excedente_como_extra: {tipo: opme, sem_texto: true, valor_unitario: 125.00, max_qtd: 1, clausula: cl. 4.3.8.4,
+                           sigtaps: ["07.02.05.054-7", "07.02.05.055-5", "07.02.05.056-3"]}
+    itens:
+      - sigtap: "09.02.01.001-8"
+        descricao: OCI avaliação de risco cirúrgico
+        qtd_prevista: 1
+        precos: [{valor: 130.00, inicio: "2025-08-21"}]
+        documentos: [risco_cirurgico]
+        base: cl. 4.3.8; 4.3.9.5 II; 4.3.9.7
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica na atenção especializada (pré e pós-cirúrgica e pré-anestésica)
+        qtd_prevista: 3
+        precos: [{valor: 100.00, inicio: "2025-08-21"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1]
+        base: cl. 4.3.8; 4.3.8.3; 7.4.1.1 IV
+      - sigtap: "04.07.04.010-2"
+        descricao: Hernioplastia inguinal/crural (unilateral)
+        qtd_prevista: 1
+        precos: [{valor: 5200.00, inicio: "2025-08-21"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.3.8; 7.4.1.1 VII
+
+# Itens que podem aparecer cobrados mas não fazem parte do pacote (regra R09). Aqui a OCI faz parte dos quatro.
+itens_fora_do_pacote: {}

@@ -1,4 +1,4 @@
-﻿# Comando oficial de testes (revisão v3, 4.1). Roda TUDO, inclusive os oito gabaritos, e falha se faltar algum.
+﻿# Comando oficial de testes (revisão v3, 4.1). Roda TUDO, inclusive os nove gabaritos, e falha se faltar algum.
 #
 # Os gabaritos têm dados de saúde e ficam fora do repositório. Defina as variáveis uma vez (PowerShell):
 #   setx FISCALIZACAO_GABARITO "C:\Users\osrod\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito"
@@ -9,6 +9,7 @@
 #   setx FISCALIZACAO_GABARITO_CABECA_PESCOCO_SAOMATEUS "C:\Users\osrod\fiscalizacao-dados\gabarito\sao-mateus-cabeca-pescoco\agosto-2026"
 #   setx FISCALIZACAO_GABARITO_CIRURGIA_GERAL_SAOMATEUS "C:\Users\osrod\fiscalizacao-dados\gabarito\sao-mateus-cirurgia-geral"
 #   setx FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL "C:\Users\osrod\fiscalizacao-dados\gabarito\lago-sul-cirurgia-geral"
+#   setx FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC "C:\Users\osrod\fiscalizacao-dados\gabarito\hc-cirurgia-geral"
 # e abra um terminal novo.
 #
 # Uso (na pasta do projeto):  powershell -ExecutionPolicy Bypass -File scripts\testar.ps1
@@ -43,13 +44,16 @@ elseif (-not (Test-Path (Join-Path $env:FISCALIZACAO_GABARITO_CIRURGIA_GERAL_SAO
 if (-not $env:FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL) { $faltando += "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL (entrada de agosto do Lago Sul - Cirurgia Geral, transcrita do PDF)" }
 elseif (-not (Test-Path (Join-Path $env:FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL "agosto-2026\entrada_08-2026.xlsx"))) {
     $faltando += "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL aponta para uma pasta sem agosto-2026\entrada_08-2026.xlsx: $env:FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL" }
+if (-not $env:FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC) { $faltando += "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC (entrada e análise de julho do HC Ceilândia - Cirurgia Geral)" }
+elseif (-not (Test-Path (Join-Path $env:FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC "julho-2026\analise_auditores_055147.xlsx"))) {
+    $faltando += "FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC aponta para uma pasta sem julho-2026\analise_auditores_055147.xlsx: $env:FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC" }
 if ($faltando.Count -gt 0) {
     Write-Host "Faltam os gabaritos (os testes passariam sem conferir os meses auditados à mão):" -ForegroundColor Red
     $faltando | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
     exit 1
 }
 
-Write-Host "1/2  Sistema atual (Streamlit), com os oito gabaritos" -ForegroundColor Cyan
+Write-Host "1/2  Sistema atual (Streamlit), com os nove gabaritos" -ForegroundColor Cyan
 & .\.venv\Scripts\python -m pytest testes -q -rs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

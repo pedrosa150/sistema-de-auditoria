@@ -200,6 +200,12 @@ def sigtap_formatado(v) -> str | None:
     return s
 
 
+def sigtap_opme(v) -> str | None:
+    """O SIGTAP formatado, quando é do grupo 07 (órteses, próteses e materiais especiais: a tela das hérnias); senão None."""
+    s = sigtap_formatado(v)
+    return s if s and re.fullmatch(r"07\.\d\d\.\d\d\.\d{3}-\d", s) else None
+
+
 def datas_da_consulta_pos(v, ano_padrao: int | None = None) -> tuple[date, date] | None:
     """Duas datas na coluna da consulta pós (São Mateus: "24/08;14/09/2026", "31/08;14/09/26", "17/08;24/08"): 1ª e
     2ª consulta pós. A 1ª sem ano usa o ano da 2ª; as duas sem ano usam ano_padrao (o da competência).
@@ -343,6 +349,22 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
         valor = ler_valor(r, i)
         if (nome is None or str(nome).strip() == "") and valor is None:
             continue   # linha vazia ou só com texto solto
+        sig_opme = sigtap_opme(g("sigtap"))
+        if sig_opme and isinstance(valor, float) and linhas and (
+                nome is None or str(nome).strip() == "" or normalizar(nome) == normalizar(linhas[-1]["nome"])):
+            # HC Ceilândia - Cirurgia Geral: a tela (OPME, grupo 07 do SIGTAP) vem numa linha própria, abaixo do pacote,
+            # com nome, chave e datas mesclados (ou repetidos). Soma no paciente de cima; a sobra acima do pacote vira o
+            # extra "opme" na gravação (pacotes.yaml, excedente_como_extra).
+            ant = linhas[-1]
+            if isinstance(ant["valor"], float):
+                ant["valor"] = round(ant["valor"] + valor, 2)
+            # o SIGTAP da tela fica no texto do PROCEDIMENTO (a prévia é editável e só guarda as colunas): a validação o
+            # lê de lá para avisar tela fora da lista do contrato
+            proc = " ".join(x for x in (sig_opme, str(g("procedimento") or "").strip()) if x)
+            ant["procedimento"] = " + ".join(x for x in (str(ant.get("procedimento") or "").strip(), proc) if x)
+            avisos.append(f"OPME {sig_opme} ({brl(valor)}) da linha {i + 1} somada ao paciente de cima "
+                          f"({str(ant['nome']).strip()}).")
+            continue
         if nome is None or "TOTAL" in normalizar(nome) or (str(nome).strip() == "" and valor is not None):
             if isinstance(valor, float):
                 total = valor
@@ -549,6 +571,14 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
         proc = normalizar(l.get("procedimento"))
         if pac and proc and pac.palavra_chave_procedimento not in proc:
             prob.append(("alerta", f"Procedimento '{l.get('procedimento')}' não corresponde ao SIGTAP"))
+        # Tela em linha própria (HC Ceilândia): o SIGTAP dela foi para o PROCEDIMENTO ao juntar as linhas
+        cfg_opme = (pac.excedente_como_extra or {}) if pac else {}
+        for sig in re.findall(r"\b07\.\d\d\.\d\d\.\d{3}-\d\b", str(l.get("procedimento") or "")):
+            if cfg_opme.get("tipo") != "opme":
+                prob.append(("alerta", f"OPME {sig} cobrada num pacote sem OPME prevista no contrato (R08)"))
+            elif cfg_opme.get("sigtaps") and sig not in cfg_opme["sigtaps"]:
+                prob.append(("alerta", f"Tela {sig} não está na lista do contrato ({cfg_opme.get('clausula', '')}: "
+                                       f"{', '.join(cfg_opme['sigtaps'])}): confira"))
         resultado.append(prob)
     return resultado
 

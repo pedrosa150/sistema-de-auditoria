@@ -274,6 +274,24 @@ def test_lago_sul_cirurgia_geral_carrega_so_a_colecistectomia(s):
     assert {i.precos[0].inicio for i in p.itens} == {date(2026, 3, 4)}
 
 
+def test_hc_cirurgia_geral_carrega_com_4_pacotes_e_a_tela(s):
+    """Contrato 055147/2025 (docs/plano_contrato_cirurgia_geral_hc.md): os 4 pacotes do São Mateus, com outras
+    quantidades e preços desde 21/08/2025; a tela (OPME) é extra aceito no banco."""
+    from app.auditoria.modelos import ItemExtra
+    from nucleo.parametros import pasta_contrato
+    c = contratos.carregar_de_yaml(s, POR, pasta_contrato("055147-2025"))
+    assert c.numero == "055147/2025" and c.valor_total_clausula == Decimal("2334477.86")
+    assert c.tipos_extras == ["opme", "exame", "complicacao", "uti"]
+    assert sorted((p.valor_total, p.qtd_anual) for p in c.pacotes) == [
+        (Decimal("4330.00"), 60), (Decimal("5630.00"), 26), (Decimal("6975.00"), 37), (Decimal("7923.90"), 184)]
+    for p in c.pacotes:
+        assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
+        assert {i.precos[0].inicio for i in p.itens} == {date(2025, 8, 21)}
+    at = _atendimento(s, c, competencia(s, c))
+    s.add(ItemExtra(atendimento_id=at.id, tipo="opme", qtd=1, valor_cobrado=Decimal("102.00")))
+    s.flush()
+
+
 def test_v3_3_2_lado_operado_em_coluna_propria(s):
     from nucleo.parametros import pasta_contrato
     v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))
