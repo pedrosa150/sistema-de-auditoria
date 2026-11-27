@@ -1,4 +1,5 @@
 """Modelo de dados (plano geral 3.1) e cadastro do contrato a partir dos YAML (3.2)."""
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -258,6 +259,19 @@ def test_sao_mateus_cirurgia_geral_carrega_com_4_pacotes_e_a_tela(s):
     at = _atendimento(s, c, competencia(s, c))
     s.add(ItemExtra(atendimento_id=at.id, tipo="opme", qtd=2, valor_cobrado=Decimal("250.00")))
     s.flush()
+
+
+def test_lago_sul_cirurgia_geral_carrega_so_a_colecistectomia(s):
+    """Contrato 055569/2026 (docs/plano_contrato_cirurgia_geral_lagosul.md): o pacote da colecistectomia do mesmo
+    edital do São Mateus, sem tela (OPME)."""
+    from nucleo.parametros import pasta_contrato
+    c = contratos.carregar_de_yaml(s, POR, pasta_contrato("055569-2026"))
+    assert c.numero == "055569/2026" and c.valor_total_clausula == Decimal("1603797.36")
+    assert c.tipos_extras == ["exame", "complicacao", "uti"]
+    assert [(p.valor_total, p.qtd_anual) for p in c.pacotes] == [(Decimal("7923.90"), 184)]
+    p = c.pacotes[0]
+    assert sum(i.qtd_prevista * i.precos[0].valor for i in p.itens) == p.valor_total
+    assert {i.precos[0].inicio for i in p.itens} == {date(2026, 3, 4)}
 
 
 def test_v3_3_2_lado_operado_em_coluna_propria(s):

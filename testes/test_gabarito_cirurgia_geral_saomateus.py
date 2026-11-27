@@ -95,11 +95,12 @@ def ler_analise(arq: Path) -> list[dict]:
     return out
 
 
-def montar_entrada(analise: list[dict], destino: Path) -> Path:
-    """Planilha de entrada no formato do São Mateus, com os dados da análise."""
+def montar_entrada(analise: list[dict], destino: Path, numero: str = "055157/2025") -> Path:
+    """Planilha de entrada no formato do São Mateus, com os dados da análise. O Lago Sul - Cirurgia Geral
+    (test_gabarito_cirurgia_geral_lagosul.py) monta a mesma entrada com o número dele no cabeçalho."""
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append(["RESUMO FATURAS CIRURGIAS HOSPITAL SÃO MATEUS CONTRATO Nº 055157/2025 -SES-DF\nCOMPETÊNCIA :07/2026"])
+    ws.append([f"RESUMO FATURAS CIRURGIAS HOSPITAL SÃO MATEUS CONTRATO Nº {numero} -SES-DF\nCOMPETÊNCIA :07/2026"])
     ws.append(["Nº", "NOTA FISCAL", "NOME DO PACIENTE", "CODIGO SIGTAP", "Nº CHAVE", "Nº DA AIH",
                "DATA CONSULTA \nMEDICA PRÉ-CIRURGICA", "DATA DE \nADMISSÃO", "DATA DA  ALTA",
                "DATA CONSULTA PÓS \nOPERATÓRIA", "PROCEDIMENTO", "VALOR SIGTAP", "VALOR TOTAL", "OBSERVAÇÃO"])
@@ -169,17 +170,12 @@ def conferencia(a: dict, p, pacote_id: int) -> tuple[dict, dict, bool | None]:
     return docs, campos, lacre
 
 
-@pytest.fixture(scope="module")
-def resultado(tmp_path_factory):
+def processar(analise: list[dict], tmp: Path, contrato: str = CONTRATO, numero: str = "055157/2025") -> dict:
+    """Monta a entrada, importa num banco do `contrato`, confere pelas OBSERVAÇÕES e decide como os auditores."""
     import json
-    pasta = _pasta()
-    if pasta is None:
-        pytest.skip("FISCALIZACAO_GABARITO_CIRURGIA_GERAL_SAOMATEUS não definida (análise de julho e entrada de agosto)")
-    p = carregar(CONTRATO)
-    analise = ler_analise(pasta / "julho-2026" / "analise_auditores_055157.xlsx")
-    tmp = tmp_path_factory.mktemp("cirurgia_geral")
-    leitura = ler_planilha(str(montar_entrada(analise, tmp)))
-    conn = banco.conectar(tmp / "cirurgia_geral.db", CONTRATO)
+    p = carregar(contrato)
+    leitura = ler_planilha(str(montar_entrada(analise, tmp, numero)))
+    conn = banco.conectar(tmp / "cirurgia_geral.db", contrato)
     banco.sincronizar_parametros(conn, p)
     cid = gravar(conn, leitura.cabecalho, leitura.linhas, p, leitura.arquivo, leitura.total_declarado, None, None, 0)
     por_chave_nome = {(a["chave"], normalizar(a["nome"])): a for a in analise}
@@ -213,6 +209,15 @@ def resultado(tmp_path_factory):
     linhas = servico.analise(conn, cid, p)
     return {"p": p, "conn": conn, "cid": cid, "linhas": linhas, "leitura": leitura, "analise": analise,
             "da_analise": lambda lin: por_chave_nome[(_chave(lin.at["chave_sisreg"]), normalizar(lin.at["nome"]))]}
+
+
+@pytest.fixture(scope="module")
+def resultado(tmp_path_factory):
+    pasta = _pasta()
+    if pasta is None:
+        pytest.skip("FISCALIZACAO_GABARITO_CIRURGIA_GERAL_SAOMATEUS não definida (análise de julho e entrada de agosto)")
+    analise = ler_analise(pasta / "julho-2026" / "analise_auditores_055157.xlsx")
+    return processar(analise, tmp_path_factory.mktemp("cirurgia_geral"))
 
 
 def test_entrada_montada_importada(resultado):

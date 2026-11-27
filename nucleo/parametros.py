@@ -195,6 +195,16 @@ class Parametros:
         """"Hospital HUEB · Urologia": como o contrato aparece no topo da tela e na escolha de contrato."""
         return f"{self.contrato.get('hospital_curto') or self.contrato.get('hospital', '')} · "                f"{(self.contrato.get('especialidade') or '').capitalize()}"
 
+    def situacao_contrato_planilha(self, numero: str | None) -> str:
+        """Número do contrato lido no cabeçalho da planilha × o deste contrato: "igual", "aceito" (erro conhecido do
+        hospital, em contrato.yaml numeros_aceitos_na_planilha; importa com aviso) ou "outro" (importação bloqueada).
+        Planilha sem número no cabeçalho conta como "igual", como antes."""
+        if not numero or numero == self.contrato.get("numero"):
+            return "igual"
+        if numero in (self.contrato.get("numeros_aceitos_na_planilha") or []):
+            return "aceito"
+        return "outro"
+
     def pacote_por_sigtap(self, sigtap: str) -> Pacote | None:
         sigtap = (sigtap or "").strip()
         for p in self.pacotes.values():
