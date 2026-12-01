@@ -1,0 +1,39 @@
+# Hospedagem do sistema web (FastAPI + front React) no Render, com o banco no Neon (PostgreSQL).
+# Só o sistema web sobe: o disco do Render é apagado a cada reinício, então os bancos SQLite do Streamlit não servem.
+#
+# Segredos (sync: false) NÃO ficam aqui: o Render pede o valor na tela ao criar o serviço.
+# Dados reais só depois da autorização por escrito da SES/DF (LGPD, arts. 11 e 33; ver README, seção LGPD).
+services:
+  - type: web
+    name: sistema-glosa
+    runtime: python
+    plan: free
+    region: virginia          # o Render não tem região no Brasil; Virgínia é a mais perto do Neon (São Paulo)
+    branch: main
+    autoDeploy: false         # sobe só quando o Pedro mandar (Manual Deploy), não a cada push na main
+    buildCommand: pip install -r requirements-web.txt && cd web && npm ci && npm run build
+    # --proxy-headers: o Render entrega HTTPS por proxy; sem isso o retorno do Google sai como http e o login falha.
+    startCommand: >-
+      alembic upgrade head &&
+      uvicorn app.main:criar --factory --host 0.0.0.0 --port $PORT
+      --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /api/saude
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      # Fora de 127.0.0.1: o modo sem login nunca liga, mesmo que alguém crie FISCALIZACAO_SEM_LOGIN.
+      - key: FISCALIZACAO_HOST
+        value: 0.0.0.0
+      - key: FISCALIZACAO_SESSAO
+        generateValue: true   # o Render gera um valor aleatório longo (o sistema exige 32+ caracteres)
+      # URL do Neon trocando o início "postgresql://" por "postgresql+psycopg://" (manter ?sslmode=require).
+      - key: FISCALIZACAO_PG_URL
+        sync: false
+      # Login Google: URI de retorno https://<serviço>.onrender.com/api/auth/retorno, client_secret novo.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # E-mails separados por vírgula: sempre administradores.
+      - key: FISCALIZACAO_ADMINS
+        sync: false
