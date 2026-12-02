@@ -2,6 +2,11 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.02 (02/12/2026)
+
+- Instalador novo: um duplo clique em 'Instalar sistema.cmd' instala tudo num computador novo
+- O sistema não pede mais e-mail na janela preta na primeira abertura
+
 ## v2026.11.27 (27/11/2026)
 
 - Novo contrato: Lago Sul - Cirurgia Geral (055569/2026, colecistectomia).
