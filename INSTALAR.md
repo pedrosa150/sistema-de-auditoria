@@ -6,8 +6,20 @@ de segurança de todos os bancos.
 
 ## Instalar (uma vez)
 
+1. Tenha uma conta no GitHub e **aceite o convite** do repositório que o Pedro enviou.
+2. Salve o **Instalar sistema.cmd** que o Pedro mandou e dê **duplo clique** nele (não use "Executar como
+   administrador"). Se aparecer "O Windows protegeu o computador": **Mais informações › Executar assim mesmo**.
+3. Digite o seu nome completo e, quando o navegador abrir, entre na sua conta do GitHub.
+
+Ele instala o Git e o Python 3.12 (se faltarem), baixa a última versão liberada, configura a pasta dos dados e cria os
+atalhos **Iniciar sistema** e **Atualizar sistema** na Área de Trabalho. Se parar no meio, rode de novo: ele continua de
+onde parou e não apaga nada. Em computador gerenciado pela SES, a TI pode precisar instalar o Git e o Python.
+
+## Instalar à mão (só se o instalador não funcionar)
+
 1. **Instale o Git**: <https://git-scm.com/download/win> (pode aceitar todas as opções padrão).
-2. **Instale o Python 3.12**: <https://www.python.org/downloads/>. Na primeira tela, marque
+2. **Instale o Python 3.12**: <https://www.python.org/downloads/release/python-31210/>
+   (*Windows installer 64-bit*). Na primeira tela, marque
    **"Add python.exe to PATH"**.
 3. **Aceite o convite** do repositório `pedrosa150/sistema-de-auditoria` que o Pedro enviou pelo GitHub.
 4. Abra o **PowerShell** (menu Iniciar › "PowerShell") e rode, uma linha de cada vez:
@@ -37,7 +49,7 @@ de segurança de todos os bancos.
 
 ## Usar
 
-- Para abrir: duplo clique em **Iniciar sistema.cmd**, na pasta `sistema-glosa`. O navegador abre sozinho em
+- Para abrir: duplo clique no atalho **Iniciar sistema** (ou em **Iniciar sistema.cmd**, na pasta `sistema-glosa`). O navegador abre sozinho em
   <http://127.0.0.1:8501>.
 - Para fechar: feche a janela preta que abriu junto.
 - No rodapé da barra lateral aparece a **versão** em uso. Informe essa versão ao Pedro quando mandar algum problema.
