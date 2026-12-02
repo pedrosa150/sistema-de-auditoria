@@ -15,7 +15,7 @@ pronto e desligado; ele é ligado na publicação (veja **Publicação: ligar o 
 ### Auditor: instalar e atualizar
 
 O auditor usa o sistema no computador dele, com dados reais. Ele recebe só **versões liberadas** (tags `vAAAA.MM.DD`):
-- instalação, uma vez: **[INSTALAR.md](INSTALAR.md)**;
+- instalação, uma vez: duplo clique em **`Instalar sistema.cmd`** (detalhes em **[INSTALAR.md](INSTALAR.md)**);
 - atualização: duplo clique em **`Atualizar sistema.cmd`**. O atalho confere que o sistema está fechado, faz backup de
   todos os bancos, mostra o que mudou (`NOVIDADES.md`) e troca a versão. Para voltar:
   `scripts\atualizar.ps1 -Voltar`;
