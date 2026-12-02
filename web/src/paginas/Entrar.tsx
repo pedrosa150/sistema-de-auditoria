@@ -1,4 +1,5 @@
 import type { Sessao } from '../api'
+import { Logo } from '../Logo'
 import { Aviso, Botao, Cartao } from '../ui'
 
 export function Entrar({ sessao }: { sessao: Sessao }) {
@@ -6,10 +7,9 @@ export function Entrar({ sessao }: { sessao: Sessao }) {
   return (
     <main className="grid min-h-dvh place-items-center px-6">
       <Cartao className="w-full max-w-sm p-8 text-center">
-        <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-acento text-2xl text-white" aria-hidden>
-          ✓
-        </div>
-        <h1 className="titulo text-2xl font-semibold">Fiscalização de Contratos</h1>
+        <h1>
+          <Logo className="mx-auto h-12 w-auto max-w-full" />
+        </h1>
         <p className="mt-2 text-sm text-texto-2">Sistema de Apoio à Fiscalização · SES/DF</p>
         <div className="mt-6 flex flex-col gap-3 text-left">
           {negado && (

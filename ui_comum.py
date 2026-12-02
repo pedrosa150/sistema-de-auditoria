@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import os
 import re
+from pathlib import Path
 
 import streamlit as st
 
@@ -118,11 +119,6 @@ h1, h2, h3 { letter-spacing: -0.022em; color: var(--texto); }
   -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
   box-shadow: var(--linha-topo), 0 10px 24px -18px rgba(0,0,0,.25) !important; }
 .gx-marca { display:flex; align-items:center; gap:12px; }
-.gx-logo { width:36px; height:36px; border-radius:9px; display:flex; align-items:center; justify-content:center;
-  background: var(--accent); color:#fff; box-shadow: inset 0 .5px 0 var(--brilho), 0 1px 3px rgba(0,0,0,.12); }
-.gx-logo .gx-ic { font-size: 21px; }
-.gx-nome { font-weight: 600; font-size: 1.0625rem; color: var(--texto); line-height: 1.2; letter-spacing: -0.015em; }
-.gx-nome small { display:block; font-weight: 400; font-size: .8125rem; color: var(--sub); letter-spacing: -0.002em; }
 .gx-chips { display:flex; gap:8px; flex-wrap:wrap; }
 .gx-chip { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:100em; font-size:.8125rem;
   font-weight:500; color: var(--texto); background: var(--preench); }
@@ -483,6 +479,21 @@ html[data-gx-tema="escuro"] .gx-etapa-atual .gx-ic { color: #fff; }
   html:not([data-gx-tema]) { --texto:#F5F5F7; --sub:rgba(235,235,245,.62); --superficie:#1C1C1E; --fundo:#000000;
     --material: rgba(28,28,30,.72); --lateral: rgba(22,22,24,.82); --linha:rgba(84,84,88,.55); }
 }
+/* logo AuditCare: um só desenho (marca/logo-claro.svg); a cor acompanha o tema. Impressão e alto contraste: uma cor */
+:root { --marca:#7B3FE4; --marca-texto:#1D1D1F; }
+html[data-gx-tema="escuro"] { --marca:#9566F2; --marca-texto:#F5F5F7; }
+@media (prefers-color-scheme: dark) { html:not([data-gx-tema]) { --marca:#9566F2; --marca-texto:#F5F5F7; } }
+@media print { html:not([data-gx-tema]), html[data-gx-tema] { --marca:#1D1D1F; --marca-texto:#1D1D1F; } }
+@media (forced-colors: active) { html:not([data-gx-tema]), html[data-gx-tema] { --marca:CanvasText; --marca-texto:CanvasText; } }
+.gx-logo-marca { display:block; flex:none; height:36px; width:auto; aspect-ratio:304/60; max-width:100%; forced-color-adjust:none; }
+.gx-logo-marca .gx-m-traco { fill:none; stroke:var(--marca); }
+.gx-logo-marca .gx-m { fill:var(--marca); }
+.gx-logo-marca .gx-m-texto { fill:var(--marca-texto); }
+.gx-marca-sub { font-size:.8125rem; color:var(--sub); letter-spacing:-0.002em; padding-left:12px; border-left:1px solid var(--linha); }
+/* com contrato aberto, em tela menor, a linha sai para o topo não passar a ocupar mais altura */
+@media (max-width: 1560px) { .gx-topo:has(.gx-chip) .gx-marca-sub { display:none; } }
+.gx-login-marca { display:flex; justify-content:center; margin-bottom:18px; }
+.gx-login-marca .gx-logo-marca { height:48px; }
 @media (prefers-contrast: more) {
   html[data-gx-tema="escuro"] { --sub: rgba(235,235,245,.85); --linha: rgba(235,235,245,.30); --linha-forte: rgba(235,235,245,.45); }
 }
@@ -531,6 +542,18 @@ def icone(nome: str, tamanho: int | None = None) -> str:
     return f'<span class="gx-ic"{estilo}>{_e(nome)}</span>'
 
 
+LOGO = Path(__file__).resolve().parent / "marca" / "logo-claro.svg"
+
+
+def logo_marca() -> str:
+    """Logo AuditCare embutida na página. As cores fixas do arquivo viram classes, para o CSS trocar com o tema."""
+    svg = LOGO.read_text(encoding="utf-8").strip()
+    for cor, classe in (('fill="none" stroke="#7B3FE4"', "gx-m-traco"), ('fill="#7B3FE4"', "gx-m"),
+                        ('fill="#1D1D1F"', "gx-m-texto")):
+        svg = svg.replace(cor, f'class="{classe}"')
+    return svg.replace("<svg ", '<svg class="gx-logo-marca" role="img" aria-label="AuditCare" ', 1)
+
+
 def faixa_banco() -> None:
     """Revisão v3, 0.1: deixa claro, em toda tela, se o sistema está gravando nos dados de verdade.
     Organização antiga (só FISCALIZACAO_DB): aviso para rodar scripts/organizar_bancos.py."""
@@ -562,8 +585,8 @@ def topo() -> None:
     st.markdown(f"""
 <div class="gx-topo gx-vidro">
   <div class="gx-marca">
-    <div class="gx-logo">{icone("verified")}</div>
-    <div class="gx-nome">Fiscalização de Contratos<small>SES/DF · Sistema de Apoio à Fiscalização</small></div>
+    {logo_marca()}
+    <div class="gx-marca-sub">Fiscalização de Contratos · SES/DF</div>
   </div>
   <div class="gx-chips">{chips}</div>
 </div>""", unsafe_allow_html=True)
@@ -830,8 +853,9 @@ def _cartao_login(icone_nome: str, titulo: str, texto: str, tipo: str = "") -> N
 
 def _tela_login() -> None:
     with st.container(key="gx_login"):
-        _cartao_login("verified", "Fiscalização de Contratos",
-                      "Sistema de Apoio à Fiscalização · SES/DF<br>Entre com a sua conta Google para continuar.")
+        st.markdown(f'<div class="gx-login-marca">{logo_marca()}</div><div class="gx-login-sub">Sistema de Apoio à '
+                    'Fiscalização · SES/DF<br>Entre com a sua conta Google para continuar.</div>',
+                    unsafe_allow_html=True)
         if st.button("Entrar com Google", type="primary", icon=":material/login:", width="stretch"):
             st.login()
         st.markdown('<div class="gx-login-pe">Acesso restrito a pessoas autorizadas pelo administrador.</div>',
