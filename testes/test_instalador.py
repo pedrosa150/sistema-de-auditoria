@@ -65,3 +65,9 @@ def test_recusa_outro_repositorio(tmp_path):
     subprocess.run(["git", "-C", str(destino), "remote", "add", "origin", "https://exemplo.invalid/x.git"], check=True)
     codigo, saida = _rodar(tmp_path)
     assert codigo == 1 and "outro repositório" in saida
+
+
+def test_git_guarda_o_instalador_em_crlf():
+    """O auditor baixa só este arquivo pelo site do GitHub, sem a conversão do clone. Com LF, a janela abre e fecha."""
+    r = subprocess.run(["git", "-C", str(RAIZ), "show", f":{ARQUIVO.name}"], capture_output=True, check=True)
+    assert r.stdout.startswith(b"<# :") and b"\n" not in r.stdout.replace(b"\r\n", b"")
