@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { NavLink, Outlet } from 'react-router'
 import { toast } from 'sonner'
+import { Logo } from './Logo'
 import { api, type Contrato, type Sessao } from './api'
 import { contratoAtual, useContratoEscolhido, useContratos } from './sessao'
 
@@ -49,7 +50,7 @@ export function Layout({ sessao }: { sessao: Sessao }) {
       <header className="vidro sticky top-0 z-20 border-b border-borda/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-6">
           <div className="flex min-w-0 flex-col leading-tight">
-            <span className="text-[15px] font-semibold titulo">Fiscalização de Contratos</span>
+            <Logo className="h-6 w-auto self-start" />
             {contrato && <SeletorContrato contrato={contrato} contratos={contratos ?? []} escolher={escolher} />}
           </div>
           <nav className="flex gap-1" aria-label="Seções">

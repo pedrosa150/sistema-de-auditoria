@@ -45,7 +45,8 @@ from nucleo import acesso, erros  # noqa: E402
 from ui_comum import (aplicar_estilo, contrato_atual, exigir_login, faixa_banco, mensagem, params, topo,  # noqa: E402
                       usuario_lateral)  # (precisa vir depois da recarga)
 
-st.set_page_config(page_title="Fiscalização de Contratos · SES/DF", layout="wide")
+st.set_page_config(page_title="AuditCare · Fiscalização de Contratos",
+                   page_icon=str(RAIZ / "marca" / "simbolo-192.png"), layout="wide")
 aplicar_estilo()
 
 

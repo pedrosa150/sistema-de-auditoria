@@ -42,6 +42,40 @@
   }
 }
 
+/* Logo AuditCare (Logo.tsx) */
+:root {
+  --marca: #7b3fe4;
+  --marca-texto: #1d1d1f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --marca: #9566f2;
+    --marca-texto: #f5f5f7;
+  }
+}
+@media print {
+  :root {
+    --marca: #1d1d1f;
+    --marca-texto: #1d1d1f;
+  }
+}
+@media (forced-colors: active) {
+  :root {
+    --marca: CanvasText;
+    --marca-texto: CanvasText;
+  }
+}
+.logo-traco {
+  fill: none;
+  stroke: var(--marca);
+}
+.logo-marca {
+  fill: var(--marca);
+}
+.logo-texto {
+  fill: var(--marca-texto);
+}
+
 html {
   background: var(--color-fundo);
   color: var(--color-texto);
