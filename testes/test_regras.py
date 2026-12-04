@@ -6,6 +6,7 @@ import pytest
 from nucleo.calculo import calculo_base, consolidar, montar_caso
 from nucleo.parametros import carregar
 from nucleo.regras import Contexto, aplicar_regras
+from nucleo.servico import decisoes_propostas
 
 P = carregar()
 HOJE = date(2026, 11, 6)
@@ -181,8 +182,16 @@ def test_r22():
     assert "R22" not in ids(regras(caso()))
 
 
-def test_r23():
-    assert "R23" in ids(regras(caso(docs={"aih": {"status": "ausente"}})))
+def test_r23_aih_obrigatoria_sem_glosa():
+    """Entendimento institucional, Documento SEI nº 206112288 (Pedro, 04/12/2026): AIH ausente ou irregular não gera
+    mais glosa total; fica como observação."""
+    aps = [a for a in regras(caso(docs={"aih": {"status": "ausente"}})) if a.regra == "R23"]
+    assert [(a.efeito, a.valor_em_risco) for a in aps] == [("observacao", 0)]
+    assert "sem repercussão financeira" in aps[0].mensagem
+    c = caso(docs={"aih": {"status": "irregular", "motivo_irregularidade": "não contempla o espermograma"}})
+    aps = [a for a in regras(c) if a.regra == "R23"]
+    assert aps[0].mensagem.startswith("Espelho da AIH irregular (não contempla o espermograma)")
+    assert consolidar(c, decisoes_propostas([a.__dict__ | {"chave": a.chave} for a in regras(c)])).glosa == 0
     assert "R23" not in ids(regras(caso()))
 
 
@@ -194,7 +203,7 @@ def test_nao_conferido_so_bloqueia():
 # ---- consolidação: só decisão do auditor vale
 def test_consolidar_glosa_total_e_item():
     c = caso(3)
-    r = consolidar(c, [{"regra": "R23", "decisao": "glosar", "valor_final": 1213.11}])
+    r = consolidar(c, [{"regra": "R01", "decisao": "glosar", "valor_final": 1213.11}])
     assert r.glosa_total and r.aprovado == 0
     r = consolidar(c, [{"regra": "R05", "decisao": "glosar", "valor_final": 4.80, "item_sigtap": "02.02.09.026-4", "qtd": 1}])
     assert r.aprovado == pytest.approx(1208.31) and r.glosa_qtd == {"02.02.09.026-4": 1}

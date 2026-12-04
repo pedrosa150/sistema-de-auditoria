@@ -158,11 +158,16 @@ def test_cobranca_acima_do_pacote_glosa_20():
     assert proposta(c).glosa == pytest.approx(20.00)
 
 
-def test_aih_de_outro_procedimento_glosa_total():
-    """Abril/26 D.D.S.S.: "foi enviado AIH de colecistectomia e não de tireoidectomia (glosa todo o procedimento)"."""
-    r = proposta(caso(docs={"aih": {"status": "irregular", "motivo_irregularidade": "AIH de colecistectomia"}},
-                      cobrados=SEM_4A_CONSULTA))
-    assert r.glosa_total and r.glosa == pytest.approx(7270.00)
+def test_aih_de_outro_procedimento_sem_glosa():
+    """Abril/26 D.D.S.S. ("foi enviado AIH de colecistectomia e não de tireoidectomia") era glosa total. Desde 04/12/2026
+    (entendimento institucional, Documento SEI nº 206112288) a AIH segue obrigatória, mas não gera glosa: vai para a
+    observação e para o item 4 do relatório."""
+    from nucleo import observacao
+    c = caso(docs={"aih": {"status": "irregular", "motivo_irregularidade": "AIH de colecistectomia"}},
+             cobrados=SEM_4A_CONSULTA)
+    r = proposta(c)
+    assert not r.glosa_total and r.glosa == 0
+    assert "- Espelho da AIH: irregular (AIH de colecistectomia)." in observacao.gerar(c, regras(c), {}, C).splitlines()
 
 
 def test_cirurgia_fora_da_competencia_glosa_total():

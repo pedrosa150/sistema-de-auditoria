@@ -45,7 +45,7 @@ NOMES_REGRAS = {
     "R20": "Risco cirúrgico indicou UTI",
     "R21": "Documento geral ausente",
     "R22": "Datas impossíveis",
-    "R23": "Espelho da AIH ausente",
+    "R23": "Espelho da AIH ausente ou irregular",
     "R24": "Documento com foto ausente",
     "R26": "Cirurgia unilateral cobrada como bilateral",
     "R27": "Cirurgia fora da competência",
@@ -659,13 +659,22 @@ def r22_datas_impossiveis(caso: Caso, ctx: Contexto):
 
 
 def r23_aih(caso: Caso, ctx: Contexto):
+    """Espelho da AIH: obrigatório, mas ausente ou irregular não gera mais glosa total (entendimento institucional,
+    Documento SEI nº 206112288; Pedro, 04/12/2026). O efeito vem de documentos.yaml (hoje "observacao" em todos os
+    contratos); o paciente entra no item 4 do relatório analítico."""
     if caso.conferido and caso.status("aih") is None:
         return [_nao_marcado("R23", "Espelho da AIH", "aih")]
     if caso.conferido and caso.status("aih") in ("ausente", "irregular"):
         st = caso.status("aih")
-        txt = {"ausente": "não encaminhado", "irregular": "de outro paciente ou irregular"}[st]
-        return [Apontamento("R23", "glosa_total", f"Espelho da AIH {txt}.", _cl(ctx, "R23"),
-                            valor_em_risco=caso.total_cobrado, docs=["aih"])]
+        motivo = (caso.docs.get("aih") or {}).get("motivo_irregularidade")
+        txt = {"ausente": "não encaminhado", "irregular": f"irregular{f' ({motivo})' if motivo else ''}"}[st]
+        doc = ctx.p.documentos.get("aih")
+        efeito = (doc.efeito if doc else None) or "observacao"
+        if efeito == "glosa_total":
+            return [Apontamento("R23", "glosa_total", f"Espelho da AIH {txt}.", _cl(ctx, "R23"),
+                                valor_em_risco=caso.total_cobrado, docs=["aih"])]
+        return [Apontamento("R23", efeito, f"Espelho da AIH {txt}: documento obrigatório, sem repercussão financeira "
+                                           "(SEI 206112288).", _cl(ctx, "R23"), docs=["aih"])]
     return []
 
 

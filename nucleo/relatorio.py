@@ -219,8 +219,8 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
                          for rot, pacs in listas if pacs)
         blocos4.append(preencher(b[bloco], {"numero": numero, "listas": linhas}))
         for _, pacs in listas:
-            for p in pacs:
-                numero_item4.setdefault(p, []).append(numero)
+            for p in pacs:   # "nº 3 – A.B.C. (motivo)" (AIH inconsistente): o item 5 procura pelo rótulo sem o motivo
+                numero_item4.setdefault(p.split(" (", 1)[0], []).append(numero)
     if blocos4:
         item4 = "".join(blocos4) + b["ent_rodape"]
     else:
@@ -329,7 +329,7 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
         "SELECT ap.atendimento_id FROM apontamento ap JOIN atendimento a ON a.id = ap.atendimento_id "
         "WHERE a.competencia_id=? AND ap.regra='R02'", (comp_id,)).fetchall()}
 
-    apac_aus, apac_irr, tcle_aus, tcle_irr, chave = [], [], [], [], []
+    apac_aus, apac_irr, tcle_aus, tcle_irr, chave, aih_aus, aih_irr = [], [], [], [], [], [], []
     pacientes = []
     for l in sorted(linhas, key=lambda x: (x.at["ordem"] is None, x.at["ordem"] or 0, x.at["id"])):
         caso = l.caso
@@ -352,6 +352,13 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
             tcle_irr.append(rot)
         if l.at["id"] in r02:
             chave.append(rot)
+        # AIH sem glosa total (SEI 206112288; Pedro, 04/12/2026): ausente ou inconsistente, com o motivo do auditor
+        st_aih = caso.status("aih") if "aih" in {d.id for d in p.documentos_do_pacote(caso.pacote.id)} else None
+        if st_aih == "ausente":
+            aih_aus.append(rot)
+        elif st_aih == "irregular":
+            motivo_aih = ((caso.docs.get("aih") or {}).get("motivo_irregularidade") or "").strip()
+            aih_irr.append(f"{rot} ({motivo_aih})" if motivo_aih else rot)
 
         decs = servico.decisoes(conn, l.at["id"])
         # só decisões vigentes, como no consolidar; nomes próprios do contrato.yaml (revisão v6, 3.5)
@@ -371,6 +378,9 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
                                     ("Pacientes com TCLE inconsistente", tcle_irr)]))
     if chave:
         entend.append(("ent_chave", [("Pacientes", chave)]))
+    if aih_aus or aih_irr:
+        entend.append(("ent_aih", [("Pacientes com AIH ausente", aih_aus),
+                                   ("Pacientes com AIH inconsistente", aih_irr)]))
 
     imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
                   for i, cfg in p.imr.items()}

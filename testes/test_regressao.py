@@ -120,7 +120,7 @@ def test_a1_saida1_e_gacac_aprovam_o_mesmo_valor():
     conn, cid = competencia(linha("PRO", PROSTATA, 7570.78, "2", "22", internacao_dias=2),
                             linha("VAS", VASECTOMIA, 1343.11, "1", "11"))
     pro, vas = atendimento(conn, cid, "PRO"), atendimento(conn, cid, "VAS")
-    conferir(conn, pro, ausentes=("aih",))
+    conferir(conn, pro, ausentes=("sisreg",))   # glosa total (a AIH deixou de ser, 04/12/2026)
     servico.salvar_extras(conn, pro["id"], [{"tipo": "uti", "valor_cobrado": 900, "tem_justificativa": 1}])
     cobrar_pacote_mais(conn, vas, {OCI: 1})
     conferir(conn, vas)
@@ -221,7 +221,7 @@ def test_m2_valor_da_decisao_limitado():
                             linha("VAS", VASECTOMIA, 1213.11, "1", "11"))
     pro, vas = atendimento(conn, cid, "PRO"), atendimento(conn, cid, "VAS")
     conferir(conn, pro, ausentes=("anatomopatologico",))
-    conferir(conn, vas, ausentes=("aih",))
+    conferir(conn, vas, ausentes=("sisreg",))   # glosa total (a AIH deixou de ser, 04/12/2026)
     servico.validar_competencia(conn, cid, P, hoje=HOJE)
     aps = {a["regra"]: a for a in servico.apontamentos(conn, pro["id"])}
     with pytest.raises(ValueError):
@@ -230,7 +230,7 @@ def test_m2_valor_da_decisao_limitado():
     with pytest.raises(ValueError):
         servico.decidir(conn, pro["id"], aps["R16"], "glosar", valor_final=9000.0, justificativa="x")  # > total
     servico.decidir(conn, pro["id"], aps["R16"], "glosar", valor_final=300.0, justificativa="x")
-    total = next(a for a in servico.apontamentos(conn, vas["id"]) if a["regra"] == "R23")
+    total = next(a for a in servico.apontamentos(conn, vas["id"]) if a["regra"] == "R01")
     servico.decidir(conn, vas["id"], total, "glosar", valor_final=10.0)                   # glosa total: trava
     assert servico.decisoes(conn, vas["id"])[total["chave"]]["valor_final"] == pytest.approx(1213.11)
 

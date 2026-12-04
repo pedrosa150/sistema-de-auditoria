@@ -43,7 +43,8 @@ DATA_DO_DOCUMENTO = {
     "descricao_cirurgica": "data_cirurgia",   # a planilha não traz: só o checklist informa (regra R27)
 }
 
-REGRAS_GLOSA_TOTAL = {"R01", "R03", "R23", "R24", "R27", "R28"}
+# R23 (AIH) saiu em 04/12/2026: AIH ausente ou irregular não gera mais glosa total (SEI 206112288).
+REGRAS_GLOSA_TOTAL = {"R01", "R03", "R24", "R27", "R28"}
 
 
 def para_data(v) -> date | None:

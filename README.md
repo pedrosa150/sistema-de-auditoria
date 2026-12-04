@@ -281,6 +281,11 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   auditor decide glosar o total (Ap. I 5, paciente atendido antes da regulação). `VERSAO_REGRAS` = 10. No gabarito
   Julho/26 do HUEB apareceu em 1 paciente (nº 30), aceito sem mudar valor (`testes/test_gabarito.py`,
   `ALERTAS_NOVOS_ACEITOS`).
+- **R23 — AIH sem glosa total (Pedro, 04/12/2026; entendimento institucional, Documento SEI nº 206112288):** o
+  Espelho da AIH continua obrigatório no checklist, mas ausente ou irregular não glosa mais o paciente (efeito
+  `observacao` no `documentos.yaml` dos 10 contratos). Vai para a observação ("- Espelho da AIH: não recebido.") e
+  para o item 4 do relatório analítico (bloco "Ausência ou inconsistência da AIH", com o motivo do auditor).
+  `VERSAO_REGRAS` = 12. Nenhum gabarito mudou: em nenhum mês auditado a AIH era o único motivo de glosa total.
 - **R30 — extra acima do previsto no contrato (Pedro, 26/11/2026; revisão v6, N.1):** extras separados da sobra do
   pacote têm teto (`excedente_como_extra`, `valor_unitario` e `max_qtd`): telas das hérnias do São Mateus Cirurgia
   Geral (R$ 125,00; até 1 ou 2) e TSH/T4 do São Mateus Cabeça e Pescoço (1 × R$ 20,56, cl. 4.7.1.5). Telas além do
