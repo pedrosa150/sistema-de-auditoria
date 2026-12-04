@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.04 (04/12/2026)
+
+- A observação passa a listar também os itens do pacote que não foram cobrados (ex.: "- Pré-anestésica: não cobrada.")
+
 ## v2026.12.02.2 (02/12/2026)
 
 - O sistema agora tem nome e logo: AuditCare, com cores para o modo claro e o modo escuro. Regras, cálculos e dados não mudaram
