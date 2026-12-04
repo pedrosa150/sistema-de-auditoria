@@ -22,7 +22,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from nucleo import banco, saida_gacac, servico   # noqa: E402
+from nucleo import banco, observacao, saida_gacac, servico   # noqa: E402
 from nucleo.parametros import carregar   # noqa: E402
 
 ROTULO = "07/2026"
@@ -116,6 +116,13 @@ def diferencas(pasta: Path) -> list[str]:
                 if len(linha_r29) != 1:
                     out.append(f"{rot}: observação sem a linha do alerta R29 aceito")
                 obs_atual = "\n".join(x for x in obs_atual.splitlines() if x not in linha_r29)
+            # Pedro, 04/12/2026: a observação lista também os itens do pacote não cobrados ("- Pré-anestésica: não
+            # cobrada."). O retrato é anterior: só essas linhas, exatamente as calculadas para o paciente, são aceitas.
+            nao_cobrados = observacao.linhas_itens_nao_cobrados(l.caso, p)
+            linhas_obs = obs_atual.splitlines()
+            if [x for x in linhas_obs if x in nao_cobrados] != nao_cobrados:
+                out.append(f"{rot}: observação sem as linhas dos itens não cobrados {nao_cobrados!r}")
+            obs_atual = "\n".join(x for x in linhas_obs if x not in nao_cobrados)
             if esperado["observacao"] != obs_atual:
                 out.append(f"{rot}: observação mudou\n    antes: {esperado['observacao']!r}\n    agora: {l.observacao!r}")
 
