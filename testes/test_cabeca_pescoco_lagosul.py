@@ -289,3 +289,18 @@ def test_sem_coluna_de_valor_em_lugar_nenhum_continua_avisando(tmp_path):
     wb.save(arq)
     l = ler_planilha(str(arq))
     assert l.avisos == ["Coluna não encontrada: valor"] and l.linhas[0]["valor"] is None
+
+
+# ------------------------------------------------------------------ observação: itens não cobrados (Pedro, 04/12/2026)
+def test_observacao_lista_o_item_nao_cobrado_em_topico():
+    """"+3 Consultas": a 4ª (pós do AP) não foi cobrada e aparece no mesmo formato dos documentos gerais."""
+    from nucleo import observacao
+    c = caso(cobrados=SEM_4A_CONSULTA)
+    linhas = observacao.gerar(c, regras(c), {}, C).splitlines()
+    assert "- Consulta pós-operatória com o resultado do anatomopatológico: não cobrada." in linhas
+    assert observacao.linhas_itens_nao_cobrados(c, C) == [
+        "- Consulta pós-operatória com o resultado do anatomopatológico: não cobrada."]
+    assert observacao.linhas_itens_nao_cobrados(caso(), C) == []        # pacote cheio: nenhuma linha
+    sem_oci_nem_ap = caso(cobrados={CONSULTA: 4, TIREOIDE: 1})
+    assert observacao.linhas_itens_nao_cobrados(sem_oci_nem_ap, C) == [
+        "- Risco Cirúrgico: não cobrado.", "- Resultado/laudo do anatomopatológico: não cobrado."]

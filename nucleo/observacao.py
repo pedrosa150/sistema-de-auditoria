@@ -6,6 +6,8 @@ nunca divirjam.
 """
 from __future__ import annotations
 
+import re
+
 from .calculo import CAMPOS_CORRIGIVEIS, Caso
 from .parametros import Parametros, brl
 from .regras import DECISAO_PROPOSTA, Apontamento, nome_regra
@@ -128,6 +130,7 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
     if caso.conferido:
         linhas.append(frase_encaminhou(caso, p))
         linhas.extend(linhas_documentos_gerais(caso, p))
+        linhas.extend(linhas_itens_nao_cobrados(caso, p))
 
     if not total:
         # Itens sem comprovação (R05) agrupados numa frase só, como na Agosto/26.
@@ -223,6 +226,27 @@ def linhas_documentos_gerais(caso: Caso, p: Parametros) -> list[str]:
         else:
             situacao = f"não recebid{a}"
         out.append(p.frases["doc_geral_linha"].format(documento=nome, situacao=situacao))
+    return out
+
+
+def linhas_itens_nao_cobrados(caso: Caso, p: Parametros) -> list[str]:
+    """Uma linha por documento de item do pacote que a Contratada não cobrou ("- 2ª consulta pós-operatória (após o
+    histopatológico): não cobrada."), no mesmo formato dos documentos gerais e na ordem dos itens (Pedro, 04/12/2026).
+    Quais unidades foram cobradas vem da conferência (docs_cobrados), como na tela do paciente."""
+    out = []
+    duas_pos = caso.pacote.consulta_pos_final() == "consulta_pos_2"
+    for it in caso.pacote.itens:
+        cobrados = caso.docs_cobrados.get(it.sigtap, []) if caso.cobrados.get(it.sigtap) else []
+        for d in it.documentos:
+            if d in cobrados:
+                continue
+            # o mesmo nome das frases ("a pré-anestésica" → "Pré-anestésica"), para o gênero concordar
+            texto, genero = _nome(p, d)
+            if d == "consulta_pos_1" and duas_pos:
+                texto = p.frases["variantes_encaminhou"].get("consulta_pos_1_so", texto)
+            texto = re.sub(r"^(a|o|as|os)\s+", "", texto)
+            out.append(p.frases["doc_geral_linha"].format(documento=texto[0].upper() + texto[1:],
+                                                          situacao="não cobrada" if genero == "f" else "não cobrado"))
     return out
 
 
