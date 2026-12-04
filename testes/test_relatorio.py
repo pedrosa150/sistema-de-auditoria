@@ -35,7 +35,7 @@ def texto(h):
 
 def test_modelo_tem_todos_os_blocos():
     b = relatorio.carregar_modelo()
-    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_rodape", "ent_nenhum",
+    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_aih", "ent_rodape", "ent_nenhum",
                  "paciente", "paciente_glosa", "imr_linha", "imr1_ok", "imr2_ok", "imr3_desconto", "imr4_ok"]:
         assert nome in b
 
@@ -65,6 +65,41 @@ def test_item4_so_com_quem_tem_e_remissao_no_paciente():
     assert "Ver item 4.1." in t
     t2 = texto(relatorio.gerar_html(dados(entendimentos=[])))
     assert "Não foram identificadas" in t2
+
+
+
+def test_item4_aih_em_quarto_com_motivo_e_remissao():
+    """AIH sem glosa total (Documento SEI nº 206112288; Pedro, 04/12/2026): bloco próprio no item 4, depois de APAC,
+    TCLE e chave; o inconsistente leva o motivo do auditor e o item 5 remete ao 4.4."""
+    ent = [("ent_apac", [("Pacientes com APAC ausente", ["nº 1 – X.Y."])]),
+           ("ent_tcle", [("Pacientes com TCLE ausente", ["nº 2 – Z.W."])]),
+           ("ent_chave", [("Pacientes", ["nº 5 – K.L."])]),
+           ("ent_aih", [("Pacientes com AIH ausente", ["nº 12 – A.B.C."]),
+                        ("Pacientes com AIH inconsistente", ["nº 3 – D.E.F. (não contempla o anatomopatológico)"])])]
+    t = texto(relatorio.gerar_html(dados(entendimentos=ent)))
+    assert "4.4 Ausência ou inconsistência da AIH" in t
+    assert "Pacientes com AIH ausente: nº 12 – A.B.C." in t
+    assert "Pacientes com AIH inconsistente: nº 3 – D.E.F. (não contempla o anatomopatológico)" in t
+    assert "Documento SEI nº 206112288" in t and "permanece obrigatória" in t
+    assert t.count("Repercussão financeira nesta competência: Não.") == 3      # APAC, TCLE e AIH
+    assert t.count("Ver item 4.4.") == 2                                     # A.B.C. e D.E.F.
+
+
+def test_montar_lista_aih_ausente_e_inconsistente(comp):  # noqa: F811
+    conn, cid = comp
+    conferir_tudo(conn, cid)
+    ats = servico.atendimentos(conn, cid)[:2]
+    servico.salvar_documentos(conn, ats[0]["id"], {"aih": {"status": "ausente"}})
+    servico.salvar_documentos(conn, ats[1]["id"], {"aih": {"status": "irregular",
+                                                           "motivo_irregularidade": "não contempla o espermograma"}})
+    servico.validar_competencia(conn, cid, P, HOJE)
+    d = relatorio.montar(conn, cid, P)
+    aih = dict(d.entendimentos)["ent_aih"]
+    assert len(aih[0][1]) == 1 and aih[1][1][0].endswith("(não contempla o espermograma)")
+    t = servico.totais(servico.analise(conn, cid, P))
+    r23 = [a for at in ats for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R23"]
+    assert len(r23) == 2 and {a["efeito"] for a in r23} == {"observacao"}      # sem glosa total por AIH
+    assert t.n == 83
 
 
 def test_imr_e_consolidacao():

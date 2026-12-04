@@ -61,7 +61,7 @@ documentos:
     escopo: geral
     pacotes: [1, 2]
     clausula: cl. 7.4.1.1 III
-    efeito: glosa_total          # regra R23
+    efeito: observacao           # obrigatória, sem glosa: entendimento institucional SEI 206112288 (Pedro, 04/12/2026)
     fonte: Contrato
   - id: tcle
     nome: TCLE assinado, com descrição do procedimento

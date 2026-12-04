@@ -187,7 +187,7 @@ def sqlite_extra_e_glosa_total(tmp_path):
     at = servico_antigo.atendimentos(conn, cid)[0]
     docs = {d.id: {"status": "nao_se_aplica" if d.padrao else "presente"} for d in p.documentos_do_pacote(3)}
     docs["descricao_cirurgica"]["data_documento"] = "2026-08-10"
-    docs["aih"] = {"status": "ausente"}
+    docs["sisreg"] = {"status": "ausente"}   # glosa total (a AIH deixou de ser, 04/12/2026)
     docs["espermograma"] = {"status": "ausente"}
     servico_antigo.salvar_documentos(conn, at["id"], docs)
     servico_antigo.salvar_extras(conn, at["id"], [{"tipo": "complicacao", "qtd": 1, "valor_cobrado": 250.0,
