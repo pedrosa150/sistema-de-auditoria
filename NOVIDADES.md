@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.04.2 (04/12/2026)
+
+- AIH ausente ou irregular não gera mais glosa total (SEI 206112288): continua obrigatória, fica na observação e no item 4 do relatório.
+
 ## v2026.12.04 (04/12/2026)
 
 - A observação passa a listar também os itens do pacote que não foram cobrados (ex.: "- Pré-anestésica: não cobrada.")
