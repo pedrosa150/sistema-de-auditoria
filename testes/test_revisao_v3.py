@@ -219,7 +219,8 @@ def _caso_com_muitos_apontamentos(p, pid):
 
 
 @pytest.mark.parametrize("contrato", ["054990-2025", "055041-2025", "055047-2025", "055050-2025", "055052-2025",
-                                      "055147-2025", "055157-2025", "055363-2025", "055569-2026", "058167-2026"])
+                                      "055147-2025", "055157-2025", "055176-2025", "055363-2025", "055569-2026",
+                                      "058167-2026"])
 def test_2_1_nenhuma_clausula_de_outro_contrato(contrato):
     p = carregar(contrato)
     aps = [a for pid in p.pacotes for a in _caso_com_muitos_apontamentos(p, pid)]

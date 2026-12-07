@@ -187,13 +187,16 @@ def ler_competencia_no_texto(texto: str) -> tuple[int, int] | None:
 
 
 def sigtap_formatado(v) -> str | None:
-    """SIGTAP só com números (São Mateus: 402010043, número no Excel) vira "04.02.01.004-3". O que já vem formatado,
-    ou não tem 9–10 dígitos, fica como está."""
+    """SIGTAP só com números (São Mateus: 402010043, número no Excel) vira "04.02.01.004-3"; também só com o hífen do
+    dígito verificador (São Mateus Vascular: "040602056-6" → "04.06.02.056-6"). O que já vem formatado, ou não tem
+    9–10 dígitos, fica como está."""
     if v is None:
         return None
     s = str(v).strip()
     if s.endswith(".0"):
         s = s[:-2]
+    if re.fullmatch(r"\d{8,9}-\d", s):
+        s = s.replace("-", "")
     if s.isdigit() and len(s) in (9, 10):
         z = s.zfill(10)
         return f"{z[0:2]}.{z[2:4]}.{z[4:6]}.{z[6:9]}-{z[9]}"
