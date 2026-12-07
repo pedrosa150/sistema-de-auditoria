@@ -218,6 +218,18 @@ def test_lago_sul_vascular_carrega_como_contrato_proprio(s):
     assert pac.valor_total == Decimal("3442.81") and pac.qtd_anual == 600
 
 
+def test_sao_mateus_vascular_carrega_como_contrato_proprio(s):
+    """Contrato 055176/2025 (docs/plano_contrato_vascular_saomateus.md): mesmo pacote dos outros vasculares, ao lado
+    dos outros contratos do São Mateus."""
+    from nucleo.parametros import pasta_contrato
+    cg = contratos.carregar_de_yaml(s, POR, pasta_contrato("055157-2025"))
+    v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055176-2025"))
+    assert v.numero == "055176/2025" and v.pasta_parametros == "055176-2025" and v.id != cg.id
+    assert v.hospital == cg.hospital == "HOSPITAL SÃO MATEUS" and v.valor_total_clausula == Decimal("1893545.50")
+    (pac,) = v.pacotes
+    assert pac.valor_total == Decimal("3442.81") and pac.qtd_anual == 500
+
+
 def test_lago_sul_cabeca_pescoco_carrega_ao_lado_do_vascular(s):
     """Contrato 054990/2025 (docs/plano_contrato_cabeca_pescoco_lagosul.md): mesmo hospital do Lago Sul Vascular,
     contrato próprio; tireoidectomia total com 4 consultas e anatomopatológico."""

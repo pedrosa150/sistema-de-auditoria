@@ -49,6 +49,7 @@ C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   contratos\055052-2025\fiscalizacao.db     HC Ceilândia       (+ backups\)
   contratos\055147-2025\fiscalizacao.db     HC Ceilândia Cirurgia Geral (+ backups\)
   contratos\055157-2025\fiscalizacao.db     São Mateus Cirurgia Geral (+ backups\)
+  contratos\055176-2025\fiscalizacao.db     São Mateus Vascular (+ backups\)
   contratos\055363-2025\fiscalizacao.db     São Mateus Cabeça e Pescoço (+ backups\)
   contratos\055569-2026\fiscalizacao.db     Lago Sul Cirurgia Geral (+ backups\)
   contratos\058167-2026\fiscalizacao.db     HUEB Ginecologia   (+ backups\)
@@ -82,7 +83,7 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
 
 ## Testes
 
-`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os nove gabaritos** e falha
+`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os dez gabaritos** e falha
 se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
 
 - `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
@@ -102,7 +103,10 @@ se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados
 - `FISCALIZACAO_GABARITO_CIRURGIA_GERAL_LAGOSUL` = `...\fiscalizacao-dados\gabarito\lago-sul-cirurgia-geral`
   (Lago Sul - Cirurgia Geral: `agosto-2026\` entrada real transcrita do PDF do hospital, só leitura);
 - `FISCALIZACAO_GABARITO_CIRURGIA_GERAL_HC` = `...\fiscalizacao-dados\gabarito\hc-cirurgia-geral` (HC Ceilândia -
-  Cirurgia Geral, Julho/26: `julho-2026\` entrada real transcrita do PDF + análise dos auditores).
+  Cirurgia Geral, Julho/26: `julho-2026\` entrada real transcrita do PDF + análise dos auditores);
+- `FISCALIZACAO_GABARITO_VASCULAR_SAOMATEUS` = `...\fiscalizacao-dados\gabarito\sao-mateus-vascular` (São Mateus -
+  Vascular: `analise_auditores_055176.xlsx`, de onde as entradas de Julho/26 e Agosto/26 são montadas;
+  `setembro-2026\` entrada real, só leitura).
 
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
@@ -261,6 +265,12 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   "Chave", datas "Pré-/Pós- Cirurgica"). Gabarito Agosto/26 (entrada real, 48 pacientes): 46 batem com a planilha;
   2 têm a planilha contraditória (OBSERVAÇÃO × coluna de glosa) e seguem a OBSERVAÇÃO (Pedro: erro de preenchimento
   da tabela do auditor). Texto sem números no lugar de uma data ("Sem consulta pos") só avisa e grava a data vazia.
+- **Contrato 055176/2025 — São Mateus - Vascular (Pedro, 07/12/2026; `docs/plano_contrato_vascular_saomateus.md`):**
+  mesmo Edital 04/2025; parâmetros do Lago Sul com 500 pacientes/ano, R$ 1.893.545,50 e preços desde 25/08/2025
+  (1º Termo Aditivo: prorrogação, preço igual). O importador passou a aceitar o SIGTAP só com o hífen
+  ("040602056-6"). Gabarito com as entradas montadas da análise: Julho/26 (41 pacientes, glosa R$ 22.881,64) e
+  Agosto/26 (16 pacientes, glosa R$ 462,44) batem centavo a centavo; a entrada real de Setembro/26 (14 pacientes)
+  importa sem erro, só com o aviso "NÃO COMPARECEU".
 - **Contrato 054990/2025 — Lago Sul - Cabeça e Pescoço (Pedro, 25/11/2026; `docs/plano_contrato_cabeca_pescoco_lagosul.md`):**
   primeiro contrato de cabeça e pescoço (Edital 06/2025): tireoidectomia total, R$ 7.370,00 (OCI, 4 consultas, cirurgia
   e anatomopatológico, com a última consulta pós depois do AP — R12), 150/ano, R$ 1.105.500,00. APAC ausente só
