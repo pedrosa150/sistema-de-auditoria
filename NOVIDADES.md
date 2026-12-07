@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.07 (07/12/2026)
+
+- "Novo contrato: São Mateus - Vascular (055176/2025). Planilha com SIGTAP só com hífen (040602056-6) passa a ser aceita."
+
 ## v2026.12.04.2 (04/12/2026)
 
 - AIH ausente ou irregular não gera mais glosa total (SEI 206112288): continua obrigatória, fica na observação e no item 4 do relatório.
