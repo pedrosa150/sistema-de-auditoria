@@ -20,6 +20,8 @@ contrato:
 prazos:
   autorizacao_validade_dias: 90        # R02 (cl. 4.3.3.2 IV)
   encaminhamento_consulta_dias: 15     # R15 (cl. 4.3.3.3 I)
+  # trecho citado no item 4 do relatório (prazos assistenciais), cl. 4.3.3.3 I
+  citacao_encaminhamento: "Agendar a primeira consulta médica especializada, respeitando o prazo **máximo de 15 dias após o encaminhamento**."
   # R15: o contrato não dá prazo entre a consulta pré e a cirurgia; 30 dias = meta do IMR 1, só alerta
   consulta_cirurgia_dias: 30
   # R15: exames do risco cirúrgico até 15 dias após a 1ª consulta — alerta (cl. 4.3.3.3 II)

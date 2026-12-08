@@ -17,6 +17,8 @@ contrato:
 prazos:
   autorizacao_validade_dias: 90        # R02 (cl. 4.3.3.2 d)
   encaminhamento_consulta_dias: 15     # R15 (cl. 4.3.3.3 a)
+  # trecho citado no item 4 do relatório (prazos assistenciais), cl. 4.3.3.3 a
+  citacao_encaminhamento: "Agendar a primeira consulta médica especializada, respeitando o prazo **máximo de 15 dias após o encaminhamento**."
   consulta_cirurgia_dias: 30           # R15 (cl. 4.3.3.3 b e c: 15 + 15)
   idade_minima: 18                     # R03 (cl. 4.3.5.3: pediátricos fora do objeto)
   # R15: Doppler até 15 dias após a 1ª consulta — alerta (cl. 4.3.3.3 b; cliente, 13/11/2026)

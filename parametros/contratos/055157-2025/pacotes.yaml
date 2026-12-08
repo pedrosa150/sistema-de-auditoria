@@ -24,8 +24,11 @@ pacotes:
     consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.3.5.1.4}
     # R13 (só alerta): pós até 10 dias e pós do histopatológico até 30 dias após a cirurgia (cl. 4.3.5.1.4)
     prazo_consulta_pos:
-      - {documento: consulta_pos_1, dias: 10, clausula: cl. 4.3.5.1.4}
-      - {documento: consulta_pos_2, dias: 30, clausula: cl. 4.3.5.1.4}
+      # citacao_prazo: trecho citado no item 4 do relatório (prazos assistenciais); o mesmo nas duas (cl. 4.3.5.1.4)
+      - {documento: consulta_pos_1, dias: 10, clausula: cl. 4.3.5.1.4,
+         citacao_prazo: "As consultas previstas são: pré-operatória, pré-anestésica, pós cirurgia **em até 10 dias após o ato cirúrgico** e pós-operatória após o resultado do histopatológico **em até 30 dias após o ato cirúrgico**."}
+      - {documento: consulta_pos_2, dias: 30, clausula: cl. 4.3.5.1.4,
+         citacao_prazo: "As consultas previstas são: pré-operatória, pré-anestésica, pós cirurgia **em até 10 dias após o ato cirúrgico** e pós-operatória após o resultado do histopatológico **em até 30 dias após o ato cirúrgico**."}
     palavras_itens: {"02.03.02.003-0": [anatomo, histopatol]}
     itens:
       - sigtap: "09.02.01.001-8"

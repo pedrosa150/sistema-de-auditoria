@@ -233,6 +233,19 @@ def test_2_1_nenhuma_clausula_de_outro_contrato(contrato):
     assert not ruins, ruins
 
 
+@pytest.mark.parametrize("contrato", sorted(d.name for d in (Path(__file__).resolve().parent.parent / "parametros"
+                                                              / "contratos").iterdir() if d.is_dir()))
+def test_item4_prazos_todo_contrato_tem_o_trecho_citado(contrato):
+    """Item 4, prazos assistenciais (Pedro, 08/12/2026): o trecho citado sai do contrato da competência. Todo prazo de
+    consulta pós e todo prazo da 1ª consulta precisam do texto, para o relatório não sair em amarelo."""
+    p = carregar(contrato)
+    assert "**" in (p.prazos.get("citacao_encaminhamento") or "")
+    for pac in p.pacotes.values():
+        for cfg in pac.prazos_consulta_pos:
+            assert f"{cfg['dias']}" in cfg.get("citacao_prazo", ""), (pac.nome, cfg)
+            assert "**" in cfg["citacao_prazo"]
+
+
 def test_2_1_clausulas_do_vascular_conferidas_no_contrato():
     aps = {a.regra: a.clausula for a in _caso_com_muitos_apontamentos(V, 1)}
     assert aps["R01"] == "cl. 4.3.3.1; 7.3.1.1 b; 7.6.1 V"
@@ -306,7 +319,7 @@ def test_2_3_entendimento_so_de_documento_que_existe_no_contrato(tmp_path):
     conn, cid = _competencia_vascular(tmp_path)
     at = servico.atendimentos(conn, cid)[0]
     servico.salvar_documentos(conn, at["id"], {"tcle": {"status": "ausente"}})
-    blocos = [b for b, _ in relatorio.montar(conn, cid, sem_tcle).entendimentos]
+    blocos = [b for b, *_ in relatorio.montar(conn, cid, sem_tcle).entendimentos]
     assert "ent_tcle" not in blocos
 
 

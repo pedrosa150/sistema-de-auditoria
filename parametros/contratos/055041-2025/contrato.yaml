@@ -15,6 +15,8 @@ contrato:
 prazos:
   autorizacao_validade_dias: 90        # R02 (cl. 4.3.3.2 IV)
   encaminhamento_consulta_dias: 15     # R15 (cl. 4.3.3.3 I)
+  # trecho citado no item 4 do relatório (prazos assistenciais), cl. 4.3.3.3 I
+  citacao_encaminhamento: "Agendar a primeira consulta médica especializada, respeitando o prazo **máximo de 15 dias após o encaminhamento**."
   consulta_cirurgia_dias: 30           # R15 (cl. 4.3.3.3 II e III: 15 + 15)
   tc_previa_dias: 30                   # R19 (cl. 4.3.4.1.7)
   usg_previa_dias: 183                 # R19 (cl. 4.3.4.2.6, 6 meses)

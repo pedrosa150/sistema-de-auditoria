@@ -96,7 +96,9 @@ pacotes:
     internacao_minima_h: 0
     clausula_internacao: cl. 4.3.4.3.6
     tem_oci: false
-    prazo_consulta_pos: {documento: consulta_pos_1, dias: 15, clausula: cl. 4.3.4.3.5}   # R13
+    prazo_consulta_pos: {documento: consulta_pos_1, dias: 15, clausula: cl. 4.3.4.3.5,   # R13
+                         # trecho citado no item 4 do relatório (prazos assistenciais), cl. 4.3.4.3.5
+                         citacao_prazo: "As consultas previstas são: pré-operatória, pré-anestésica, pós-cirúrgico **em até 15 dias após o ato cirúrgico**."}
     palavras_itens: {"02.02.09.026-4": [esperm]}
     itens:
       - sigtap: "03.01.01.007-2"

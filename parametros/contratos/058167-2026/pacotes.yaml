@@ -47,8 +47,11 @@ _comum:
     tem_oci: true
     consulta_apos_resultado: {consulta: consulta_pos_2, resultado: anatomopatologico, clausula: cl. 4.5.11.5; 4.5.27.2.6}
     prazo_consulta_pos:
-      - {documento: consulta_pos_1, dias: 15, uteis: true, clausula: cl. 4.5.27.2.5}
-      - {documento: consulta_pos_2, dias: 40, clausula: cl. 4.5.27.2.6}
+      # citacao_prazo: trecho citado no item 4 do relatório (prazos assistenciais)
+      - {documento: consulta_pos_1, dias: 15, uteis: true, clausula: cl. 4.5.27.2.5,
+         citacao_prazo: "Pós-Operatório I: Realizar a primeira consulta pós-operatória **em até 15 (quinze) dias úteis após o procedimento**, para acompanhamento da cicatrização e retirada de pontos."}
+      - {documento: consulta_pos_2, dias: 40, clausula: cl. 4.5.27.2.6,
+         citacao_prazo: "Pós-Operatório II: Realizar a segunda consulta pós-operatória **em até 40 (quarenta) dias após a cirurgia**, para avaliação do resultado do exame anátomo-patológico e fechamento do caso."}
     palavras_itens:                      # coluna OBSERVAÇÃO da planilha
       "02.05.02.018-6": [transvaginal, ultrassom, ultrasson, usg, ecografia]
       "02.03.02.003-0": [anatomo]
