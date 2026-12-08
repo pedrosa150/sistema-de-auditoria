@@ -130,7 +130,11 @@ o contrato registra R$ 399.710,24 (arredondamento só no total do contrato, não
 
 Diferença em relação ao HUEB no IMR: só a faixa do IMR 3. Ela passa a ser um parâmetro por contrato.
 
-**Todos os pacientes entram no IMR, inclusive os com glosa total** (cliente, 13/11/2026). É o que o sistema já faz
+**Atualização (Pedro, 08/12/2026): os pacientes com glosa total saem dos 4 indicadores do IMR**, em todos os
+contratos (`servico.calcular_imr`); com isso o IMR de setembro bate com a planilha. O texto abaixo é a decisão
+anterior, que deixou de valer.
+
+~~Todos os pacientes entram no IMR, inclusive os com glosa total~~ (cliente, 13/11/2026). É o que o sistema já faz
 no HUEB (`nucleo/imr.py`). A planilha de Setembro/26 tirou os 9 pacientes glosados do cálculo (IMR 1 = 363 ÷ 17;
 IMR 3 = 105 ÷ 119): o cliente confirmou que **isso foi erro da planilha**. Por isso o IMR de setembro não serve de
 gabarito; só os valores por paciente servem.

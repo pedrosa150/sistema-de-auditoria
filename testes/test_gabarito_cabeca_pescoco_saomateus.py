@@ -13,8 +13,8 @@ Refaz a competência do zero, como o auditor faria no sistema:
    em 16/07/2026), que o auditor glosou no total (Ap. I 5: paciente atendido antes da regulação);
 5. compara glosa e aprovado de cada paciente com a planilha, centavo a centavo, e os totais e o IMR.
 
-IMR 3: os auditores tiram da conta os pacientes com glosa total (27/28); o sistema conta todos (decisão de 13/11/2026):
-39/42 = 92,86%. O desconto é o mesmo (1%).
+IMR: os pacientes com glosa total saem dos 4 indicadores (Pedro, 08/12/2026; antes, decisão de 13/11/2026, todos
+entravam). IMR 3 = 27/28, como na planilha dos auditores.
 
 As planilhas têm dados de saúde e ficam fora do repositório e do OneDrive. A variável
 FISCALIZACAO_GABARITO_CABECA_PESCOCO_SAOMATEUS aponta a pasta com entrada_08-2026.xlsx e analise_auditores_055363.xlsx.
@@ -200,11 +200,13 @@ def test_totais_do_mes(resultado):
 
 
 def test_imr(resultado):
-    """Planilha: IMR 5% (tempo médio 58,67 dias → 4%; itens → 1%), desconto R$ 1.471,21, a pagar R$ 27.953,03."""
+    """Planilha: IMR 5% (tempo médio 58,67 dias → 4%; itens 27/28 → 1%), desconto R$ 1.471,21, a pagar R$ 27.953,03.
+    Sistema: os 2 pacientes com glosa total saem dos 4 indicadores (Pedro, 08/12/2026). Tempo médio 134/4 = 33,50
+    dias (a planilha manteve os 6 no tempo médio), mesmo desconto de 4%; itens 27/28, como na planilha."""
     imr = servico.calcular_imr(resultado["conn"], resultado["cid"], resultado["p"], resultado["linhas"])
     i1, i2, i3, i4 = imr.indicadores
-    assert (i1.resultado, i1.desconto) == (pytest.approx(58.67), 0.04)
-    assert (i3.numerador, i3.denominador, i3.desconto) == (39, 42, 0.01)
+    assert (i1.numerador, i1.denominador, i1.resultado, i1.desconto) == (134, 4, pytest.approx(33.5), 0.04)
+    assert (i3.numerador, i3.denominador, i3.desconto) == (27, 28, 0.01)
     assert i2.desconto == i4.desconto == 0.0
     assert (imr.percentual, imr.desconto, imr.a_pagar) == (pytest.approx(0.05), pytest.approx(1471.21),
                                                            pytest.approx(27953.03))

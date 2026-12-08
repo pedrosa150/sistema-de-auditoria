@@ -252,13 +252,14 @@ def test_totais_do_mes(resultado):
 
 def test_imr(resultado):
     """Planilha: IMR 1% (tempo médio 18,72 dias; itens 650/779 = 83,44% → 1%).
-    Sistema: o mesmo tempo médio; itens 657/796 = 82,54% → 1%. A diferença na contagem vem de os auditores tirarem da
-    conta os pacientes sem prontuário (e o que não compareceu à pós); o sistema conta todos (decisão de 13/11/2026)."""
+    Sistema: os 5 pacientes com glosa total saem dos 4 indicadores (Pedro, 08/12/2026): tempo médio 2209/121 = 18,26
+    dias; itens 645/761 = 84,76% → 1%. A diferença com a planilha vem de os auditores também tirarem da conta o que
+    não compareceu à pós."""
     imr = servico.calcular_imr(resultado["conn"], resultado["cid"], resultado["p"], resultado["linhas"])
     i1, i2, i3, i4 = imr.indicadores
-    assert (i1.resultado, i1.desconto) == (pytest.approx(18.72), 0.0)
-    assert (i3.numerador, i3.denominador, i3.resultado, i3.desconto) == (657, 796, pytest.approx(82.54), 0.01)
-    assert (i4.numerador, i2.desconto, i4.desconto) == (1, 0.0, 0.0)       # 1 complicação (PCR na SRPA) em 126
+    assert (i1.numerador, i1.denominador, i1.resultado, i1.desconto) == (2209, 121, pytest.approx(18.26), 0.0)
+    assert (i3.numerador, i3.denominador, i3.resultado, i3.desconto) == (645, 761, pytest.approx(84.76), 0.01)
+    assert (i4.numerador, i4.denominador, i2.desconto, i4.desconto) == (1, 121, 0.0, 0.0)   # 1 complicação (PCR na SRPA)
     assert (imr.percentual, imr.desconto) == (pytest.approx(0.01), pytest.approx(7967.40))
 
 

@@ -359,6 +359,11 @@ Pendências de negócio do plano de correção (não implementadas até haver re
     da Ginecologia, com justificativa obrigatória).
 21. ~~IMR 1~~ **Resolvida (26/11/2026):** data da cirurgia = descrição cirúrgica → admissão; sem as duas, o paciente
     fica fora da média; negativos contam 0. A coluna I da saída 1 faz a mesma conta e a média do rodapé é a do IMR 1.
+    **IMR sem os pacientes de glosa total (Pedro, 08/12/2026):** paciente com glosa total **decidida** sai dos 4
+    indicadores (`servico.calcular_imr`); a memória de cálculo diz quantos saíram. Substitui a decisão de 13/11/2026
+    (todos entravam). A saída 1 não muda: as linhas e o rodapé continuam com todos os pacientes; só o IMR, o desconto
+    e a aba "Memória IMR" seguem a regra nova. Gabaritos que mudam de desconto: SM Vascular Julho/26 1% → 5% (tempo
+    médio 30,19 dias) e Lago Sul CG 2% → 1% (itens 80,04%).
 22. ~~Datas~~ **Resolvida (26/11/2026):** R02, R03 (idade), R13, R14, R15 e IMR 1 usam a mesma data da cirurgia
     (`regras.data_da_cirurgia`). Nos prazos, sem descrição nem admissão, conta da autorização do SISREG (16/11) e o
     texto diz isso; quando o auditor lança a admissão ou a data da descrição, o paciente entra no IMR 1 e o prazo

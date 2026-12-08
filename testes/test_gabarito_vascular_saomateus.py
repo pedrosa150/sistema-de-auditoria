@@ -286,17 +286,25 @@ def test_totais_do_mes(resultado):
 
 
 def test_imr_pelas_regras_do_contrato(resultado):
-    """IMR 1: média (cirurgia − consulta pré) ≤ 30 dias, sem desconto nos dois meses. IMR 3: itens feitos ÷ 7 por
-    paciente, todos entram; de 85% a 99% → 1% (julho: a planilha também deu 1%; agosto: a planilha deu 4%)."""
+    """Os pacientes com glosa total saem dos 4 indicadores (Pedro, 08/12/2026). IMR 1: média (cirurgia − consulta
+    pré) ≤ 30 dias. IMR 3: itens feitos ÷ 7 por paciente; de 85% a 99% → 1%.
+    Julho: sem os 4 de glosa total (documento ilegível), a média vai a 30,19 dias → 4% no IMR 1; total 5% (a planilha
+    deu 1%, com todos os pacientes; Pedro confirmou os 5%). Agosto: sem glosa total, 23,75 dias e 108/112 → 1%."""
     imr = servico.calcular_imr(resultado["conn"], resultado["cid"], resultado["p"], resultado["linhas"])
     i1, _, i3, _ = imr.indicadores
-    n = len(resultado["linhas"])
-    dias = [(a["admissao"] - a["pre"]).days for a in resultado["analise"]]
-    assert i1.denominador == n and i1.resultado == pytest.approx(round(sum(dias) / n, 2)) and i1.resultado <= 30
-    feitos = sum(resultado["itens"].values())
+    fica = [resultado["da_analise"](l) for l in resultado["linhas"] if not l.resultado.glosa_total]
+    n = len(fica)
+    dias = [(a["admissao"] - a["pre"]).days for a in fica]
+    assert i1.denominador == n and i1.resultado == pytest.approx(round(sum(dias) / n, 2))
+    feitos = sum(resultado["itens"][a["ordem"]] for a in fica)
     assert (i3.numerador, i3.denominador) == (feitos, 7 * n)
     assert 0.85 <= feitos / (7 * n) < 1 and i3.desconto == pytest.approx(0.01)
-    if resultado["aba"] == "Agosto2026":
+    if resultado["aba"] == "Julho2026":
+        assert (n, i1.resultado, i1.desconto) == (37, pytest.approx(30.19), 0.04)
+        assert (feitos, 7 * n) == (234, 259)
+        assert (imr.percentual, imr.desconto) == (pytest.approx(0.05), pytest.approx(5913.68))
+    else:
+        assert (n, i1.resultado, i1.desconto) == (16, pytest.approx(23.75), 0.0)
         assert (feitos, 7 * n) == (108, 112)
 
 

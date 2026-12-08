@@ -603,7 +603,15 @@ def calcular_imr(conn, comp_id: int, p: Parametros, linhas_: list[LinhaAnalise] 
     linhas_ = linhas_ if linhas_ is not None else analise(conn, comp_id, p)
     comp = competencia(conn, comp_id)
     aprovado = round(sum(l.resultado.aprovado for l in linhas_), 2)
-    return imr_mod.calcular([l.caso for l in linhas_], aprovado, int(comp["reclamacoes_ouvidoria"] or 0), p)
+    return _imr(linhas_, aprovado, int(comp["reclamacoes_ouvidoria"] or 0), p)
+
+
+def _imr(linhas_: list[LinhaAnalise], aprovado: float, reclamacoes: int, p: Parametros):
+    """Paciente com glosa total decidida não entra em nenhum dos 4 indicadores (Pedro, 08/12/2026). Glosa total só
+    proposta, ainda sem decisão, não tira o paciente. O desconto continua sobre o aprovado de todos (o de quem tem
+    glosa total já é zero)."""
+    casos = [l.caso for l in linhas_ if not l.resultado.glosa_total]
+    return imr_mod.calcular(casos, aprovado, reclamacoes, p, fora=len(linhas_) - len(casos))
 
 
 def lista_competencias(conn, p: Parametros) -> list[dict]:
@@ -611,7 +619,7 @@ def lista_competencias(conn, p: Parametros) -> list[dict]:
     for c in linhas(conn, "SELECT * FROM competencia ORDER BY ano DESC, mes DESC, id DESC"):
         ls = analise(conn, c["id"], p)
         t = totais(ls)
-        imr = imr_mod.calcular([l.caso for l in ls], t.aprovado, int(c["reclamacoes_ouvidoria"] or 0), p) if ls else None
+        imr = _imr(ls, t.aprovado, int(c["reclamacoes_ouvidoria"] or 0), p) if ls else None
         out.append({**c, "pacientes": t.n, "cobrado": t.cobrado, "glosa": t.glosado,
                     "a_pagar": imr.a_pagar if imr else 0.0})
     return out
