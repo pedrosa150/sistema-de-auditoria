@@ -131,6 +131,10 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
         linhas.append(frase_encaminhou(caso, p))
         linhas.extend(linhas_documentos_gerais(caso, p))
         linhas.extend(linhas_itens_nao_cobrados(caso, p))
+    if (o_que_houve := intercorrencia(caso)):
+        linhas.append(f.get("intercorrencia_nao_comunicada",
+                            "Intercorrência grave não comunicada à fiscalização: {descricao}.").format(
+            descricao=o_que_houve.rstrip(". ")))
 
     if not total:
         # Itens sem comprovação (R05) agrupados numa frase só, como na Agosto/26.
@@ -197,6 +201,16 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
                 linhas.append(frase)
 
     return "\n".join(linhas)
+
+
+# Intercorrência grave não comunicada à fiscalização (relatório, item 4; Pedro, 08/12/2026): o auditor marca na tela
+# do paciente e escreve o que houve. Fica no JSON de correções do atendimento, como o lado operado.
+CHAVE_INTERCORRENCIA = "intercorrencia_nao_comunicada"
+
+
+def intercorrencia(caso: Caso) -> str:
+    """O que houve na intercorrência grave não comunicada ('' = o auditor não marcou)."""
+    return str(caso.at.get(CHAVE_INTERCORRENCIA) or "").strip()
 
 
 def _genero(p: Parametros, doc_id: str) -> tuple[str, str]:

@@ -9,6 +9,11 @@ contrato:
   prefixo_arquivos: SaoMateus-CirurgiaGeral     # nome dos arquivos de saída: SaoMateus-CirurgiaGeral_07-2026_analise.xlsx
   especialidade: CIRURGIA GERAL
   linha_edital: "Edital de Credenciamento nº 08/2025 - Contrato Nº 055157/2025"
+  # cláusulas citadas no item 4 do relatório, "Ausência de comunicação de intercorrência grave à fiscalização"
+  # (Pedro, 08/12/2026)
+  citacao_intercorrencia:
+    - "11.1.25. Comunicar ao Fiscal do contrato, no prazo de 24 (vinte e quatro) horas, qualquer ocorrência anormal ou acidente que se verifique no local dos serviços."
+    - "11.2.20. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e de notificação obrigatória da SES/DF."
   # cl. 5.1: 4 lotes R$ 7.471.050,00 + contingência de 10% R$ 747.105,00. No contrato, a linha dos lotes está
   # rotulada "Valor estimado para pagamento de OPME's" (erro de redação: é a soma dos 4 lotes).
   valor_total_cl_5_1: 8218155.00

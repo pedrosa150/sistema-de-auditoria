@@ -9,6 +9,10 @@ contrato:
   prefixo_arquivos: HUEB-Ginecologia   # nome dos arquivos de saída: HUEB-Ginecologia_10-2026_analise.xlsx
   especialidade: CIRURGIA GINECOLÓGICA
   linha_edital: "Edital de Credenciamento nº 05/2026 - Contrato Nº 058167/2026"
+  # cláusulas citadas no item 4 do relatório, "Ausência de comunicação de intercorrência grave à fiscalização"
+  # (Pedro, 08/12/2026); este contrato não tem a cláusula das 24 horas
+  citacao_intercorrencia:
+    - "11.2.26. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e de notificação obrigatória da SES/DF."
   # cl. 5.1: pacotes R$ 6.693.746,63 + 10% de contingência R$ 669.374,66
   valor_total_cl_5_1: 7363121.29
 

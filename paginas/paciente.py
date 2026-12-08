@@ -291,6 +291,19 @@ with st.container(border=True, key="gxc_paciente"):
                             key=k("compl", at_id), help="Entra no IMR 4")
         obito = c2.checkbox("Houve óbito", value=bool(at["houve_obito"]), key=k("obito", at_id),
                             help="Passa a exigir a declaração de óbito")
+        # Intercorrência grave não comunicada à fiscalização (Pedro, 08/12/2026): entra no item 4 do relatório e o
+        # texto do auditor vira linha da observação. Fica no JSON de correções, como o lado operado.
+        interc_atual = corr.get(observacao.CHAVE_INTERCORRENCIA) or ""
+        interc = c1.checkbox("Intercorrência grave não comunicada à fiscalização", value=bool(interc_atual),
+                             key=k("interc", at_id),
+                             help="Entra no item 4 do relatório analítico e o texto abaixo vira linha da observação")
+        interc_txt = ""
+        if interc:
+            interc_txt = st.text_area("O que houve na intercorrência (obrigatório)", interc_atual,
+                                      key=k("interc_txt", at_id), height=80,
+                                      placeholder="Ex.: hemorragia no pós-operatório imediato, com reabordagem cirúrgica")
+            if interc_txt.strip():
+                novos_corr[observacao.CHAVE_INTERCORRENCIA] = interc_txt.strip()
         pendencia = c1.checkbox("Com pendência: aguardando documento (cl. 7.3.7)",
                                 value=at["status"] == "com_pendencia", key=k("pend", at_id))
         if pac.variante_unilateral:
@@ -474,6 +487,9 @@ if (salvar or concluir or concluir_prox) and (sem_just := servico.justificativas
     # "não compareceu" sem o motivo: nada é gravado (revisão v6, 1.5)
     mensagem("<b>Nada foi salvo.</b> Escreva a justificativa do não comparecimento (ou desmarque a caixa):", "erro",
              sem_just)
+    salvar = concluir = concluir_prox = False
+if (salvar or concluir or concluir_prox) and interc and not interc_txt.strip():
+    mensagem("<b>Nada foi salvo.</b> Escreva o que houve na intercorrência grave (ou desmarque a caixa).", "erro")
     salvar = concluir = concluir_prox = False
 if salvar or concluir or concluir_prox:
     chaves_antes = {caso.at.get("chave_sisreg"), caso.at.get("aih_planilha")}

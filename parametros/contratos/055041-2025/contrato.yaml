@@ -7,6 +7,11 @@ contrato:
   prefixo_arquivos: HUEB               # nome dos arquivos de saída: HUEB_07-2026_analise.xlsx
   especialidade: UROLOGIA
   linha_edital: "Edital de Credenciamento nº 07/2025 - Contrato Nº 055041/2025 - Termo Aditivo 2° TA - Prorrogação (vigência 15/08/2027)"
+  # cláusulas citadas no item 4 do relatório, "Ausência de comunicação de intercorrência grave à fiscalização"
+  # (Pedro, 08/12/2026)
+  citacao_intercorrencia:
+    - "11.1.19. Comunicar ao Fiscal do contrato, no prazo de 24 (vinte e quatro) horas, qualquer ocorrência anormal ou acidente que se verifique no local dos serviços."
+    - "11.2.21. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e de notificação obrigatória da SES/DF."
   # Valor total informado na cl. 5.1 segundo o planejamento.
   # ATENÇÃO: Σ qtd anual × valor dos pacotes dá R$ 4.557.697,45; este valor é 10% maior.
   # Ver dúvida 25 no README.

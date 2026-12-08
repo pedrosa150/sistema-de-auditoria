@@ -10,6 +10,11 @@ contrato:
   prefixo_arquivos: LagoSul-Vascular   # nome dos arquivos de saída: LagoSul-Vascular_08-2026_analise.xlsx
   especialidade: CIRURGIA VASCULAR
   linha_edital: "Edital de Credenciamento nº 04/2025 - Contrato Nº 055050/2025"
+  # cláusulas citadas no item 4 do relatório, "Ausência de comunicação de intercorrência grave à fiscalização"
+  # (Pedro, 08/12/2026)
+  citacao_intercorrencia:
+    - "11.1.25. Comunicar ao Fiscal do contrato, no prazo de 24 (vinte e quatro) horas, qualquer ocorrência anormal ou acidente que se verifique no local dos serviços."
+    - "11.2.21. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e de notificação obrigatória da SES/DF."
   # cl. 5.1: pacotes R$ 2.065.686,00 (600 × 3.442,81) + 10% de contingência R$ 206.568,60
   valor_total_cl_5_1: 2272254.60
 
