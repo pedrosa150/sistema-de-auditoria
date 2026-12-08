@@ -35,7 +35,8 @@ def texto(h):
 
 def test_modelo_tem_todos_os_blocos():
     b = relatorio.carregar_modelo()
-    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_aih", "ent_rodape", "ent_nenhum",
+    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_aih", "ent_prazos", "ent_citacao", "ent_rodape",
+                 "ent_nenhum",
                  "paciente", "paciente_glosa", "imr_linha", "imr1_ok", "imr2_ok", "imr3_desconto", "imr4_ok"]:
         assert nome in b
 
@@ -85,6 +86,99 @@ def test_item4_aih_em_quarto_com_motivo_e_remissao():
     assert t.count("Ver item 4.4.") == 2                                     # A.B.C. e D.E.F.
 
 
+CG = ("As consultas previstas são: pré-operatória, pré-anestésica, pós cirurgia **em até 10 dias após o ato cirúrgico** "
+      "e pós-operatória após o resultado do histopatológico **em até 30 dias após o ato cirúrgico**.")
+ENC = "Agendar a primeira consulta médica especializada, respeitando o prazo **máximo de 15 dias após o encaminhamento**."
+
+
+def test_item4_prazos_assistenciais_como_no_sei():
+    """Descumprimento dos prazos assistenciais (SEI 221940969, Lago Sul CG 09/2026; Pedro, 08/12/2026): uma lista por
+    prazo, o trecho do contrato com o grifo, a NOTIFICADA e sem repercussão financeira; o item 5 remete aos dois itens."""
+    ent = [("ent_apac", [("Pacientes com APAC ausente", ["nº 3 – D.E.F.", "nº 12 – A.B.C."])]),
+           ("ent_prazos", [("Primeira consulta pós-operatória realizada fora do prazo contratual de 10 dias",
+                            ["nº 3 – D.E.F.", "nº 12 – A.B.C."]),
+                           ("Segunda consulta pós-operatória realizada fora do prazo contratual de 30 dias",
+                            ["nº 3 – D.E.F."]),
+                           ("Primeira consulta após autorização do SISREG realizada fora do prazo contratual de 15 dias",
+                            [])],
+            {"citacoes": [CG]})]
+    h = relatorio.gerar_html(dados(entendimentos=ent))
+    t = texto(h)
+    assert "{{" not in h
+    assert "4.2 Descumprimento dos prazos assistenciais:" in t
+    assert ("Primeira consulta pós-operatória realizada fora do prazo contratual de 10 dias: nº 3 – D.E.F.; "
+            "nº 12 – A.B.C.") in t
+    assert "Segunda consulta pós-operatória realizada fora do prazo contratual de 30 dias: nº 3 – D.E.F." in t
+    assert "autorização do SISREG realizada fora" not in t                    # lista vazia não aparece
+    assert "O contrato estabelece (grifo nosso):" in t
+    assert ('<p class="I15_Citacao">As consultas previstas são: pré-operatória, pré-anestésica, pós cirurgia '
+            '<strong>em até 10 dias após o ato cirúrgico</strong>') in h
+    assert "NOTIFICADA" in t and "#e74c3c" in h
+    assert t.count("Repercussão financeira nesta competência: Não.") == 2      # APAC e prazos
+    assert t.count("Ver itens 4.1 e 4.2.") == 2
+
+
+def test_item4_prazos_sem_trecho_cadastrado_sai_em_amarelo():
+    ent = [("ent_prazos", [("Consulta pós-operatória realizada fora do prazo contratual de 30 dias", ["nº 3 – D.E.F."])],
+            {"citacoes": [""]})]
+    h = relatorio.gerar_html(dados(entendimentos=ent))
+    assert "[trecho do contrato sobre o prazo]" in h and "4.1 Descumprimento" in texto(h)
+    assert "Ver item 4.1." in texto(h)
+
+
+def _alertas_de_prazo(conn, cid):
+    """{rótulo do paciente: [(regra, detalhe, apontamento)]} dos alertas R13 e R15, como o montar enxerga."""
+    out = {}
+    for at in servico.atendimentos(conn, cid):
+        for r in servico.apontamentos(conn, at["id"]):
+            a = servico._ap_de_linha(r)
+            if a.efeito == "alerta" and a.regra in ("R13", "R15"):
+                out.setdefault(at["id"], []).append((a.regra, a.detalhe, r))
+    return out
+
+
+def test_montar_prazos_so_pos_e_sisreg_nao_glosados(comp):  # noqa: F811
+    conn, cid = comp
+    conferir_tudo(conn, cid)
+    from datetime import date, timedelta
+    ats = servico.atendimentos(conn, cid)
+    vas = next(a for a in ats if a["pacote_id"] == 3 and a["data_admissao"])     # vasectomia: pós até 15 dias
+    servico.salvar_atendimento(conn, vas["id"], {"data_consulta_pos_1": str(
+        date.fromisoformat(str(vas["data_admissao"])[:10]) + timedelta(days=40))})
+    outro = next(a for a in ats if a["id"] != vas["id"] and a["data_consulta_pre"])
+    servico.salvar_atendimento(conn, outro["id"], {"data_autorizacao": str(
+        date.fromisoformat(str(outro["data_consulta_pre"])[:10]) - timedelta(days=30))})
+    servico.validar_competencia(conn, cid, P, HOJE)
+    alertas = _alertas_de_prazo(conn, cid)
+    pos = {i for i, v in alertas.items() if any(r == "R13" for r, _, _ in v)}
+    enc = {i for i, v in alertas.items() if any(r == "R15" and d == "enc" for r, d, _ in v)}
+    so_outros = {i for i, v in alertas.items() if all(r == "R15" and d != "enc" for r, d, _ in v)}
+    assert vas["id"] in pos and outro["id"] in enc and so_outros   # os três casos
+
+    rot = {at["id"]: relatorio.rotulo_paciente(at["ordem"] if at["ordem"] is not None else at["id"],
+                                               relatorio.iniciais(at["nome"]))
+           for at in servico.atendimentos(conn, cid)}
+    d = relatorio.montar(conn, cid, P)
+    bloco = next(e for e in d.entendimentos if e[0] == "ent_prazos")
+    listas = dict(bloco[1])
+    lim_pos = P.pacotes[3].prazos_consulta_pos[0]["dias"]
+    r_pos = f"Consulta pós-operatória realizada fora do prazo contratual de {lim_pos} dias"
+    r_enc = "Primeira consulta após autorização do SISREG realizada fora do prazo contratual de 15 dias"
+    assert list(listas) == [r_pos, r_enc]
+    assert set(listas[r_pos]) == {rot[i] for i in pos}
+    assert set(listas[r_enc]) == {rot[i] for i in enc}
+    assert not {rot[i] for i in so_outros - pos - enc} & set(listas[r_pos] + listas[r_enc])   # cirurgia/exames: não
+    assert bloco[2]["citacoes"] == [P.pacotes[3].prazos_consulta_pos[0]["citacao_prazo"],
+                                    P.prazos["citacao_encaminhamento"]]
+
+    # alerta glosado pelo auditor sai do 4.x (já aparece como glosa)
+    alvo = sorted(enc)[0]
+    ap = next(r for rg, dt, r in alertas[alvo] if rg == "R15" and dt == "enc")
+    servico.decidir(conn, alvo, ap, "glosar", 0.0, justificativa="teste", p=P)
+    listas2 = dict(next(e for e in relatorio.montar(conn, cid, P).entendimentos if e[0] == "ent_prazos")[1])
+    assert rot[alvo] not in listas2.get(r_enc, [])
+
+
 def test_montar_lista_aih_ausente_e_inconsistente(comp):  # noqa: F811
     conn, cid = comp
     conferir_tudo(conn, cid)
@@ -94,7 +188,7 @@ def test_montar_lista_aih_ausente_e_inconsistente(comp):  # noqa: F811
                                                            "motivo_irregularidade": "não contempla o espermograma"}})
     servico.validar_competencia(conn, cid, P, HOJE)
     d = relatorio.montar(conn, cid, P)
-    aih = dict(d.entendimentos)["ent_aih"]
+    aih = {e[0]: e[1] for e in d.entendimentos}["ent_aih"]
     assert len(aih[0][1]) == 1 and aih[1][1][0].endswith("(não contempla o espermograma)")
     t = servico.totais(servico.analise(conn, cid, P))
     r23 = [a for at in ats for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R23"]

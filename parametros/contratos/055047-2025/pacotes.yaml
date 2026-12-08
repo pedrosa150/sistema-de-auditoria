@@ -16,7 +16,9 @@ pacotes:
     clausula_internacao: "-"
     tem_oci: true
     # R13: consulta pós até 30 dias após a cirurgia — só alerta (cliente, 13/11/2026)
-    prazo_consulta_pos: {documento: consulta_pos_1, dias: 30, clausula: cl. 4.3.3.3 f e 4.3.4.1.8}
+    prazo_consulta_pos: {documento: consulta_pos_1, dias: 30, clausula: cl. 4.3.3.3 f e 4.3.4.1.8,
+                         # trecho citado no item 4 do relatório (prazos assistenciais), cl. 4.3.4.1.8
+                         citacao_prazo: "A contratada deverá realizar a consulta pré-operatória, pré-anestésica, o risco cirúrgico, os exames específicos do pacote, a cirurgia, e a consulta pós-operatória **em até 30 dias após a cirurgia**."}
     # R26/R28: unilateral vale o pacote unilateral (procedimento pelo SIGTAP, R$ 692,19; os demais itens iguais).
     # Glosa = pacote bilateral − pacote unilateral = 2.781,59 − 692,19 = 2.089,40 (cliente, 13/11/2026).
     variante_unilateral:

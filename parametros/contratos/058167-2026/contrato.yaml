@@ -15,6 +15,8 @@ contrato:
 prazos:
   autorizacao_validade_dias: 90        # R02: o contrato não tem a cláusula; mantida como alerta (Pedro, 24/11/2026)
   encaminhamento_consulta_dias: 15     # R15: 1ª consulta até 15 dias corridos do encaminhamento (cl. 4.5.27.2.1)
+  # trecho citado no item 4 do relatório (prazos assistenciais), cl. 4.5.27.2.1
+  citacao_encaminhamento: "Agendamento e Primeira Consulta: Agendar e realizar a primeira consulta médica especializada em ginecologia no prazo **máximo de 15 (quinze) dias corridos após o encaminhamento** pela Central de Regulação."
   # R15: cirurgia até 15 DIAS ÚTEIS contados da conclusão do pré-operatório = liberação do risco cirúrgico
   # (cl. 4.5.27.2.4). Dias úteis: parametros/feriados.yaml ("todos os feriados", Pedro, 24/11/2026).
   consulta_cirurgia_dias: 15

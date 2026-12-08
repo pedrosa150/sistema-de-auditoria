@@ -296,6 +296,13 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   `observacao` no `documentos.yaml` dos 10 contratos). Vai para a observação ("- Espelho da AIH: não recebido.") e
   para o item 4 do relatório analítico (bloco "Ausência ou inconsistência da AIH", com o motivo do auditor).
   `VERSAO_REGRAS` = 12. Nenhum gabarito mudou: em nenhum mês auditado a AIH era o único motivo de glosa total.
+- **Item 4 — Descumprimento dos prazos assistenciais (Pedro, 08/12/2026; modelo do SEI 221940969):** bloco
+  `ent_prazos` do relatório analítico, depois do da AIH. Lista os pacientes com consulta pós fora do prazo (R13; 1ª e
+  2ª pós nos contratos com dois prazos) e com a 1ª consulta fora do prazo da autorização do SISREG (R15 `enc`), só os
+  alertas que o auditor não glosou (o mesmo critério da observação). Cirurgia e exames fora do prazo ficam só no
+  item 5. O trecho citado ("O contrato estabelece (grifo nosso)") vem do contrato da competência: `citacao_prazo` em
+  cada `prazo_consulta_pos` (`pacotes.yaml`) e `citacao_encaminhamento` em `prazos` (`contrato.yaml`), com o grifo
+  entre `**`; textos tirados dos PDFs dos 11 contratos. Sem regra nova: `VERSAO_REGRAS` não muda.
 - **R30 — extra acima do previsto no contrato (Pedro, 26/11/2026; revisão v6, N.1):** extras separados da sobra do
   pacote têm teto (`excedente_como_extra`, `valor_unitario` e `max_qtd`): telas das hérnias do São Mateus Cirurgia
   Geral (R$ 125,00; até 1 ou 2) e TSH/T4 do São Mateus Cabeça e Pescoço (1 × R$ 20,56, cl. 4.7.1.5). Telas além do

@@ -185,7 +185,9 @@ class Dados:
     competencia: dict
     contrato: dict               # campos de CAMPOS_CONTRATO (+ numero, hospital, especialidade)
     pacientes: list[Paciente]
-    entendimentos: list[tuple[str, list[tuple[str, list[str]]]]]   # (bloco, [(rótulo, ["nº 3 – A.B.C.", ...])])
+    # (bloco, [(rótulo, ["nº 3 – A.B.C.", ...])]) e, opcional, um 3º elemento com extras do bloco
+    # (ent_prazos: {"citacoes": [trecho do contrato, ...]})
+    entendimentos: list[tuple]
     imr: object                  # ResultadoIMR
     cobrado: float
     glosado: float
@@ -213,11 +215,19 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
     # item 4
     blocos4 = []
     numero_item4 = {}
-    for i, (bloco, listas) in enumerate(d.entendimentos, start=1):
+    for i, (bloco, listas, *extra) in enumerate(d.entendimentos, start=1):
         numero = f"4.{i}"
         linhas = "".join(preencher(b["ent_lista"], {"rotulo": html.escape(rot), "pacientes": html.escape("; ".join(pacs))})
                          for rot, pacs in listas if pacs)
-        blocos4.append(preencher(b[bloco], {"numero": numero, "listas": linhas}))
+        valores4 = {"numero": numero, "listas": linhas}
+        # prazos assistenciais: trechos do contrato citados ("**...**" = grifo nosso); sem trecho cadastrado, amarelo
+        citacoes = (extra[0] if extra else {}).get("citacoes")
+        if citacoes is not None:
+            valores4["citacao"] = "".join(
+                preencher(b["ent_citacao"], {"texto": re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html.escape(c))
+                                             if c else amarelo("trecho do contrato sobre o prazo")})
+                for c in citacoes)
+        blocos4.append(preencher(b[bloco], valores4))
         for _, pacs in listas:
             for p in pacs:   # "nº 3 – A.B.C. (motivo)" (AIH inconsistente): o item 5 procura pelo rótulo sem o motivo
                 numero_item4.setdefault(p.split(" (", 1)[0], []).append(numero)
@@ -230,9 +240,10 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
     blocos5 = []
     for p in d.pacientes:
         analise = _p(p.analise)
-        ver = sorted(set(numero_item4.get(rotulo_paciente(p.numero, p.iniciais), [])))
-        if ver:
-            analise = (analise + " " if analise else "") + preencher(b["analise_ver_item4"], {"itens": ", ".join(ver)}).strip()
+        ver = sorted(set(numero_item4.get(rotulo_paciente(p.numero, p.iniciais), [])), key=lambda n: int(n.split(".")[1]))
+        if ver:   # "Ver item 4.1." / "Ver itens 4.1 e 4.2."
+            itens = f"item {ver[0]}" if len(ver) == 1 else f"itens {', '.join(ver[:-1])} e {ver[-1]}"
+            analise = (analise + " " if analise else "") + preencher(b["analise_ver_item4"], {"itens": itens}).strip()
         if not analise:
             analise = b["analise_sem_apontamento"].strip()
         glosa = ""
@@ -316,6 +327,40 @@ def padroes_contrato(p: Parametros) -> dict:
             "vigencia_fim": m_vig.group(1) if m_vig else ""}
 
 
+def _prazos_fora(caso, at_id: int, conn, p: Parametros) -> list[tuple[tuple, str, str]]:
+    """Prazos assistenciais descumpridos de um paciente, para o item 4: [(chave de ordem, rótulo, trecho do contrato)].
+    Só a consulta pós (R13) e a 1ª consulta após a autorização do SISREG (R15 enc), e só o alerta que o auditor não
+    glosou (alerta glosado já sai como glosa). Cirurgia e exames fora do prazo ficam só no item 5 (Pedro, 08/12/2026)."""
+    from . import servico
+    from .observacao import _decisao_efetiva
+    decs = servico.decisoes(conn, at_id)
+    out = []
+    for r in servico.apontamentos(conn, at_id):
+        a = servico._ap_de_linha(r)
+        if a.efeito != "alerta" or _decisao_efetiva(a, decs) == "glosar":
+            continue
+        if a.regra == "R13":
+            prazos = caso.pacote.prazos_consulta_pos
+            cfg = (next((c for c in prazos if c["documento"] == a.detalhe), None) if len(prazos) > 1
+                   else (prazos[0] if prazos else None))
+            if cfg is None:
+                continue
+            unidade = "dias úteis" if cfg.get("uteis") else "dias"
+            if len(prazos) == 1:
+                ordem, nome = 0, "Consulta pós-operatória"
+            elif cfg["documento"] == "consulta_pos_2":
+                ordem, nome = 1, "Segunda consulta pós-operatória"
+            else:
+                ordem, nome = 0, "Primeira consulta pós-operatória"
+            rotulo = f"{nome} realizada fora do prazo contratual de {int(cfg['dias'])} {unidade}"
+            out.append(((ordem, rotulo), rotulo, cfg.get("citacao_prazo") or ""))
+        elif a.regra == "R15" and a.detalhe == "enc":
+            rotulo = (f"Primeira consulta após autorização do SISREG realizada fora do prazo contratual de "
+                      f"{p.prazos['encaminhamento_consulta_dias']} dias")
+            out.append(((2, rotulo), rotulo, p.prazos.get("citacao_encaminhamento") or ""))
+    return out
+
+
 def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
     from . import servico   # import local: servico importa muita coisa
 
@@ -330,6 +375,8 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
         "WHERE a.competencia_id=? AND ap.regra='R02'", (comp_id,)).fetchall()}
 
     apac_aus, apac_irr, tcle_aus, tcle_irr, chave, aih_aus, aih_irr = [], [], [], [], [], [], []
+    prazos_listas: dict[tuple, tuple[str, list[str]]] = {}   # (ordem, rótulo) → (rótulo, pacientes)
+    prazos_citacoes: dict[tuple, list[str]] = {}               # trechos do contrato de cada lista
     pacientes = []
     for l in sorted(linhas, key=lambda x: (x.at["ordem"] is None, x.at["ordem"] or 0, x.at["id"])):
         caso = l.caso
@@ -359,6 +406,11 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
         elif st_aih == "irregular":
             motivo_aih = ((caso.docs.get("aih") or {}).get("motivo_irregularidade") or "").strip()
             aih_irr.append(f"{rot} ({motivo_aih})" if motivo_aih else rot)
+        # Prazos assistenciais (SEI 221940969; Pedro, 08/12/2026): consulta pós (R13) e 1ª consulta após a autorização
+        # do SISREG (R15 enc) que o auditor não glosou — o mesmo critério da linha na observação do paciente
+        for chave_lista, rotulo_lista, citacao in _prazos_fora(caso, l.at["id"], conn, p):
+            prazos_listas.setdefault(chave_lista, (rotulo_lista, []))[1].append(rot)
+            prazos_citacoes.setdefault(chave_lista, []).append(citacao)
 
         decs = servico.decisoes(conn, l.at["id"])
         # só decisões vigentes, como no consolidar; nomes próprios do contrato.yaml (revisão v6, 3.5)
@@ -381,6 +433,10 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
     if aih_aus or aih_irr:
         entend.append(("ent_aih", [("Pacientes com AIH ausente", aih_aus),
                                    ("Pacientes com AIH inconsistente", aih_irr)]))
+    if prazos_listas:
+        # um parágrafo por trecho, na ordem das listas e sem repetir (o mesmo trecho vale para a 1ª e a 2ª pós na CG)
+        citacoes = list(dict.fromkeys(c for k in sorted(prazos_listas) for c in prazos_citacoes[k]))
+        entend.append(("ent_prazos", [prazos_listas[k] for k in sorted(prazos_listas)], {"citacoes": citacoes}))
 
     imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
                   for i, cfg in p.imr.items()}
