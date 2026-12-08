@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.08.3 (08/12/2026)
+
+- Relatório analítico: novo tópico no item 4, Ausência de comunicação de intercorrência grave à fiscalização, marcado na tela do paciente.
+
 ## v2026.12.08.2 (08/12/2026)
 
 - IMR: pacientes com glosa total não entram mais no cálculo dos indicadores.
