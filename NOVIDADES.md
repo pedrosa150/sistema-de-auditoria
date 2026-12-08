@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.08 (08/12/2026)
+
+- Relatório analítico: novo tópico no item 4, Descumprimento dos prazos assistenciais, com o trecho do contrato de cada especialidade.
+
 ## v2026.12.07 (07/12/2026)
 
 - "Novo contrato: São Mateus - Vascular (055176/2025). Planilha com SIGTAP só com hífen (040602056-6) passa a ser aceita."
