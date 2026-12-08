@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.08.4 (08/12/2026)
+
+- Lista de novidades: corrigida a repetição da versão anterior.
+
 ## v2026.12.08.3 (08/12/2026)
 
 - Relatório analítico: novo tópico no item 4, Ausência de comunicação de intercorrência grave à fiscalização, marcado na tela do paciente.
