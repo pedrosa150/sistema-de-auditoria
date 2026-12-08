@@ -1,5 +1,6 @@
 """Revisão v3 (13/11/2026), Fase 1: bancos por contrato, usuários fora dos contratos, proteção da R27 e
 testes isolados do banco real. Cada teste foi escrito antes da correção e falhava no código anterior."""
+import re
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -352,3 +353,20 @@ def test_admissao_vazia_usa_a_autorizacao_nas_datas_impossiveis_e_nos_prazos():
     # com a admissão preenchida, vale ela (descrição 08/09 depois da admissão 08/09: nada)
     c = _caso_vascular({"descricao_cirurgica": "2026-09-08"})
     assert not any(a.regra == "R22" for a in aplicar_regras(c, ctx))
+
+
+INTERC_24H = ("Comunicar ao Fiscal do contrato, no prazo de 24 (vinte e quatro) horas, qualquer ocorrência anormal ou "
+              "acidente que se verifique no local dos serviços.")
+INTERC_EVENTOS = ("Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e "
+                  "de notificação obrigatória da SES/DF.")
+
+
+@pytest.mark.parametrize("contrato", sorted(d.name for d in (Path(__file__).resolve().parent.parent / "parametros"
+                                                              / "contratos").iterdir() if d.is_dir()))
+def test_item4_intercorrencia_todo_contrato_tem_as_clausulas(contrato):
+    """Item 4, intercorrência grave não comunicada (Pedro, 08/12/2026): as cláusulas citadas saem do contrato.yaml,
+    com o número de cada contrato (conferido nos PDFs). Só a Ginecologia não tem a das 24 horas."""
+    cl = carregar(contrato).contrato.get("citacao_intercorrencia") or []
+    textos = [c.split(". ", 1)[1] if ". " in c else c for c in cl]
+    assert textos == ([INTERC_EVENTOS] if contrato == "058167-2026" else [INTERC_24H, INTERC_EVENTOS])
+    assert all(re.match(r"^11\.\d\.\d+\. ", c) for c in cl), cl

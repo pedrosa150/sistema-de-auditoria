@@ -9,6 +9,11 @@ contrato:
   prefixo_arquivos: SaoMateus-CabecaPescoco   # nome dos arquivos de saída: SaoMateus-CabecaPescoco_08-2026_analise.xlsx
   especialidade: CIRURGIA DE CABEÇA E PESCOÇO
   linha_edital: "Edital de Credenciamento nº 06/2025 - Contrato Nº 055363/2025"
+  # cláusulas citadas no item 4 do relatório, "Ausência de comunicação de intercorrência grave à fiscalização"
+  # (Pedro, 08/12/2026)
+  citacao_intercorrencia:
+    - "11.1.25. Comunicar ao Fiscal do contrato, no prazo de 24 (vinte e quatro) horas, qualquer ocorrência anormal ou acidente que se verifique no local dos serviços."
+    - "11.3.22. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e de notificação obrigatória da SES/DF."
   # cl. 5.1: total 245 × R$ 7.370,78 (R$ 1.805.841,10) + parcial 110 × R$ 5.322,47 (R$ 585.471,70) + contingência
   # R$ 58.547,17 (o contrato diz "10% sobre o valor total", mas o valor é 10% só do parcial); total como no contrato.
   valor_total_cl_5_1: 2449859.97

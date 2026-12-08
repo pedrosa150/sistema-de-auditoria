@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .calculo import iniciais
+from .observacao import intercorrencia
 from .parametros import Parametros
 
 MODELO = Path(__file__).resolve().parent.parent / "parametros" / "relatorio_base.html"
@@ -220,13 +221,17 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
         linhas = "".join(preencher(b["ent_lista"], {"rotulo": html.escape(rot), "pacientes": html.escape("; ".join(pacs))})
                          for rot, pacs in listas if pacs)
         valores4 = {"numero": numero, "listas": linhas}
-        # prazos assistenciais: trechos do contrato citados ("**...**" = grifo nosso); sem trecho cadastrado, amarelo
-        citacoes = (extra[0] if extra else {}).get("citacoes")
+        # trechos do contrato citados ("**...**" = grifo nosso); sem trecho cadastrado, amarelo
+        extras4 = extra[0] if extra else {}
+        citacoes = extras4.get("citacoes")
         if citacoes is not None:
+            falta = extras4.get("falta_citacao", "trecho do contrato sobre o prazo")
             valores4["citacao"] = "".join(
                 preencher(b["ent_citacao"], {"texto": re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html.escape(c))
-                                             if c else amarelo("trecho do contrato sobre o prazo")})
-                for c in citacoes)
+                                             if c else amarelo(falta)})
+                for c in (citacoes or [""]))
+        if "introducao" in extras4:
+            valores4["introducao"] = html.escape(extras4["introducao"])
         blocos4.append(preencher(b[bloco], valores4))
         for _, pacs in listas:
             for p in pacs:   # "nº 3 – A.B.C. (motivo)" (AIH inconsistente): o item 5 procura pelo rótulo sem o motivo
@@ -361,6 +366,16 @@ def _prazos_fora(caso, at_id: int, conn, p: Parametros) -> list[tuple[tuple, str
     return out
 
 
+def bloco_intercorrencia(pacientes: list[str], p: Parametros) -> tuple:
+    """Item 4, "Ausência de comunicação de intercorrência grave à fiscalização" (Pedro, 08/12/2026): os pacientes que o
+    auditor marcou e as cláusulas do contrato.yaml (citacao_intercorrencia). A Ginecologia só tem uma: singular."""
+    clausulas = list(p.contrato.get("citacao_intercorrencia") or [])
+    return ("ent_intercorrencia", [("Paciente" if len(pacientes) == 1 else "Pacientes", pacientes)], {
+        "citacoes": clausulas, "falta_citacao": "cláusulas do contrato sobre comunicar intercorrências",
+        "introducao": ("Ressalta-se a cláusula contratual que estabelece essa obrigatoriedade:" if len(clausulas) == 1
+                       else "Ressaltam-se as cláusulas contratuais que estabelecem essa obrigatoriedade:")})
+
+
 def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
     from . import servico   # import local: servico importa muita coisa
 
@@ -377,6 +392,7 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
     apac_aus, apac_irr, tcle_aus, tcle_irr, chave, aih_aus, aih_irr = [], [], [], [], [], [], []
     prazos_listas: dict[tuple, tuple[str, list[str]]] = {}   # (ordem, rótulo) → (rótulo, pacientes)
     prazos_citacoes: dict[tuple, list[str]] = {}               # trechos do contrato de cada lista
+    interc: list[str] = []
     pacientes = []
     for l in sorted(linhas, key=lambda x: (x.at["ordem"] is None, x.at["ordem"] or 0, x.at["id"])):
         caso = l.caso
@@ -411,6 +427,9 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
         for chave_lista, rotulo_lista, citacao in _prazos_fora(caso, l.at["id"], conn, p):
             prazos_listas.setdefault(chave_lista, (rotulo_lista, []))[1].append(rot)
             prazos_citacoes.setdefault(chave_lista, []).append(citacao)
+        # Intercorrência grave não comunicada à fiscalização: marcada pelo auditor (Pedro, 08/12/2026)
+        if intercorrencia(caso):
+            interc.append(rot)
 
         decs = servico.decisoes(conn, l.at["id"])
         # só decisões vigentes, como no consolidar; nomes próprios do contrato.yaml (revisão v6, 3.5)
@@ -437,6 +456,8 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
         # um parágrafo por trecho, na ordem das listas e sem repetir (o mesmo trecho vale para a 1ª e a 2ª pós na CG)
         citacoes = list(dict.fromkeys(c for k in sorted(prazos_listas) for c in prazos_citacoes[k]))
         entend.append(("ent_prazos", [prazos_listas[k] for k in sorted(prazos_listas)], {"citacoes": citacoes}))
+    if interc:
+        entend.append(bloco_intercorrencia(interc, p))
 
     imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
                   for i, cfg in p.imr.items()}

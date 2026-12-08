@@ -303,6 +303,13 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   item 5. O trecho citado ("O contrato estabelece (grifo nosso)") vem do contrato da competência: `citacao_prazo` em
   cada `prazo_consulta_pos` (`pacotes.yaml`) e `citacao_encaminhamento` em `prazos` (`contrato.yaml`), com o grifo
   entre `**`; textos tirados dos PDFs dos 11 contratos. Sem regra nova: `VERSAO_REGRAS` não muda.
+- **Item 4 — Ausência de comunicação de intercorrência grave à fiscalização (Pedro, 08/12/2026):** bloco
+  `ent_intercorrencia`, depois do dos prazos. O auditor marca, na tela do paciente, "Intercorrência grave não
+  comunicada à fiscalização" e é obrigado a escrever o que houve; o texto fica no JSON de correções
+  (`intercorrencia_nao_comunicada`, sem mudar o banco) e vira linha da observação ("Intercorrência grave não
+  comunicada à fiscalização: …"). As cláusulas citadas vêm de `citacao_intercorrencia` no `contrato.yaml`: mesmo
+  texto em todos, número de cada contrato (11.1.25/11.1.19 e 11.2.20/11.2.21/11.3.22/11.2.26); a Ginecologia não
+  tem a cláusula das 24 horas e sai no singular. Sem regra nova, sem glosa e sem efeito no IMR.
 - **R30 — extra acima do previsto no contrato (Pedro, 26/11/2026; revisão v6, N.1):** extras separados da sobra do
   pacote têm teto (`excedente_como_extra`, `valor_unitario` e `max_qtd`): telas das hérnias do São Mateus Cirurgia
   Geral (R$ 125,00; até 1 ou 2) e TSH/T4 do São Mateus Cabeça e Pescoço (1 × R$ 20,56, cl. 4.7.1.5). Telas além do

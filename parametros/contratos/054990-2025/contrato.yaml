@@ -10,6 +10,11 @@ contrato:
   especialidade: CIRURGIA DE CABEÇA E PESCOÇO
   # vigência do 1º Termo Aditivo como os auditores escrevem no cabeçalho da análise
   linha_edital: "Edital de Credenciamento nº 06/2025 - Contrato Nº 054990/2025 - 1º Termo Aditivo (vigência 07/08/2027)"
+  # cláusulas citadas no item 4 do relatório, "Ausência de comunicação de intercorrência grave à fiscalização"
+  # (Pedro, 08/12/2026)
+  citacao_intercorrencia:
+    - "11.1.25. Comunicar ao Fiscal do contrato, no prazo de 24 (vinte e quatro) horas, qualquer ocorrência anormal ou acidente que se verifique no local dos serviços."
+    - "11.3.22. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e de notificação obrigatória da SES/DF."
   # cl. 5.1: 150 pacotes × R$ 7.370,00 (sem contingência neste contrato)
   valor_total_cl_5_1: 1105500.00
 

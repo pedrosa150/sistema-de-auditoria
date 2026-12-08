@@ -35,7 +35,8 @@ def texto(h):
 
 def test_modelo_tem_todos_os_blocos():
     b = relatorio.carregar_modelo()
-    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_aih", "ent_prazos", "ent_citacao", "ent_rodape",
+    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_aih", "ent_prazos",
+                 "ent_intercorrencia", "ent_citacao", "ent_rodape",
                  "ent_nenhum",
                  "paciente", "paciente_glosa", "imr_linha", "imr1_ok", "imr2_ok", "imr3_desconto", "imr4_ok"]:
         assert nome in b
@@ -194,6 +195,81 @@ def test_montar_lista_aih_ausente_e_inconsistente(comp):  # noqa: F811
     r23 = [a for at in ats for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R23"]
     assert len(r23) == 2 and {a["efeito"] for a in r23} == {"observacao"}      # sem glosa total por AIH
     assert t.n == 83
+
+
+CL_24H = ("11.1.25. Comunicar ao Fiscal do contrato, no prazo de 24 (vinte e quatro) horas, qualquer ocorrência anormal "
+          "ou acidente que se verifique no local dos serviços.")
+CL_EVENTOS = ("11.2.20. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do "
+              "paciente e de notificação obrigatória da SES/DF.")
+
+
+def test_item4_intercorrencia_como_no_exemplo():
+    """Ausência de comunicação de intercorrência grave (modelo do Pedro, 4.6 da CG; 08/12/2026): paciente marcado, as
+    duas cláusulas citadas, a NOTIFICADA e a repercussão "Não, exclusivamente…"; o item 5 remete aos dois itens."""
+    p_cg = type("P", (), {"contrato": {"citacao_intercorrencia": [CL_24H, CL_EVENTOS]}})()
+    ent = [("ent_apac", [("Pacientes com APAC ausente", ["nº 3 – D.E.F."])]),
+           relatorio.bloco_intercorrencia(["nº 3 – D.E.F."], p_cg)]
+    h = relatorio.gerar_html(dados(entendimentos=ent))
+    t = texto(h)
+    assert "{{" not in h and "background-color:#ffff00;\">[cláusulas" not in h
+    assert "4.2 Ausência de comunicação de intercorrência grave à fiscalização" in t
+    assert "Paciente: nº 3 – D.E.F." in t
+    assert "identificou a ocorrência de intercorrência(s) grave(s)" in t
+    assert "Ressaltam-se as cláusulas contratuais que estabelecem essa obrigatoriedade:" in t
+    assert f'<p class="I15_Citacao">{CL_24H}</p>' in h and f'<p class="I15_Citacao">{CL_EVENTOS}</p>' in h
+    assert ("fica a Contratada NOTIFICADA a apresentar comprovação da comunicação da(s) intercorrência(s) à "
+            "fiscalização") in t
+    assert "será registrada como inconformidade contratual" in t
+    assert ("Repercussão financeira nesta competência: Não, exclusivamente em razão da ausência de comunicação à "
+            "fiscalização") in t
+    assert t.count("Ver itens 4.1 e 4.2.") == 1
+
+
+def test_item4_intercorrencia_singular_na_ginecologia_e_amarelo_sem_clausula():
+    from nucleo.parametros import carregar
+    gine = relatorio.bloco_intercorrencia(["nº 1 – A.B.", "nº 2 – C.D."], carregar("058167-2026"))
+    assert gine[1][0][0] == "Pacientes" and len(gine[2]["citacoes"]) == 1
+    assert gine[2]["citacoes"][0].startswith("11.2.26. Notificar eventos adversos")
+    t = texto(relatorio.gerar_html(dados(entendimentos=[gine])))
+    assert "Ressalta-se a cláusula contratual que estabelece essa obrigatoriedade:" in t
+    sem = relatorio.bloco_intercorrencia(["nº 1 – A.B."], type("P", (), {"contrato": {}})())
+    h = relatorio.gerar_html(dados(entendimentos=[sem]))
+    assert "[cláusulas do contrato sobre comunicar intercorrências]" in h and "{{" not in h
+
+
+def test_montar_intercorrencia_marcada_pelo_auditor(comp):  # noqa: F811
+    """O auditor marca e escreve o que houve: o paciente entra no 4.x, a observação ganha a linha e o item 5 remete."""
+    import json
+
+    from nucleo.observacao import CHAVE_INTERCORRENCIA
+    conn, cid = comp
+    conferir_tudo(conn, cid)
+    servico.validar_competencia(conn, cid, P, HOJE)
+    assert "ent_intercorrencia" not in {e[0] for e in relatorio.montar(conn, cid, P).entendimentos}   # ninguém marcado
+
+    at = servico.atendimentos(conn, cid)[4]
+    servico.salvar_atendimento(conn, at["id"], {"correcoes": json.dumps(
+        {CHAVE_INTERCORRENCIA: "Hemorragia no pós-operatório imediato, com reabordagem cirúrgica."})})
+    servico.validar_competencia(conn, cid, P, HOJE)
+    rot = relatorio.rotulo_paciente(at["ordem"] if at["ordem"] is not None else at["id"], relatorio.iniciais(at["nome"]))
+    d = relatorio.montar(conn, cid, P)
+    bloco = next(e for e in d.entendimentos if e[0] == "ent_intercorrencia")
+    assert bloco[1] == [("Paciente", [rot])]
+    assert bloco[2]["citacoes"] == P.contrato["citacao_intercorrencia"]
+    assert [e[0] for e in d.entendimentos][-1] == "ent_intercorrencia"            # depois dos prazos
+    linha = ("Intercorrência grave não comunicada à fiscalização: Hemorragia no pós-operatório imediato, com "
+             "reabordagem cirúrgica.")
+    marcado = next(a for a in servico.atendimentos(conn, cid) if a["id"] == at["id"])
+    assert linha in marcado["observacao_rascunho"].splitlines()
+    numero = f"4.{len(d.entendimentos)}"
+    t = texto(relatorio.gerar_html(d))
+    assert linha in t and (f"Ver item {numero}." in t or f"e {numero}." in t)
+    # só ele tem a linha; desmarcado, some
+    outros = [a for a in servico.atendimentos(conn, cid) if a["id"] != at["id"]]
+    assert not any("Intercorrência grave" in (a["observacao_rascunho"] or "") for a in outros)
+    servico.salvar_atendimento(conn, at["id"], {"correcoes": "{}"})
+    servico.validar_competencia(conn, cid, P, HOJE)
+    assert "ent_intercorrencia" not in {e[0] for e in relatorio.montar(conn, cid, P).entendimentos}
 
 
 def test_imr_e_consolidacao():
