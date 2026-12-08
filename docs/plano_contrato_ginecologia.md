@@ -135,8 +135,8 @@ sistema já tem.
 | 3 **Consultas pós-operatórias realizadas** | 100% | acima de 79% e abaixo de 100% → 1%; 79% ou menos → 2% (como no HUEB; Pedro, 24/11/2026) | consultas pós realizadas ÷ (2 × pacientes) × 100; não comparecimento ou recusa **justificados e comprovados** saem da conta (Pedro, 24/11/2026) |
 | 4 Complicações e infecções | ≤ 10% | 5% | igual ao HUEB (pacientes com complicação ÷ pacientes) |
 
-Todos os pacientes entram no IMR, inclusive os com glosa total (decisão do cliente para o vascular, 13/11/2026; vale
-aqui também, salvo orientação em contrário).
+Os pacientes com glosa total saem dos 4 indicadores do IMR (Pedro, 08/12/2026, para todos os contratos; substitui a
+decisão de 13/11/2026, em que todos entravam).
 
 ---
 

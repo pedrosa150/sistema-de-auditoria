@@ -78,6 +78,39 @@ def test_fluxo_completo(comp):
     openpyxl.load_workbook(io.BytesIO(xlsx2))
 
 
+def test_imr_sem_os_pacientes_de_glosa_total(comp):
+    """Paciente com glosa total decidida sai dos 4 indicadores do IMR (Pedro, 08/12/2026); a saída 1 não muda."""
+    import dataclasses
+    conn, cid = comp
+    conferir_tudo(conn, cid, faltando="espermograma")
+    servico.validar_competencia(conn, cid, P, HOJE)
+    linhas = servico.analise(conn, cid, P)
+    antes = servico.calcular_imr(conn, cid, P, linhas)
+    assert antes.indicadores[0].denominador == 83 and "glosa total" not in antes.indicadores[0].memoria
+    # glosa total só proposta (sem decisão) não tira ninguém: Resultado.glosa_total vem só das decisões
+    assert not any(l.resultado.glosa_total for l in linhas)
+
+    tira = linhas[:2]
+    linhas2 = [dataclasses.replace(l, resultado=dataclasses.replace(l.resultado, glosa_total=True))
+               if l in tira else l for l in linhas]
+    depois = servico.calcular_imr(conn, cid, P, linhas2)
+    assert [i.denominador for i in depois.indicadores[1:2] + depois.indicadores[3:]] == [81, 81]
+    i1, _, i3, _ = depois.indicadores
+    from nucleo import imr as imr_mod
+    sem = imr_mod.calcular([l.caso for l in linhas[2:]], depois.aprovado, 0, P)
+    assert (i1.numerador, i1.denominador, i3.numerador, i3.denominador) == (
+        sem.indicadores[0].numerador, sem.indicadores[0].denominador,
+        sem.indicadores[2].numerador, sem.indicadores[2].denominador)
+    assert all("(2 pacientes com glosa total fora da conta)" in i.memoria for i in depois.indicadores)
+
+    # saída 1: as linhas e o rodapé continuam com todos os pacientes
+    ws = openpyxl.load_workbook(io.BytesIO(saida_analise.exportar(linhas2, servico.competencia(conn, cid), depois, P,
+                                                                  conn)))["Análise"]
+    assert ws.cell(5 + 83, 9).value == "=IFERROR(AVERAGE(I5:I87),0)"
+    from nucleo.imr import dias_consulta_cirurgia
+    assert (ws.cell(5, 9).value, ws.cell(5, 14).value) == (dias_consulta_cirurgia(linhas[0].caso), linhas[0].previstos)
+
+
 def test_decisao_contraria_exige_justificativa(comp):
     conn, cid = comp
     conferir_tudo(conn, cid, faltando="espermograma")

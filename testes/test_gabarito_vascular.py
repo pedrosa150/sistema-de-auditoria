@@ -8,8 +8,8 @@ Refaz a competência do zero, como o auditor faria no sistema:
 4. valida, decide cada apontamento pelo efeito proposto e compara com a planilha, centavo a centavo:
    glosa e aprovado de cada paciente, e os totais do mês.
 
-O IMR não é comparado: a planilha tirou os pacientes glosados do cálculo, e o cliente confirmou que isso foi
-erro dela (todos entram). O teste confere o IMR calculado pelo sistema com a conta feita à mão.
+IMR: a planilha tirou os 9 pacientes com glosa total do cálculo, e o sistema faz o mesmo (Pedro, 08/12/2026; antes,
+decisão de 13/11/2026, todos entravam). O teste confere o IMR com a conta dos 17 que ficam.
 
 A planilha tem dados de saúde e fica fora do repositório. Aponte o arquivo de análise com a variável
 FISCALIZACAO_GABARITO_VASCULAR. Sem ela, o teste é pulado.
@@ -149,13 +149,13 @@ def test_saidas_do_vascular(resultado):
     assert "055052/2025" in html and "04/2025" in html
 
 
-def test_imr_com_todos_os_pacientes(resultado):
+def test_imr_sem_os_pacientes_de_glosa_total(resultado):
+    """Os 9 pacientes com glosa total saem dos 4 indicadores (Pedro, 08/12/2026), como na planilha: ficam os 17."""
     imr = servico.calcular_imr(resultado["conn"], resultado["cid"], resultado["p"], resultado["linhas"])
-    i1, _, i3, _ = imr.indicadores
-    # IMR 1: os 26 pacientes entram (a planilha usou só os 17 sem glosa total)
-    assert i1.denominador == 26
-    # IMR 3: 7 itens por paciente; faltam 2 Doppler × 5, 1 OCI, 2 Doppler + 1 OCI, e a consulta pós de quem não teve
-    sem_pos = sum(1 for l in resultado["analise"].values() if not l["pos"])
-    assert i3.denominador == 182
-    assert i3.numerador == 182 - 14 - sem_pos
-    assert i3.desconto == pytest.approx(0.01)       # entre 85% e 99,99%
+    i1, i2, i3, i4 = imr.indicadores
+    assert sum(l.resultado.glosa_total for l in resultado["linhas"]) == 9
+    assert i1.denominador == i2.denominador == i4.denominador == 17
+    assert (i1.numerador, i1.resultado, i1.desconto) == (363, pytest.approx(21.35), 0.0)
+    # IMR 3: 7 itens por paciente dos 17
+    assert (i3.numerador, i3.denominador, i3.desconto) == (105, 119, pytest.approx(0.01))   # 88,24%: de 85% a 99,99%
+    assert "9 pacientes com glosa total fora da conta" in i1.memoria
