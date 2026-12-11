@@ -2,6 +2,16 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.11 (11/12/2026)
+
+- Recurso de glosa: nova etapa 5 (Recurso), aberta pela aba do topo ou pelo botão Recurso no cartão da competência, só com a competência fechada
+- Importa a planilha de recurso do hospital (formato com Valor do recurso ou lista dos glosados com Glosa aceita) e acha cada paciente pela chave, AIH ou iniciais
+- Análise de cada paciente pelos documentos do recurso, com Salvar, Concluir e próximo e a barra no pé da tela mostrando o paciente aberto
+- O sistema recalcula a glosa mantida e o IMR da competência inteira, com valor ressarcido de IMR quando o percentual cai
+- Saídas do recurso: planilha e relatório para o SEI
+- Competência com recurso não pode mais ser reaberta
+- O fechamento passa a guardar o percentual do IMR e o aprovado
+
 ## v2026.12.08.4 (08/12/2026)
 
 - Lista de novidades: corrigida a repetição da versão anterior.
