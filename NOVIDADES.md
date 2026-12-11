@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.11.2 (11/12/2026)
+
+- Descrição cirúrgica irregular agora glosa só a cirurgia, sem glosa total do paciente (as consultas feitas são pagas e os prazos contam da admissão)
+
 ## v2026.12.11 (11/12/2026)
 
 - Recurso de glosa: nova etapa 5 (Recurso), aberta pela aba do topo ou pelo botão Recurso no cartão da competência, só com a competência fechada
