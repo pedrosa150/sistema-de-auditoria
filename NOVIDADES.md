@@ -2,6 +2,12 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.11.3 (11/12/2026)
+
+- Novo contrato 055148/2025 (HUEB - Cirurgia Geral). Telas das hérnias contadas pelo valor (2 telas de R$ 102 na bilateral são pagas)
+- dois SIGTAP na mesma célula viram pacote + extra de complicação
+- paciente não operado (só consulta pré e risco) entra só com os itens cobrados e não derruba o IMR 3
+
 ## v2026.12.11.2 (11/12/2026)
 
 - Descrição cirúrgica irregular agora glosa só a cirurgia, sem glosa total do paciente (as consultas feitas são pagas e os prazos contam da admissão)
