@@ -28,7 +28,9 @@ ETAPAS = [
     ("Conferência", "paginas/conferencia.py", "fact_check"),
     ("Validação", "paginas/validacao.py", "gavel"),
     ("Fechamento", "paginas/fechamento.py", "task_alt"),
+    ("Recurso", "paginas/recurso.py", "undo"),     # só com a competência fechada (etapas)
 ]
+PAGINA_RECURSO = "paginas/recurso.py"
 
 CSS = """
 <style>
@@ -593,14 +595,20 @@ def topo() -> None:
 
 
 def etapas(atual: int) -> None:
-    """Indicador das 4 etapas; as outras etapas são clicáveis (só existem com um contrato escolhido)."""
+    """Indicador das 5 etapas; as outras etapas são clicáveis (só existem com um contrato escolhido).
+    A 5 (Recurso de glosa) só abre com a competência escolhida fechada."""
     if contrato_atual() is None:
         return
+    comp = servico.competencia(conexao(), st.session_state["comp_id"]) if st.session_state.get("comp_id") else None
+    fechada = bool(comp) and servico.esta_fechada(comp)
     with st.container(key="gx_etapas"):
         cols = st.columns(len(ETAPAS))
         for i, ((nome, pagina, ic), col) in enumerate(zip(ETAPAS, cols), start=1):
             if i == atual:
                 col.markdown(f'<div class="gx-etapa-atual">{icone(ic)} {i}. {_e(nome)}</div>', unsafe_allow_html=True)
+            elif pagina == PAGINA_RECURSO and not fechada:
+                col.page_link(pagina, label=f"{i}. {nome}", icon=f":material/{ic}:", width="stretch", disabled=True,
+                              help="O recurso de glosa abre depois que a competência é fechada.")
             else:
                 col.page_link(pagina, label=f"{i}. {nome}", icon=f":material/{'check_circle' if i < atual else ic}:",
                               width="stretch")

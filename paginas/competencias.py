@@ -48,7 +48,7 @@ for c in comps:
             f'<div><div class="gx-col">Glosa</div><div class="num" style="color:var(--vermelho-txt)">{brl(c["glosa"])}</div></div>'
             f'<div><div class="gx-col">A pagar</div><div class="num">{brl(c["a_pagar"])}</div></div></div>',
             unsafe_allow_html=True)
-        b1, b2, b3, b4, _ = st.columns([1.5, 1.3, 1.25, 1.1, 1.2])
+        b1, b2, b5, b3, b4 = st.columns([1.5, 1.3, 1.3, 1.25, 1.1])
         if b1.button("Abrir conferência", key=f"abrir_{cid}", type="primary", icon=":material/fact_check:",
                      width="stretch"):
             st.session_state["comp_id"] = cid
@@ -56,6 +56,11 @@ for c in comps:
         if b2.button("Fechamento", key=f"fech_{cid}", icon=":material/task_alt:", width="stretch"):
             st.session_state["comp_id"] = cid
             st.switch_page("paginas/fechamento.py")
+        if b5.button("Recurso", key=f"rec_{cid}", icon=":material/undo:", width="stretch", disabled=not fechada,
+                     help="Recurso de glosa do hospital" if fechada else
+                     "O recurso de glosa abre depois que a competência é fechada"):
+            st.session_state["comp_id"] = cid
+            st.switch_page("paginas/recurso.py")
         with b3.popover("Editar dados", icon=":material/edit:", width="stretch", disabled=fechada,
                         help="Competência fechada: reabra no Fechamento para editar" if fechada else None):
             st.markdown("**Dados que não vêm da planilha**")
