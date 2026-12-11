@@ -155,6 +155,24 @@ def test_cirurgia_fora_da_competencia_glosa_total():
     assert glosa_proposta(c).glosa == pytest.approx(3442.81)
 
 
+def test_descricao_irregular_glosa_so_a_cirurgia_e_nao_o_total():
+    # Pedro, 11/12/2026: descrição irregular (ex.: paciente impedido de operar por segurança) glosa só o item da
+    # cirurgia; a data dela não vale como data da cirurgia, então não há R27 nem glosa das consultas
+    c = caso(datas={"descricao_cirurgica": "2026-08-31"}, data_admissao="2026-09-08",
+             docs={"descricao_cirurgica": {"status": "irregular", "motivo_irregularidade": "paciente não operado"}})
+    assert c.at["data_cirurgia"] is None
+    regras_ = {a.regra: a for a in regras(c)}
+    assert "R27" not in regras_ and regras_["R06"].efeito == "glosa_item"
+    r = glosa_proposta(c)
+    assert not r.glosa_total and r.glosa == pytest.approx(2781.59)
+
+
+def test_descricao_ausente_continua_glosando_so_a_cirurgia():
+    c = caso(docs={"descricao_cirurgica": {"status": "ausente", "data_documento": None}})
+    r = glosa_proposta(c)
+    assert not r.glosa_total and r.glosa == pytest.approx(2781.59)
+
+
 def test_vale_a_data_da_descricao_cirurgica_e_nao_a_admissao():
     # admissão em agosto, mas a descrição cirúrgica é de setembro: não dispara
     assert "R27" not in {a.regra for a in regras(caso(data_admissao="2026-08-31"))}

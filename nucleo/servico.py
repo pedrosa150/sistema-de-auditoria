@@ -332,7 +332,9 @@ def validar_atendimento(conn, at_id: int, p: Parametros, hist: list[dict] | None
 #     alerta, sem glosa (v6, 1.7).
 # 12 = AIH ausente ou irregular sem glosa total (R23 vira observação; entendimento institucional, Documento SEI
 #     nº 206112288; Pedro, 04/12/2026) e entra no item 4 do relatório analítico.
-VERSAO_REGRAS = 12
+# 13 = descrição cirúrgica irregular não define a data da cirurgia: glosa só o item da cirurgia (R06), sem glosa
+#     total pela R27, e os prazos contam da admissão (Pedro, 11/12/2026).
+VERSAO_REGRAS = 13
 
 
 def assinatura_regras(p: Parametros) -> str:

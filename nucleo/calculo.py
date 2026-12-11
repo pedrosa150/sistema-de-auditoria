@@ -42,6 +42,9 @@ DATA_DO_DOCUMENTO = {
     "anatomopatologico": "data_resultado_ap",
     "descricao_cirurgica": "data_cirurgia",   # a planilha não traz: só o checklist informa (regra R27)
 }
+# Descrição cirúrgica irregular (ex.: paciente impedido de operar por segurança) não define a data da cirurgia: glosa
+# só o item da cirurgia (R06), nunca o total pela R27, e os prazos contam da admissão (Pedro, 11/12/2026).
+DATA_SO_SE_REGULAR = {"descricao_cirurgica"}
 
 # R23 (AIH) saiu em 04/12/2026: AIH ausente ou irregular não gera mais glosa total (SEI 206112288).
 REGRAS_GLOSA_TOTAL = {"R01", "R03", "R24", "R27", "R28"}
@@ -115,7 +118,10 @@ def montar_caso(at_row: dict, pacote: Pacote, docs: list[dict] | dict, cobrados:
 
     efetivo = dict(importado)
     for doc_id, campo in DATA_DO_DOCUMENTO.items():
-        data_doc = para_data((docs.get(doc_id) or {}).get("data_documento"))
+        d = docs.get(doc_id) or {}
+        if doc_id in DATA_SO_SE_REGULAR and d.get("status") == "irregular":
+            continue
+        data_doc = para_data(d.get("data_documento"))
         if data_doc:
             efetivo[campo] = data_doc
     for campo, valor in correcoes.items():

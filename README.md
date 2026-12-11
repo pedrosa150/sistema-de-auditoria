@@ -300,6 +300,10 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   `observacao` no `documentos.yaml` dos 10 contratos). Vai para a observação ("- Espelho da AIH: não recebido.") e
   para o item 4 do relatório analítico (bloco "Ausência ou inconsistência da AIH", com o motivo do auditor).
   `VERSAO_REGRAS` = 12. Nenhum gabarito mudou: em nenhum mês auditado a AIH era o único motivo de glosa total.
+- **Descrição cirúrgica irregular (Pedro, 11/12/2026):** glosa só o item da cirurgia (R06). A data dela não vale como
+  data da cirurgia (`calculo.DATA_SO_SE_REGULAR`), então a R27 não glosa o total e os prazos contam da admissão:
+  o paciente pode ter sido impedido de operar por segurança, e as consultas feitas são pagas. Descrição não recebida
+  continua glosando só a cirurgia (R05). `VERSAO_REGRAS` = 13.
 - **Item 4 — Descumprimento dos prazos assistenciais (Pedro, 08/12/2026; modelo do SEI 221940969):** bloco
   `ent_prazos` do relatório analítico, depois do da AIH. Lista os pacientes com consulta pós fora do prazo (R13; 1ª e
   2ª pós nos contratos com dois prazos) e com a 1ª consulta fora do prazo da autorização do SISREG (R15 `enc`), só os
