@@ -37,7 +37,11 @@ COLUNAS = {
     "observacao": ["OBSERVACAO", "OBSERVACOES"],
 }
 
-LIMITE_LINHAS = 5000   # por aba: acima disso a planilha não é de faturamento mensal (revisão v6, 0.5)
+SIGTAP_RE = r"\b\d\d\.\d\d\.\d\d\.\d{3}-\d\b"
+EXTRA_SIGTAP_RE = r"\+ SIGTAP (\d\d\.\d\d\.\d\d\.\d{3}-\d)"   # marca do 2º SIGTAP da célula, no PROCEDIMENTO
+TIPO_EXTRA_SIGTAP = "complicacao"   # tipo do item_extra gravado para esse SIGTAP (contrato.yaml, tipos_extras)
+
+LIMITE_LINHAS = 5000  # por aba: acima disso a planilha não é de faturamento mensal (revisão v6, 0.5)
 
 CAMPOS_PREVIA = ["nome", "sigtap", "chave_sisreg", "aih", "data_consulta_pre", "data_admissao",
                  "data_alta", "data_consulta_pos_1", "procedimento", "valor", "observacao"]
@@ -379,8 +383,18 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
                 bruto[c] = str(bruto[c]).strip()
                 if bruto[c].endswith(".0"):
                     bruto[c] = bruto[c][:-2]
+        varios = re.findall(SIGTAP_RE, str(bruto["sigtap"] or ""))
+        if len(varios) > 1:
+            # HUEB - Cirurgia Geral (11/2026): "04.07.04.009-9 / 04.07.04.003-0" (hernioplastia + drenagem de hematoma
+            # pela tabela SIGTAP, cl. 4.3.9.9). O 1º é o pacote; os outros vão para o PROCEDIMENTO com a marca
+            # "+ SIGTAP" (a prévia só guarda as colunas) e viram extra na gravação, com o valor citado na OBSERVAÇÃO.
+            bruto["sigtap"] = varios[0]
+            bruto["procedimento"] = " ".join(
+                [str(bruto.get("procedimento") or "").strip()] + [f"+ SIGTAP {s}" for s in varios[1:]]).strip()
+            avisos.append(f"Linha {i + 1} ({str(bruto['nome']).strip()}): {len(varios)} SIGTAP na mesma célula; "
+                          f"{varios[0]} é o pacote e {', '.join(varios[1:])} vai como extra.")
         bruto["sigtap"] = sigtap_formatado(bruto["sigtap"])
-        duas = datas_da_consulta_pos(bruto["data_consulta_pos_1"], cab.ano)
+        duas =datas_da_consulta_pos(bruto["data_consulta_pos_1"], cab.ano)
         if duas:   # "24/08;14/09/2026": a 1ª vira a consulta pós; a 2ª só aparece no aviso da prévia
             bruto["data_consulta_pos_1"], bruto["data_consulta_pos_2_planilha"] = duas
         for c in ("data_consulta_pre", "data_admissao", "data_alta", "data_consulta_pos_1"):
@@ -401,7 +415,7 @@ def itens_declarados(texto: str | None, pacote: Pacote) -> dict[str, int]:
         return {}
     out: dict[str, int] = {}
     consulta = 0
-    if re.search(r"pre[\s-]*(cirurg|operat)", t):
+    if re.search(r"pre[\s-]*(cirurg|operat|consult)", t):   # HUEB Cirurgia Geral: "pré consulta"
         consulta += 1
     if re.search(r"pre[\s-]*anest", t):
         consulta += 1
@@ -409,7 +423,7 @@ def itens_declarados(texto: str | None, pacote: Pacote) -> dict[str, int]:
     if m:
         consulta += int(m.group(1))
     else:
-        consulta += len(re.findall(r"pos[\s-]*(cirurg|operat)", t))
+        consulta += len(re.findall(r"pos[\s-]*(cirurg|operat|consult)", t))
     if not consulta:   # "+3 Consultas" sem dizer quais (Lago Sul - Cabeça e Pescoço): conta; quais = ordem do checklist
         m = re.search(r"(\d)\s*consultas?\b", t)
         consulta = int(m.group(1)) if m else 0
@@ -437,6 +451,24 @@ def itens_declarados_texto(linha: dict, pacote: Pacote) -> str | None:
     return obs
 
 
+def extras_sigtap(linha: dict) -> list[tuple[str, float | None]]:
+    """2º SIGTAP da célula (marca "+ SIGTAP" no PROCEDIMENTO, ver ler_planilha) com o valor citado na OBSERVAÇÃO
+    ("cobrado R$ 437,83 tabela do sigtap a drenagem de hematoma"), na mesma ordem. Valor None quando a OBSERVAÇÃO não
+    traz um "R$" para cada SIGTAP: a validação barra até o auditor escrever o valor."""
+    sigs = re.findall(EXTRA_SIGTAP_RE, str(linha.get("procedimento") or ""))
+    if not sigs:
+        return []
+    valores = [float(v.replace(".", "").replace(",", "."))
+               for v in re.findall(r"R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})", str(linha.get("observacao") or ""))]
+    if len(valores) != len(sigs):
+        return [(s, None) for s in sigs]
+    return list(zip(sigs, valores))
+
+
+def valor_dos_extras_sigtap(linha: dict) -> float:
+    return round(sum(v for _, v in extras_sigtap(linha) if v), 2)
+
+
 def excedente_extra(linha: dict, pacote: Pacote | None, data_ref: date) -> float | None:
     """Valor acima do pacote que a planilha explica como exame pela tabela SIGTAP (pacotes.yaml, excedente_como_extra;
     São Mateus: "4.7.1.5 ... TSH e T4 livre ... SIGTAP", R$ 20,56). Devolve a sobra, que o importador grava como item
@@ -445,7 +477,7 @@ def excedente_extra(linha: dict, pacote: Pacote | None, data_ref: date) -> float
     valor = linha.get("valor")
     if not cfg or not isinstance(valor, (int, float)):
         return None
-    sobra = round(valor - pacote.valor_contratual(data_ref), 2)
+    sobra = round(valor - valor_dos_extras_sigtap(linha) - pacote.valor_contratual(data_ref), 2)
     if sobra <= 0.005:
         return None
     if cfg.get("sem_texto"):   # São Mateus Cirurgia Geral: a tela das hérnias vem somada, sem texto na OBSERVAÇÃO
@@ -464,6 +496,17 @@ def qtd_do_extra(sobra: float, cfg: dict) -> tuple[int, bool]:
         return 1, True
     qtd = round(sobra / unit)
     return (qtd, True) if qtd >= 1 and abs(qtd * unit - sobra) < 0.005 else (1, False)
+
+
+def cobranca_parcial(linha: dict, pacote: Pacote, data_ref: date) -> dict[str, int] | None:
+    """Itens cobrados quando o valor fica abaixo do pacote e a OBSERVAÇÃO declara itens que somam exatamente o valor
+    (HUEB - Cirurgia Geral, 11/2026: "Foi cobrado pré consulta e risco cirurgico", R$ 230,00); senão None."""
+    valor = linha.get("valor")
+    if not isinstance(valor, (int, float)) or valor >= pacote.valor_contratual(data_ref) - 0.005:
+        return None
+    decl = itens_declarados(itens_declarados_texto(linha, pacote), pacote)
+    soma = round(sum(q * pacote.item(s).valor(data_ref) for s, q in decl.items() if pacote.item(s)), 2)
+    return decl if decl and abs(soma - valor) < 0.005 else None
 
 
 def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote, data_ref: date) -> dict[str, int]:
@@ -542,6 +585,12 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
         valor = l.get("valor")
         if not isinstance(valor, (int, float)):
             prob.append(("erro", "Valor do procedimento vazio" if valor in (None, "") else f"Valor inválido: {valor}"))
+        elif pac and (parcial := cobranca_parcial(l, pac, data_ref or hoje)):
+            # HUEB - Cirurgia Geral (11/2026): paciente não operado, cobrados só a consulta pré e o risco (R$ 230,00),
+            # e a OBSERVAÇÃO explica o valor centavo a centavo (Pedro, 11/12/2026)
+            itens = ", ".join(f"{q} × {pac.item(s).descricao}" for s, q in parcial.items())
+            sem_cirurgia = "" if pac.sigtap_principal in parcial else " Sem a cirurgia: paciente não operado?"
+            prob.append(("alerta", f"Cobrança parcial de {brl(valor)}: {itens}, como diz a observação.{sem_cirurgia}"))
         elif pac and valor < 0.1 * pac.valor_contratual(data_ref or hoje):
             # valor lido 1.000 vezes menor (separador trocado) ou digitado errado: não deixa gravar (revisão v6, 1.6)
             prob.append(("erro", f"Valor {brl(valor)} menor que 10% do pacote "
@@ -555,12 +604,9 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
                 extra, qtd = separar_excedente(sobra, cfg)
                 prob.append(("alerta", f"{brl(extra)} acima do pacote separados como {nome_tipo} (qtd {qtd}), previsto "
                                        f"até {cfg.get('max_qtd') or '-'} × {brl(unit)}: confira {comprovante} (R18)"))
-                if sobra - extra > 0.005:
-                    _, fecha = qtd_do_extra(sobra, cfg)
-                    motivo = (f"acima do previsto no contrato ({cfg.get('clausula', '')})" if fecha
-                              else f"não fecha em unidades de {brl(unit)}")
-                    prob.append(("alerta", f"{brl(sobra - extra)} da sobra de {brl(sobra)} {motivo}: fica no valor do "
-                                           "pacote e a R08 glosa"))
+                if sobra - extra > 0.005:   # telas contadas pelo valor: só sobra o que passa do máximo × teto
+                    prob.append(("alerta", f"{brl(sobra - extra)} da sobra de {brl(sobra)} acima do previsto no "
+                                           f"contrato ({cfg.get('clausula', '')}): fica no valor do pacote e a R08 glosa"))
             else:
                 prob.append(("alerta", f"{brl(sobra)} acima do pacote separados como exame extra "
                                        f"({cfg.get('tipo')}): confira {comprovante} (R18)"))
@@ -582,6 +628,15 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
             elif cfg_opme.get("sigtaps") and sig not in cfg_opme["sigtaps"]:
                 prob.append(("alerta", f"Tela {sig} não está na lista do contrato ({cfg_opme.get('clausula', '')}: "
                                        f"{', '.join(cfg_opme['sigtaps'])}): confira"))
+        # 2º SIGTAP da célula (HUEB - Cirurgia Geral): extra de complicação pela tabela SIGTAP (cl. 4.3.9.9)
+        tipo_extra = (p.regras.get("tipos_extras") or {}).get(TIPO_EXTRA_SIGTAP, "Complicação/intercorrência")
+        for sig, v in extras_sigtap(l):
+            if v is None:
+                prob.append(("erro", f"SIGTAP {sig} sem valor: escreva na observação o valor cobrado dele "
+                                      f"(ex.: \"R$ 437,83\")"))
+            else:
+                prob.append(("alerta", f"SIGTAP {sig} ({brl(v)}) separado como extra {tipo_extra}: confira a "
+                                       "justificativa na descrição cirúrgica ou no relatório médico (R18)"))
         resultado.append(prob)
     return resultado
 
@@ -628,7 +683,8 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             sobra = excedente_extra(l, pac, data_ref)
             if sobra:   # o que passa do teto do contrato fica no pacote: a R08 glosa (revisão v6, N.1)
                 sobra, qtd_extra = separar_excedente(sobra, pac.excedente_como_extra)
-            valor_pacote = round(l["valor"] - sobra, 2) if sobra else l["valor"]
+            extras_sig = [(s, v) for s, v in extras_sigtap(l) if v]   # 2º SIGTAP da célula (HUEB - Cirurgia Geral)
+            valor_pacote = round(l["valor"] - (sobra or 0) - sum(v for _, v in extras_sig), 2)
             def iso(v):
                 v = para_data(v) if v not in (None, "") and not texto_sem_data(v) else None
                 return v.isoformat() if v else None
@@ -647,6 +703,9 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
                 conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa)"
                              " VALUES (?,?,?,?,?,?)", (at_id, pac.excedente_como_extra.get("tipo", "exame"), None,
                                                        qtd_extra, sobra, 0))
+            for sig, v in extras_sig:   # justificativa ainda não conferida: a R18 propõe glosar até o auditor marcar
+                conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa)"
+                             " VALUES (?,?,?,?,?,?)", (at_id, TIPO_EXTRA_SIGTAP, sig, 1, v, 0))
             for sig, q in inferir_cobrados(valor_pacote, declarado, pac, data_ref).items():
                 it = pac.item(sig)
                 docs = docs_cobrados_padrao(pac, sig, q, declarado)

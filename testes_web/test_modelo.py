@@ -304,6 +304,22 @@ def test_hc_cirurgia_geral_carrega_com_4_pacotes_e_a_tela(s):
     s.flush()
 
 
+def test_hueb_cirurgia_geral_carrega_com_4_pacotes(s):
+    """Contrato 055148/2025 (docs/plano_contrato_cirurgia_geral_hueb.md): os 4 pacotes do HC, com 183 colecistectomias;
+    a drenagem de hematoma entra como extra de complicação com SIGTAP."""
+    from app.auditoria.modelos import ItemExtra
+    from nucleo.parametros import pasta_contrato
+    c = contratos.carregar_de_yaml(s, POR, pasta_contrato("055148-2025"))
+    assert c.numero == "055148/2025" and c.valor_total_clausula == Decimal("2325761.57")
+    assert c.tipos_extras == ["opme", "exame", "complicacao", "uti"]
+    assert sorted((p.valor_total, p.qtd_anual) for p in c.pacotes) == [
+        (Decimal("4330.00"), 60), (Decimal("5630.00"), 26), (Decimal("6975.00"), 37), (Decimal("7923.90"), 183)]
+    at = _atendimento(s, c, competencia(s, c))
+    s.add(ItemExtra(atendimento_id=at.id, tipo="complicacao", sigtap="04.07.04.003-0", qtd=1,
+                    valor_cobrado=Decimal("437.83")))
+    s.flush()
+
+
 def test_v3_3_2_lado_operado_em_coluna_propria(s):
     from nucleo.parametros import pasta_contrato
     v = contratos.carregar_de_yaml(s, POR, pasta_contrato("055052-2025"))

@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from .calculo import Caso, itens_realizados
+from .calculo import Caso, itens_previstos, itens_realizados
 from .parametros import Parametros
 
 
@@ -108,7 +108,7 @@ def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros
         texto3 = "consultas pós realizadas ÷ {prev} previstas"
     else:
         exec_ = sum(itens_realizados(c) for c in casos)
-        prev = sum(c.pacote.qtd_itens for c in casos)
+        prev = sum(itens_previstos(c) for c in casos)
         texto3 = "itens executados ÷ {prev} previstos"
     pct3 = round(exec_ / prev * 100, 2) if prev else 100.0
     if pct3 >= 100:

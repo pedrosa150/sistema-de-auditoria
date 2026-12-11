@@ -178,7 +178,7 @@ def test_previa_avisa_telas_acima_do_contrato_e_valor_que_nao_fecha():
     msgs_bil = [m for n, m in validar_linhas(linhas, C, hoje=HOJE, data_ref=REF)[1]]
     assert any("(qtd 2)" in m for m in msgs_bil) and not any("fica no valor do pacote" in m for m in msgs_bil)
     msgs_uni = [m for n, m in validar_linhas(linhas, C, hoje=HOJE, data_ref=REF)[2]]
-    assert any("R$ 55,00 da sobra de R$ 180,00 não fecha em unidades de R$ 125,00" in m for m in msgs_uni)
+    assert any("R$ 55,00 da sobra de R$ 180,00 acima do previsto no contrato (cl. 4.3.8.4)" in m for m in msgs_uni)
 
 
 def test_duas_datas_sem_ano_na_consulta_pos():
@@ -253,6 +253,8 @@ def test_r30_importacao_deixa_no_pacote_o_que_passa_do_teto(tmp_path):
     from nucleo.calculo import separar_excedente, teto_do_extra
     assert separar_excedente(375.00, UMB.excedente_como_extra) == (125.00, 1)
     assert separar_excedente(300.00, BIL.excedente_como_extra) == (250.00, 2)
-    assert separar_excedente(200.00, BIL.excedente_como_extra) == (125.00, 1)
+    # telas contadas pelo valor (Pedro, 11/12/2026): R$ 200 na bilateral = 2 telas mais baratas, sem glosa
+    assert separar_excedente(200.00, BIL.excedente_como_extra) == (200.00, 2)
+    assert separar_excedente(200.00, UMB.excedente_como_extra) == (125.00, 1)   # umbilical: no máximo 1
     assert teto_do_extra(BIL.excedente_como_extra, 2, 200.00) == (200.00, 2)   # 2 telas mais baratas: sem glosa
     assert teto_do_extra(None, 1, 999.00) is None

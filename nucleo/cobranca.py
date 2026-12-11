@@ -24,12 +24,12 @@ def consultas_declaradas(texto: str | None, pacote: Pacote) -> list[str]:
     if not t:
         return []
     docs: list[str] = []
-    if re.search(r"pre[\s-]*(cirurg|operat)", t):
+    if re.search(r"pre[\s-]*(cirurg|operat|consult)", t):   # HUEB Cirurgia Geral: "pré consulta"
         docs.append("anamnese_pre")
     if re.search(r"pre[\s-]*anest", t):
         docs.append("pre_anestesica")
     m = re.search(r"(\d)\s*consultas?\s*pos", t)
-    n_pos = int(m.group(1)) if m else len(re.findall(r"pos[\s-]*(cirurg|operat)", t))
+    n_pos = int(m.group(1)) if m else len(re.findall(r"pos[\s-]*(cirurg|operat|consult)", t))
     docs += ["consulta_pos_1", "consulta_pos_2"][:n_pos]
     consulta = pacote.item(pacote.item_consulta)
     return [d for d in docs if consulta and d in consulta.documentos]

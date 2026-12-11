@@ -48,6 +48,7 @@ C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   contratos\055050-2025\fiscalizacao.db     Lago Sul Vascular  (+ backups\)
   contratos\055052-2025\fiscalizacao.db     HC Ceilândia       (+ backups\)
   contratos\055147-2025\fiscalizacao.db     HC Ceilândia Cirurgia Geral (+ backups\)
+  contratos\055148-2025\fiscalizacao.db     HUEB Cirurgia Geral (+ backups\)
   contratos\055157-2025\fiscalizacao.db     São Mateus Cirurgia Geral (+ backups\)
   contratos\055176-2025\fiscalizacao.db     São Mateus Vascular (+ backups\)
   contratos\055363-2025\fiscalizacao.db     São Mateus Cabeça e Pescoço (+ backups\)
@@ -352,6 +353,19 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   pequena (07.02.05.057-1, R$ 102) não está na lista do contrato (`excedente_como_extra.sigtaps`): é aceita (teto
   R$ 125) e a prévia avisa. Gabarito Julho/26 (entrada real transcrita do PDF, 20 pacientes): todos iguais à análise —
   glosa R$ 5.132,48, aprovado R$ 141.773,92, IMR 2% (R$ 2.835,48).
+- **Contrato 055148/2025 — HUEB - Cirurgia Geral (Pedro, 11/12/2026; `docs/plano_contrato_cirurgia_geral_hueb.md`):**
+  mesmo Edital 08/2025, texto, pacotes, preços e cláusulas do HC e do São Mateus - Cirurgia Geral; só mudam a
+  quantidade anual da colecistectomia (183) e o total da cl. 5.1 (R$ 2.325.761,57). A planilha de Novembro/26 trouxe
+  quatro situações novas, que valem para todos os contratos:
+  - **Telas contadas pelo valor:** a sobra das hérnias vira tantas telas quantas o valor pede, até o máximo do contrato
+    (R$ 204 na bilateral = 2 telas de R$ 102, pagas; R$ 304 = 2 telas, R$ 250 pagos e R$ 54 para a R08).
+  - **Dois SIGTAP na mesma célula** ("04.07.04.009-9 / 04.07.04.003-0"): o 1º é o pacote; o outro vai para o
+    PROCEDIMENTO com a marca "+ SIGTAP" e vira extra "Complicação/intercorrência" com o valor citado na OBSERVAÇÃO
+    ("R$ 437,83"). Sem esse valor, a prévia barra.
+  - **Cobrança parcial:** valor abaixo do pacote que a OBSERVAÇÃO explica centavo a centavo ("pré consulta e risco
+    cirurgico" = R$ 230) entra só com os itens cobrados, com alerta; sem a explicação, o erro de 10% continua.
+  - **Paciente não operado** (cirurgia não cobrada): no IMR 3 e na saída 1 conta só entre os itens cobrados; no IMR 1
+    fica fora (sem data da cirurgia).
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da

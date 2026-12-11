@@ -15,7 +15,7 @@ from . import imr as imr_mod
 from . import observacao
 from . import banco
 from .banco import agora, linha, linhas
-from .calculo import Caso, Resultado, consolidar, itens_realizados, montar_caso
+from .calculo import Caso, Resultado, consolidar, itens_previstos, itens_realizados, montar_caso
 from .parametros import Parametros
 from .regras import DECISAO_PROPOSTA, Apontamento, Contexto, aplicar_regras
 
@@ -573,7 +573,7 @@ def analise(conn, comp_id: int, p: Parametros) -> list[LinhaAnalise]:
             glosa_pend = max(0.0, round(com_propostas.glosa - resultado.glosa, 2))
         out.append(LinhaAnalise(
             at=at, caso=caso, resultado=resultado, realizados=itens_realizados(caso),
-            previstos=caso.pacote.qtd_itens,
+            previstos=itens_previstos(caso),
             observacao=at["observacao_final"] if at["observacao_final"] is not None else (at["observacao_rascunho"] or ""),
             pendentes=pend, bloqueios=bloq, orfas=sum(1 for d in decs if d["orfa"]),
             glosa_pendente=glosa_pend,

@@ -10,6 +10,7 @@ O cálculo base é só a PROPOSTA. A glosa que vale é a soma das decisões
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -192,9 +193,26 @@ def calculo_base(caso: Caso) -> tuple[list[ItemCalc], float, float]:
     return itens, aprovado, glosa
 
 
+def sem_cirurgia_cobrada(caso: Caso) -> bool:
+    """Paciente não operado: a cirurgia (SIGTAP principal) não foi cobrada (HUEB - Cirurgia Geral, 11/2026: só a
+    consulta pré e o risco, R$ 230,00)."""
+    return any(q > 0 for q in caso.cobrados.values()) and caso.cobrados.get(caso.pacote.sigtap_principal, 0) <= 0
+
+
 def itens_realizados(caso: Caso) -> int:
+    """Itens executados (IMR 3 e saída 1). Paciente não operado conta só entre os itens cobrados (Pedro, 11/12/2026)."""
     itens, _, _ = calculo_base(caso)
+    if sem_cirurgia_cobrada(caso):
+        return sum(min(i.comprovadas, i.cobrada, i.prevista) for i in itens)   # o documento da unidade cobrada
     return sum(i.realizada for i in itens)
+
+
+def itens_previstos(caso: Caso) -> int:
+    """Itens previstos (IMR 3 e saída 1): o pacote inteiro; no paciente não operado, só o que foi cobrado (Pedro,
+    11/12/2026: não derruba o IMR 3)."""
+    if sem_cirurgia_cobrada(caso):
+        return sum(min(q, caso.pacote.item(s).qtd_prevista) for s, q in caso.cobrados.items() if caso.pacote.item(s))
+    return caso.pacote.qtd_itens
 
 
 @dataclass
@@ -277,7 +295,10 @@ def separar_excedente(sobra: float, cfg: dict | None) -> tuple[float, int]:
     unit = float((cfg or {}).get("valor_unitario") or 0)
     if unit <= 0:
         return round(sobra, 2), 1
-    devido, unidades = teto_do_extra(cfg, 1, sobra)
+    # Telas contadas pelo valor, até o máximo do contrato (Pedro, 11/12/2026; HUEB - Cirurgia Geral, 11/2026): R$ 204 na
+    # bilateral = 2 telas de R$ 102, pagas inteiras; R$ 304 = 2 telas, paga R$ 250 e a sobra fica para a R08.
+    qtd = max(1, math.ceil(round(sobra / unit, 6)))
+    devido, unidades = teto_do_extra(cfg, qtd, sobra)
     return devido, unidades
 
 
