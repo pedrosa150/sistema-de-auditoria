@@ -95,7 +95,7 @@ else:
 if comp["status"] != "fechada":
     if c3.button("Fechar competência", disabled=not liberado, width="stretch", icon=":material/lock:",
                  help="Trava a competência contra alterações e faz cópia do banco"):
-        destino = servico.fechar_competencia(conn, cid, por=por())
+        destino = servico.fechar_competencia(conn, cid, por=por(), p=P)
         st.session_state["_aviso_fech"] = ("Competência fechada." +
                                            (f" Cópia do banco em {destino.name}." if destino else ""))
         st.rerun()
@@ -119,6 +119,8 @@ if eventos:
         f"{' (' + e['justificativa'] + ')' if e['justificativa'] else ''}" for e in eventos))
 if msg := st.session_state.pop("_aviso_fech", None):
     mensagem(msg, "sucesso")
+if comp["status"] == "fechada":
+    st.page_link("paginas/recurso.py", label="Recurso de glosa desta competência", icon=":material/undo:")
 
 # ------------------------------------------------------------------ relatório analítico
 secao("Relatório analítico (texto para o SEI)", "description")

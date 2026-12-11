@@ -155,3 +155,35 @@ def test_v3_1_3_usuarios_do_acesso(s, sqlite_antigo, tmp_path):
     importar(s, sqlite_antigo, POR, acesso_sqlite=tmp_path / "acesso.db")
     s.commit()
     assert s.scalar(select(Usuario).where(Usuario.email == "chefe@saude.df.gov.br")) is not None
+
+
+# ------------------------------------------------------------------ recurso de glosa (migração 11; Pedro, 11/12/2026)
+def _copia(origem_caminho, destino_caminho):
+    origem, destino = sqlite3.connect(origem_caminho), sqlite3.connect(destino_caminho)
+    origem.backup(destino)
+    origem.close()
+    return destino
+
+
+def test_aceita_o_banco_na_11_sem_recurso_e_ainda_na_10(s, sqlite_antigo, tmp_path):
+    assert sqlite3.connect(sqlite_antigo).execute("PRAGMA user_version").fetchone()[0] == 11
+    copia = tmp_path / "v10.db"
+    destino = _copia(sqlite_antigo, copia)
+    destino.execute("PRAGMA user_version = 10")   # banco de um auditor que ainda não atualizou
+    destino.close()
+    rel = importar(s, copia, POR)
+    assert {c["rotulo"] for c in rel.competencias} == {"08/2026", "07/2026"}
+    s.rollback()
+
+
+def test_recusa_banco_com_recurso_de_glosa(s, sqlite_antigo, tmp_path):
+    copia = tmp_path / "com_recurso.db"
+    destino = _copia(sqlite_antigo, copia)
+    with destino:
+        destino.execute("INSERT INTO recurso (competencia_id, situacao, imr_percentual_regular, aprovado_regular,"
+                        " criado_em) SELECT id, 'aberto', 0, 0, 'x' FROM competencia WHERE rotulo='08/2026'")
+    destino.close()
+    with pytest.raises(ValueError, match="recurso de glosa"):
+        importar(s, copia, POR)
+    s.rollback()
+    assert s.scalar(select(func.count()).select_from(Competencia)) == 0

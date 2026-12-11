@@ -61,7 +61,7 @@ def raiz_dados() -> Path:
 
 
 def caminho_contrato(contrato_id: str) -> Path:
-    """Banco de um contrato. Cada contrato tem o seu arquivo; o esquema é o mesmo (congelado na migração 10)."""
+    """Banco de um contrato. Cada contrato tem o seu arquivo; o esquema é o mesmo (migração 11: recurso de glosa)."""
     from .parametros import CONTRATO_PADRAO
     if organizacao_antiga():
         base = Path(os.environ[VARIAVEL_BANCO])
@@ -361,6 +361,75 @@ MIGRACOES: list[tuple[int, str, list[str]]] = [
         "ALTER TABLE evento_competencia ADD COLUMN por TEXT",
         "ALTER TABLE competencia ADD COLUMN importada_por TEXT",
     ]),
+    # Recurso de glosa (Pedro, 11/12/2026). Só acrescenta: tabelas novas e duas colunas em competencia; nenhum dado
+    # existente muda. O sistema web aceita o banco na 10 ou na 11 e recusa o que já tiver recurso, até ter o seu.
+    (11, "Recurso de glosa da competência fechada e IMR gravado no fechamento", [
+        # % do IMR (fração: 0.01 = 1%) e aprovado aplicados ao fechar: base do ressarcimento de IMR no recurso
+        "ALTER TABLE competencia ADD COLUMN imr_percentual_fechamento REAL",
+        "ALTER TABLE competencia ADD COLUMN aprovado_fechamento REAL",
+        """CREATE TABLE IF NOT EXISTS recurso (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            competencia_id INTEGER NOT NULL UNIQUE REFERENCES competencia(id) ON DELETE CASCADE,
+            numero TEXT,                    -- ofício/número do recurso do hospital
+            sei TEXT,                       -- documento SEI do recurso
+            arquivo TEXT,                   -- planilha do hospital importada
+            situacao TEXT NOT NULL DEFAULT 'aberto',   -- aberto, fechado
+            imr_percentual_regular REAL NOT NULL,      -- % do IMR aplicado na conta regular (fração)
+            aprovado_regular REAL NOT NULL,            -- aprovado da conta regular (base do ressarcimento)
+            dados_relatorio TEXT,           -- JSON: despacho, processo sigiloso, SEIs das planilhas, parágrafo opcional
+            criado_em TEXT NOT NULL,
+            criado_por TEXT,
+            fechado_em TEXT,
+            fechado_por TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS recurso_paciente (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recurso_id INTEGER NOT NULL REFERENCES recurso(id) ON DELETE CASCADE,
+            atendimento_id INTEGER NOT NULL REFERENCES atendimento(id) ON DELETE CASCADE,
+            recorre INTEGER NOT NULL DEFAULT 1,        -- 0 = o hospital aceitou a glosa (fica fora das saídas)
+            valor_recursado REAL NOT NULL DEFAULT 0,
+            glosa_regular REAL NOT NULL DEFAULT 0,     -- congelada ao abrir o recurso
+            glosa_total_regular INTEGER NOT NULL DEFAULT 0,
+            analise_inicial TEXT,                      -- "Análise Técnica Inicial" (congelada, editável)
+            justificativa_hospital TEXT,               -- "Recurso de Glosa"
+            observacao_rascunho TEXT,                  -- "Análise Técnica do Recurso de Glosa" automática
+            observacao_final TEXT,                     -- editada pelo auditor (NULL = usa o rascunho)
+            observacao_base TEXT,                      -- assinatura do rascunho sobre o qual o final foi editado
+            linha_importada TEXT,                      -- JSON da linha da planilha do hospital
+            status TEXT NOT NULL DEFAULT 'nao_iniciado',   -- nao_iniciado, em_conferencia, conferido
+            UNIQUE(recurso_id, atendimento_id)
+        )""",
+        """CREATE TABLE IF NOT EXISTS recurso_documento (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recurso_paciente_id INTEGER NOT NULL REFERENCES recurso_paciente(id) ON DELETE CASCADE,
+            documento_id TEXT NOT NULL,
+            status TEXT,                    -- presente, ausente, irregular, nao_se_aplica (por cima do regular)
+            data_documento TEXT,
+            motivo_irregularidade TEXT,
+            observacao TEXT,
+            UNIQUE(recurso_paciente_id, documento_id)
+        )""",
+        """CREATE TABLE IF NOT EXISTS recurso_decisao (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recurso_paciente_id INTEGER NOT NULL REFERENCES recurso_paciente(id) ON DELETE CASCADE,
+            chave_apontamento TEXT NOT NULL,
+            regra TEXT NOT NULL,
+            decisao TEXT NOT NULL,          -- glosar, aceitar
+            item_sigtap TEXT,
+            qtd INTEGER DEFAULT 0,
+            valor_final REAL DEFAULT 0,
+            valor_proposto REAL,
+            qtd_proposta INTEGER,
+            justificativa TEXT,
+            decidido_em TEXT NOT NULL,
+            decidido_por TEXT,
+            UNIQUE(recurso_paciente_id, chave_apontamento)
+        )""",
+        *_gatilhos_de_valor("recurso", "situacao", ("aberto", "fechado")),
+        *_gatilhos_de_valor("recurso_paciente", "status", ("nao_iniciado", "em_conferencia", "conferido")),
+        *_gatilhos_de_valor("recurso_documento", "status", ("presente", "ausente", "irregular", "nao_se_aplica")),
+        *_gatilhos_de_valor("recurso_decisao", "decisao", ("glosar", "aceitar")),
+    ]),
 ]
 VERSAO_ATUAL = MIGRACOES[-1][0]
 
@@ -506,7 +575,7 @@ def backup(conn: sqlite3.Connection | None = None, sufixo: str = "") -> Path | N
 
 # Retenção (revisão v6, 3.2; Pedro, 26/11/2026): as cópias de fechamento e de antes de excluir ficam sempre; as
 # demais (antes de atualizar, antes de limpar...), só as 30 mais novas de cada banco.
-BACKUPS_PERMANENTES = ("_fechada.db", "_antes_de_excluir.db")
+BACKUPS_PERMANENTES = ("_fechada.db", "_antes_de_excluir.db", "_recurso_fechado.db")
 BACKUPS_MANTIDOS = 30
 
 

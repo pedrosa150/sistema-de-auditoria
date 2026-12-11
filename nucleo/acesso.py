@@ -35,6 +35,13 @@ ACOES = {
     "concluiu_conferencia": "Concluiu conferência",
     "decidiu_em_lote": "Decidiu em lote",
     "desfez_decisao": "Desfez decisão",
+    "abriu_recurso": "Abriu recurso de glosa",
+    "importou_recurso": "Importou planilha do recurso",
+    "salvou_recurso": "Salvou paciente do recurso",
+    "decidiu_recurso": "Decidiu no recurso",
+    "fechou_recurso": "Fechou recurso de glosa",
+    "reabriu_recurso": "Reabriu recurso de glosa",
+    "excluiu_recurso": "Excluiu recurso de glosa",
     "adicionou_usuario": "Adicionou usuário",
     "alterou_usuario": "Alterou usuário",
 }
