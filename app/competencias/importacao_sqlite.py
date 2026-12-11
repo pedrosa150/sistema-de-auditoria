@@ -1,4 +1,4 @@
-"""Importação do banco do sistema atual (SQLite, esquema da migração 10) para o PostgreSQL (plano geral 3.3).
+"""Importação do banco do sistema atual (SQLite, esquema da migração 10 ou 11) para o PostgreSQL (plano geral 3.3).
 
 - Dinheiro: Decimal(str(valor)), nunca Decimal(float). Valor com mais de 2 casas não é cortado: a importação
   para, lista cada um e nada é gravado (a coluna tem 2 casas; o banco arredondaria em silêncio).
@@ -158,8 +158,13 @@ def importar(s: Session, caminho_sqlite: Path, por: str, contrato_id: str = "055
     old = _ler(caminho_sqlite)
     try:
         versao_banco = old.execute("PRAGMA user_version").fetchone()[0]
-        if versao_banco != 10:
-            raise ValueError(f"Esperava o esquema da migração 10 e o banco está na {versao_banco}.")
+        # 11 = 10 + recurso de glosa e % do IMR no fechamento (só acréscimos; Pedro, 11/12/2026). O web ainda não tem o
+        # recurso: banco com recurso é recusado, para o recurso não sumir calado na passagem.
+        if versao_banco not in (10, 11):
+            raise ValueError(f"Esperava o esquema da migração 10 ou 11 e o banco está na {versao_banco}.")
+        if versao_banco >= 11 and old.execute("SELECT COUNT(*) FROM recurso").fetchone()[0]:
+            raise ValueError("O banco tem recurso de glosa, que o sistema web ainda não recebe. "
+                             "A passagem deste contrato espera o recurso de glosa no sistema web.")
 
         meta = {r["chave"]: r["valor"] for r in _linhas(old, "SELECT chave, valor FROM meta")}
         gravado = meta.get("contrato_id")

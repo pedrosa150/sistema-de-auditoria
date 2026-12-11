@@ -1,0 +1,138 @@
+<!--
+Modelo do Relatório Analítico do RECURSO DE GLOSA (base: SEI 221673229, Lago Sul - Cirurgia Geral, julho/2026).
+
+Como o modelo regular (parametros/relatorio_base.html), {{campo}} é trocado pelo sistema e campo sem valor sai em
+amarelo. Do modelo regular o sistema reaproveita, sem copiar aqui:
+- "DO CONTRATO" e "DA SUBCOMISSÃO DE FISCALIZAÇÃO" ({{contrato_e_subcomissao}}): a lista de Ordens de Serviço fica
+  num lugar só;
+- os entendimentos do item 4, os dois parágrafos cinza depois dos pacientes ({{avisos_cinza}}) e a seção do IMR
+  ({{imr_secao}}).
+Para mudar esses textos, edite o modelo regular; para mudar o que é só do recurso, edite aqui e reinicie o sistema.
+-->
+
+<!-- BLOCO documento -->
+{{rascunho}}
+<p class="I01_Justificado_Recuo_Primeira_Linha">À SES/SUAG/DACGA/GACAC</p>
+
+<p class="I02_Justificado_12">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>Assunto: </strong>Relatório Analítico da Prestação de Serviços de Procedimentos Cirúrgicos Eletivos de {{especialidade}} - {{contratada}} - Competência {{competencia}} - Recurso de Glosa - Contrato Nº {{contrato_numero}} ({{sei_contrato}})</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Prezados,</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+{{contrato_e_subcomissao}}
+
+<p class="I05_Item_Nivel1"><b>DA ANÁLISE DA COMPETÊNCIA</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Em atenção ao Despacho <strong>{{despacho}}</strong> SES/SEAS/SUCOAS/GATCA/CFCAC, esta Subcomissão elaborou o presente Relatório Analítico referente à competência <strong>{{competencia}} - RECURSO DE GLOSA</strong>.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">A Subcomissão realizou a análise das contas hospitalares dos pacientes submetidos aos procedimentos cirúrgicos no período, cujos documentos integram o processo sigiloso SEI nº <strong>{{processo_sigiloso}}</strong>, em razão da natureza pessoal das informações neles contidas. A análise considerou os documentos comprobatórios peticionados pela Contratada e encaminhados pela Comissão de Fiscalização de Contratos Assistenciais Complementares – CFCAC, observadas as disposições do Edital de Credenciamento nº <strong>{{edital_numero}}</strong>, do Contrato nº <strong>{{contrato_numero}}</strong>, do Plano de Fiscalização <strong>({{sei_plano_fiscalizacao}})</strong> e dos demais entendimentos institucionais aplicáveis.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Para fins da análise financeira, foi considerado o valor apresentado pela Contratada na Planilha de Faturamento <strong>({{sei_planilha_faturamento}})</strong>, confrontado com os resultados registrados na Planilha de Análise/Pagamento <strong>({{sei_planilha_analise}})</strong>.</p>
+{{paragrafo_inconsistencias}}
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I05_Item_Nivel1"><b>DOS ENTENDIMENTOS INSTITUCIONAIS APLICÁVEIS À ANÁLISE</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Para fins da análise da presente prestação de contas, foram considerados os entendimentos institucionais emitidos pelas áreas competentes da SES/DF aplicáveis às situações identificadas nesta competência. Tais entendimentos <b>não afastam a obrigatoriedade de cumprimento das cláusulas contratuais pela Contratada</b>, nem impedem a apuração de eventual descumprimento contratual, quando cabível.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+{{entendimentos}}
+
+<p class="I05_Item_Nivel1"><b>DO RESULTADO DA ANÁLISE TÉCNICA</b></p>
+
+<ol>
+{{pacientes}}
+</ol>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+{{avisos_cinza}}
+
+{{imr_secao}}
+
+<p class="I05_Item_Nivel1"><b>DA CONSOLIDAÇÃO FINANCEIRA</b></p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<table border="1" cellpadding="4" style="border-collapse:collapse;margin-left:auto;margin-right:auto;width:500px;">
+	<tbody>
+		<tr>
+			<td><p class="I04_Centralizado_14"><strong>COMPETÊNCIA {{competencia}} - Recurso de Glosa</strong></p></td>
+		</tr>
+	</tbody>
+</table>
+
+<table border="2" cellpadding="4" style="border-collapse:collapse;margin-left:auto;margin-right:auto;width:500px;">
+	<tbody>
+		<tr>
+			<th scope="col"><p class="I03_Centralizado_12"><strong>Valor total apresentado pela Contratada</strong></p></th>
+			<th scope="col"><p class="I03_Centralizado_12"><strong>{{valor_apresentado}}</strong></p></th>
+		</tr>
+		<tr>
+			<td><p class="I03_Centralizado_12"><strong>Valor total glosa técnica </strong></p></td>
+			<td><p class="I03_Centralizado_12"><strong>{{valor_glosa}}</strong></p></td>
+		</tr>
+		<tr>
+			<td><p class="I03_Centralizado_12"><strong>Valor desconto IMR </strong></p></td>
+			<td><p class="I03_Centralizado_12"><strong>{{valor_imr}}</strong></p></td>
+		</tr>
+{{linha_ressarcimento}}
+		<tr>
+			<td><p class="I03_Centralizado_12"><strong>Valor total a pagar</strong></p></td>
+			<td><p class="I03_Centralizado_12"><strong>{{valor_pagar}}</strong></p></td>
+		</tr>
+	</tbody>
+</table>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Após o detalhamento acima, a Subcomissão de Fiscalização dos Editais de Credenciamento de Cirurgias Eletivas, exceto Oftalmologia, <strong>sugere a emissão da nota fiscal no valor de {{valor_pagar}} ({{valor_pagar_extenso}})</strong>, referente aos serviços de Cirurgias Eletivas de <strong>{{especialidade_texto}}</strong> prestados pela Contratada no mês de<strong> {{mes_ano_texto}} - Recurso de Glosa</strong>.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Ademais, o valor apresentado neste relatório não exime futuras glosas referente a essa competência, caso verificadas inconsistências posteriores.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">&nbsp;</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Atenciosamente,</p>
+<!-- FIM documento -->
+
+
+<!-- Parágrafo opcional depois da planilha de análise (ex.: planilha do hospital com inconsistências, correção pedida).
+     Só entra quando o auditor escreve o texto na tela do recurso. -->
+<!-- BLOCO inconsistencias -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">{{texto}}</p>
+<!-- FIM inconsistencias -->
+
+
+<!-- ============================ RESULTADO: UM ITEM POR PACIENTE QUE RECORRE ============================
+     Só iniciais (LGPD). As 3 partes da coluna OBSERVAÇÕES da planilha do recurso + o valor revertido. -->
+
+<!-- BLOCO paciente_recurso -->
+	<li class="I01_Justificado_Recuo_Primeira_Linha"><strong>Paciente: {{iniciais}}</strong>
+	<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>-Análise Técnica Inicial: </strong>{{analise_inicial}}</p>
+	<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>-Recurso de Glosa: </strong>{{recurso}}</p>
+	<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>-Análise Técnica do Recurso de Glosa: </strong>{{analise_recurso}}</p>
+	<p class="I01_Justificado_Recuo_Primeira_Linha"><strong>Valor de glosa revertido: {{revertido}}</strong></p>
+	</li>
+<!-- FIM paciente_recurso -->
+
+<!-- BLOCO sem_reversao -->
+não houve.
+<!-- FIM sem_reversao -->
+
+
+<!-- ============================ CONSOLIDAÇÃO: RESSARCIMENTO DO IMR ============================
+     Só quando o % do IMR do recurso é menor que o da conta regular:
+     (% regular − % do recurso) × aprovado da conta regular. -->
+
+<!-- BLOCO linha_ressarcimento -->
+		<tr>
+			<td><p class="I03_Centralizado_12"><strong>Valor ressarcido IMR ({{pct_regular}} − {{pct_recurso}} sobre {{aprovado_regular}})</strong></p></td>
+			<td><p class="I03_Centralizado_12"><strong>{{valor_ressarcido}}</strong></p></td>
+		</tr>
+<!-- FIM linha_ressarcimento -->

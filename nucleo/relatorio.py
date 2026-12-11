@@ -203,20 +203,11 @@ def _p(textos: list[str]) -> str:
     return " ".join(html.escape(t) for t in textos)
 
 
-def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
-    b = modelo or carregar_modelo()
-    comp, con = d.competencia, d.contrato
-    mes, ano = int(comp["mes"]), int(comp["ano"])
-    mes_ano_texto = f"{MESES[mes - 1]}/{ano}"
-
-    def campo(chave: str, rotulos: dict) -> str:
-        v = (con if chave in CAMPOS_CONTRATO else comp).get(chave)
-        return html.escape(str(v).strip()) if v not in (None, "") and str(v).strip() else amarelo(rotulos[chave])
-
-    # item 4
+def _item4_html(b: dict[str, str], entendimentos: list[tuple]) -> tuple[str, dict[str, list[str]]]:
+    """Item 4 em HTML e, para o item 5, os números (4.1, 4.2...) em que cada paciente aparece."""
     blocos4 = []
     numero_item4 = {}
-    for i, (bloco, listas, *extra) in enumerate(d.entendimentos, start=1):
+    for i, (bloco, listas, *extra) in enumerate(entendimentos, start=1):
         numero = f"4.{i}"
         linhas = "".join(preencher(b["ent_lista"], {"rotulo": html.escape(rot), "pacientes": html.escape("; ".join(pacs))})
                          for rot, pacs in listas if pacs)
@@ -240,6 +231,49 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
         item4 = "".join(blocos4) + b["ent_rodape"]
     else:
         item4 = b["ent_nenhum"]
+    return item4, numero_item4
+
+
+def _imr_html(b: dict[str, str], imr, imr_tabela: dict, imr3_base: str | None,
+              mes_ano_texto: str) -> tuple[list[str], list[str]]:
+    """Parágrafos e linhas da tabela do IMR (iguais no relatório regular e no do recurso)."""
+    paragrafos, linhas_tab = [], []
+    for ind in imr.indicadores:
+        if ind.desconto == 0:
+            situacao = "Totalmente conforme"
+            chave = f"imr{ind.id}_ok"
+            if ind.id == 4 and ind.numerador:
+                chave = "imr4_ok_com_registro"
+        else:
+            parcial = ind.id == 3 and ind.resultado > 0 and ind.desconto < 0.02
+            situacao = "Parcialmente conforme" if parcial else "Não conforme"
+            chave = f"imr{ind.id}_desconto"
+        if ind.id == 3 and imr3_base == "consultas_pos":
+            chave = chave.replace("imr3_", "imr3_consultas_")   # o parágrafo fala de consultas, não de itens
+        resultado = (f"{ind.resultado:.2f}".replace(".", ",") if ind.unidade == "dias"
+                     else pct(ind.resultado, ja_percentual=True))
+        valores = {"resultado": resultado, "numerador": f"{ind.numerador:g}", "denominador": f"{ind.denominador:g}",
+                   "desconto": pct(ind.desconto), "situacao": situacao.lower(), "mes_ano_texto": mes_ano_texto}
+        if chave in b:
+            paragrafos.append(preencher(b[chave], valores))
+        nome, meta = imr_tabela.get(ind.id) or (ind.nome, ind.meta)
+        linhas_tab.append(preencher(b["imr_linha"], {"indicador": html.escape(nome), "meta": html.escape(meta),
+                                                     "situacao": situacao, "desconto": pct(ind.desconto)}))
+
+    return paragrafos, linhas_tab
+
+
+def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
+    b = modelo or carregar_modelo()
+    comp, con = d.competencia, d.contrato
+    mes, ano = int(comp["mes"]), int(comp["ano"])
+    mes_ano_texto = f"{MESES[mes - 1]}/{ano}"
+
+    def campo(chave: str, rotulos: dict) -> str:
+        v = (con if chave in CAMPOS_CONTRATO else comp).get(chave)
+        return html.escape(str(v).strip()) if v not in (None, "") and str(v).strip() else amarelo(rotulos[chave])
+
+    item4, numero_item4 = _item4_html(b, d.entendimentos)
 
     # item 5
     blocos5 = []
@@ -257,29 +291,7 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
         blocos5.append(preencher(b["paciente"], {"numero": str(p.numero), "iniciais": html.escape(p.iniciais),
                                                  "analise": analise, "glosa": glosa}))
 
-    # item 6 (IMR)
-    paragrafos, linhas_tab = [], []
-    for ind in d.imr.indicadores:
-        if ind.desconto == 0:
-            situacao = "Totalmente conforme"
-            chave = f"imr{ind.id}_ok"
-            if ind.id == 4 and ind.numerador:
-                chave = "imr4_ok_com_registro"
-        else:
-            parcial = ind.id == 3 and ind.resultado > 0 and ind.desconto < 0.02
-            situacao = "Parcialmente conforme" if parcial else "Não conforme"
-            chave = f"imr{ind.id}_desconto"
-        if ind.id == 3 and d.imr3_base == "consultas_pos":
-            chave = chave.replace("imr3_", "imr3_consultas_")   # o parágrafo fala de consultas, não de itens
-        resultado = (f"{ind.resultado:.2f}".replace(".", ",") if ind.unidade == "dias"
-                     else pct(ind.resultado, ja_percentual=True))
-        valores = {"resultado": resultado, "numerador": f"{ind.numerador:g}", "denominador": f"{ind.denominador:g}",
-                   "desconto": pct(ind.desconto), "situacao": situacao.lower(), "mes_ano_texto": mes_ano_texto}
-        if chave in b:
-            paragrafos.append(preencher(b[chave], valores))
-        nome, meta = d.imr_tabela.get(ind.id) or (ind.nome, ind.meta)
-        linhas_tab.append(preencher(b["imr_linha"], {"indicador": html.escape(nome), "meta": html.escape(meta),
-                                                     "situacao": situacao, "desconto": pct(ind.desconto)}))
+    paragrafos, linhas_tab = _imr_html(b, d.imr, d.imr_tabela, d.imr3_base, mes_ano_texto)
 
     a_pagar = d.imr.a_pagar
     valores = {
@@ -333,15 +345,20 @@ def padroes_contrato(p: Parametros) -> dict:
 
 
 def _prazos_fora(caso, at_id: int, conn, p: Parametros) -> list[tuple[tuple, str, str]]:
+    """Prazos assistenciais descumpridos de um paciente gravado no banco (ver _prazos_fora_de)."""
+    from . import servico
+    aps = [servico._ap_de_linha(r) for r in servico.apontamentos(conn, at_id)]
+    return _prazos_fora_de(caso, aps, servico.decisoes(conn, at_id), p)
+
+
+def _prazos_fora_de(caso, aps: list, decs: dict, p: Parametros) -> list[tuple[tuple, str, str]]:
     """Prazos assistenciais descumpridos de um paciente, para o item 4: [(chave de ordem, rótulo, trecho do contrato)].
     Só a consulta pós (R13) e a 1ª consulta após a autorização do SISREG (R15 enc), e só o alerta que o auditor não
-    glosou (alerta glosado já sai como glosa). Cirurgia e exames fora do prazo ficam só no item 5 (Pedro, 08/12/2026)."""
-    from . import servico
+    glosou (alerta glosado já sai como glosa). Cirurgia e exames fora do prazo ficam só no item 5 (Pedro, 08/12/2026).
+    aps/decs: os do banco (relatório regular) ou os do recurso, calculados na memória."""
     from .observacao import _decisao_efetiva
-    decs = servico.decisoes(conn, at_id)
     out = []
-    for r in servico.apontamentos(conn, at_id):
-        a = servico._ap_de_linha(r)
+    for a in aps:
         if a.efeito != "alerta" or _decisao_efetiva(a, decs) == "glosar":
             continue
         if a.regra == "R13":
@@ -376,30 +393,26 @@ def bloco_intercorrencia(pacientes: list[str], p: Parametros) -> tuple:
                        else "Ressaltam-se as cláusulas contratuais que estabelecem essa obrigatoriedade:")})
 
 
-def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
-    from . import servico   # import local: servico importa muita coisa
+@dataclass
+class Item4Paciente:
+    """Um paciente para o item 4 (entendimentos institucionais): rótulo como sai no relatório, o caso com os
+    documentos e os apontamentos/decisões que valem (os do banco no regular; os do recurso, na memória)."""
+    rotulo: str
+    caso: object
+    aps: list
+    decs: dict
 
-    comp = servico.competencia(conn, comp_id)
-    linhas = servico.analise(conn, comp_id, p)
-    t = servico.totais(linhas)
-    imr = servico.calcular_imr(conn, comp_id, p, linhas)
-    contrato = {**p.contrato, **servico.dados_relatorio_contrato(conn, p)}
 
-    r02 = {r["atendimento_id"] for r in conn.execute(
-        "SELECT ap.atendimento_id FROM apontamento ap JOIN atendimento a ON a.id = ap.atendimento_id "
-        "WHERE a.competencia_id=? AND ap.regra='R02'", (comp_id,)).fetchall()}
-
+def entendimentos(pacientes: list[Item4Paciente], p: Parametros) -> list[tuple]:
+    """Item 4 do relatório: os entendimentos que têm pelo menos um paciente, na ordem fixa do modelo."""
     apac_aus, apac_irr, tcle_aus, tcle_irr, chave, aih_aus, aih_irr = [], [], [], [], [], [], []
     prazos_listas: dict[tuple, tuple[str, list[str]]] = {}   # (ordem, rótulo) → (rótulo, pacientes)
     prazos_citacoes: dict[tuple, list[str]] = {}               # trechos do contrato de cada lista
     interc: list[str] = []
-    pacientes = []
-    for l in sorted(linhas, key=lambda x: (x.at["ordem"] is None, x.at["ordem"] or 0, x.at["id"])):
-        caso = l.caso
-        ini = iniciais(caso.at.get("nome") or l.at["nome"])
-        numero = l.at["ordem"] if l.at["ordem"] is not None else l.at["id"]
-        rot = rotulo_paciente(numero, ini)
-        if "apac_risco" in {d.id for d in p.documentos_do_pacote(caso.pacote.id)}:
+    for ip in pacientes:
+        caso, rot = ip.caso, ip.rotulo
+        docs_pacote = {d.id for d in p.documentos_do_pacote(caso.pacote.id)}
+        if "apac_risco" in docs_pacote:
             st_apac = caso.status("apac_risco")
             risco_cobrado = any(it.documentos and "risco_cirurgico" in it.documentos and caso.cobrados.get(it.sigtap)
                                 for it in caso.pacote.itens)
@@ -408,15 +421,15 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
             elif risco_cobrado and st_apac == "irregular":
                 apac_irr.append(rot)
         # entendimento só de documento que o contrato pede (revisão v3, 2.3)
-        st_tcle = caso.status("tcle") if "tcle" in {d.id for d in p.documentos_do_pacote(caso.pacote.id)} else None
+        st_tcle = caso.status("tcle") if "tcle" in docs_pacote else None
         if st_tcle == "ausente":
             tcle_aus.append(rot)
         elif st_tcle == "irregular":
             tcle_irr.append(rot)
-        if l.at["id"] in r02:
+        if any(a.regra == "R02" for a in ip.aps):
             chave.append(rot)
         # AIH sem glosa total (SEI 206112288; Pedro, 04/12/2026): ausente ou inconsistente, com o motivo do auditor
-        st_aih = caso.status("aih") if "aih" in {d.id for d in p.documentos_do_pacote(caso.pacote.id)} else None
+        st_aih = caso.status("aih") if "aih" in docs_pacote else None
         if st_aih == "ausente":
             aih_aus.append(rot)
         elif st_aih == "irregular":
@@ -424,21 +437,12 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
             aih_irr.append(f"{rot} ({motivo_aih})" if motivo_aih else rot)
         # Prazos assistenciais (SEI 221940969; Pedro, 08/12/2026): consulta pós (R13) e 1ª consulta após a autorização
         # do SISREG (R15 enc) que o auditor não glosou — o mesmo critério da linha na observação do paciente
-        for chave_lista, rotulo_lista, citacao in _prazos_fora(caso, l.at["id"], conn, p):
+        for chave_lista, rotulo_lista, citacao in _prazos_fora_de(caso, ip.aps, ip.decs, p):
             prazos_listas.setdefault(chave_lista, (rotulo_lista, []))[1].append(rot)
             prazos_citacoes.setdefault(chave_lista, []).append(citacao)
         # Intercorrência grave não comunicada à fiscalização: marcada pelo auditor (Pedro, 08/12/2026)
         if intercorrencia(caso):
             interc.append(rot)
-
-        decs = servico.decisoes(conn, l.at["id"])
-        # só decisões vigentes, como no consolidar; nomes próprios do contrato.yaml (revisão v6, 3.5)
-        glosas = [(d["regra"], float(d["valor_final"] or 0)) for d in decs.values()
-                  if d["decisao"] == "glosar" and servico.decisao_vigente(d)]
-        from .regras import nome_regra
-        analise, motivo = separar_observacao(l.observacao, l.resultado.glosa,
-                                             [(nome_regra(r, p), v) for r, v in glosas])
-        pacientes.append(Paciente(numero, ini, analise, motivo, round(l.resultado.glosa, 2)))
 
     entend = []
     if apac_aus or apac_irr:
@@ -458,6 +462,34 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
         entend.append(("ent_prazos", [prazos_listas[k] for k in sorted(prazos_listas)], {"citacoes": citacoes}))
     if interc:
         entend.append(bloco_intercorrencia(interc, p))
+    return entend
+
+
+def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
+    from . import servico   # import local: servico importa muita coisa
+
+    comp = servico.competencia(conn, comp_id)
+    linhas = servico.analise(conn, comp_id, p)
+    t = servico.totais(linhas)
+    imr = servico.calcular_imr(conn, comp_id, p, linhas)
+    contrato = {**p.contrato, **servico.dados_relatorio_contrato(conn, p)}
+
+    from .regras import nome_regra
+    item4, pacientes = [], []
+    for l in sorted(linhas, key=lambda x: (x.at["ordem"] is None, x.at["ordem"] or 0, x.at["id"])):
+        caso = l.caso
+        ini = iniciais(caso.at.get("nome") or l.at["nome"])
+        numero = l.at["ordem"] if l.at["ordem"] is not None else l.at["id"]
+        decs = servico.decisoes(conn, l.at["id"])
+        aps = [servico._ap_de_linha(r) for r in servico.apontamentos(conn, l.at["id"])]
+        item4.append(Item4Paciente(rotulo_paciente(numero, ini), caso, aps, decs))
+        # só decisões vigentes, como no consolidar; nomes próprios do contrato.yaml (revisão v6, 3.5)
+        glosas = [(d["regra"], float(d["valor_final"] or 0)) for d in decs.values()
+                  if d["decisao"] == "glosar" and servico.decisao_vigente(d)]
+        analise, motivo = separar_observacao(l.observacao, l.resultado.glosa,
+                                             [(nome_regra(r, p), v) for r, v in glosas])
+        pacientes.append(Paciente(numero, ini, analise, motivo, round(l.resultado.glosa, 2)))
+    entend = entendimentos(item4, p)
 
     imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
                   for i, cfg in p.imr.items()}
@@ -485,3 +517,148 @@ PREVIA_CSS = """<style>
 
 def previa(texto_html: str) -> str:
     return f'{PREVIA_CSS}<div class="rel-previa">{texto_html}</div>'
+
+
+# ------------------------------------------------------------------ relatório do recurso de glosa (SEI 221673229)
+
+MODELO_RECURSO = MODELO.parent / "relatorio_recurso_base.html"
+
+# Dados do recurso que o auditor informa na tela do recurso (rótulo = texto em amarelo).
+CAMPOS_RECURSO = {
+    "despacho": "Nº do Despacho da CFCAC",
+    "processo_sigiloso": "Processo sigiloso SEI",
+    "sei_planilha_faturamento": "SEI da Planilha de Faturamento do recurso",
+    "sei_planilha_analise": "SEI da Planilha de Análise/Pagamento do recurso",
+}
+# Parágrafo opcional depois da planilha de análise (ex.: inconsistências na planilha do hospital, correção pedida).
+CAMPO_INCONSISTENCIAS = "paragrafo_inconsistencias"
+
+
+@dataclass
+class PacienteRecurso:
+    iniciais: str
+    analise_inicial: str
+    recurso: str
+    analise_recurso: str
+    revertido: float
+
+
+@dataclass
+class DadosRecurso:
+    competencia: dict
+    contrato: dict
+    dados: dict                     # CAMPOS_RECURSO + parágrafo opcional (tabela recurso, dados_relatorio)
+    pacientes: list[PacienteRecurso]
+    entendimentos: list[tuple]
+    imr: object                     # ResultadoIMR do recurso (desconto sobre o aprovado do recurso)
+    recursado: float
+    mantida: float
+    imr_percentual_regular: float
+    aprovado_regular: float
+    ressarcimento: float
+    a_pagar: float
+    rascunho: bool = False
+    imr_tabela: dict = field(default_factory=dict)
+    imr3_base: str | None = None
+
+
+def carregar_modelo_recurso(caminho: Path | None = None, regular: Path | None = None) -> dict[str, str]:
+    """Blocos do modelo do recurso por cima dos do regular (entendimentos, IMR, parágrafos cinza)."""
+    base = carregar_modelo(regular)
+    return {**base, "documento_regular": base["documento"], **carregar_modelo(caminho or MODELO_RECURSO)}
+
+
+def _entre(texto: str, inicio: str, fim: str) -> str:
+    """Trecho do modelo regular do parágrafo que contém `inicio` até antes do parágrafo que contém `fim`."""
+    i, j = texto.find(inicio), texto.find(fim)
+    if i < 0 or j < 0 or j < i:
+        raise ValueError(f"O modelo regular do relatório mudou: não achei o trecho entre {inicio!r} e {fim!r}.")
+    return texto[texto.rfind("<p", 0, i):texto.rfind("<p", 0, j)].strip()
+
+
+def gerar_html_recurso(d: DadosRecurso, modelo: dict[str, str] | None = None) -> str:
+    b = modelo or carregar_modelo_recurso()
+    reg = b["documento_regular"]
+    doc = (b["documento"]
+           .replace("{{contrato_e_subcomissao}}", _entre(reg, "DO CONTRATO</b>", "DA ANÁLISE DA COMPETÊNCIA</b>"))
+           .replace("{{avisos_cinza}}", _entre(reg, "Em casos de divergências", "DO INSTRUMENTO DE MEDIÇÃO"))
+           .replace("{{imr_secao}}", _entre(reg, "DO INSTRUMENTO DE MEDIÇÃO", "DA CONSOLIDAÇÃO FINANCEIRA</b>")))
+    comp, con = d.competencia, d.contrato
+    mes, ano = int(comp["mes"]), int(comp["ano"])
+    mes_ano_texto = f"{MESES[mes - 1].capitalize()}/{ano}"
+
+    def campo(chave: str) -> str:
+        if chave in CAMPOS_CONTRATO:
+            v, rot = con.get(chave), CAMPOS_CONTRATO[chave]
+        else:
+            v, rot = d.dados.get(chave), CAMPOS_RECURSO[chave]
+        return html.escape(str(v).strip()) if v not in (None, "") and str(v).strip() else amarelo(rot)
+
+    item4, _ = _item4_html(b, d.entendimentos)
+    pacs = "".join(preencher(b["paciente_recurso"], {
+        "iniciais": html.escape(p.iniciais), "analise_inicial": html.escape(p.analise_inicial or ""),
+        "recurso": html.escape(p.recurso or ""), "analise_recurso": html.escape(p.analise_recurso or ""),
+        "revertido": f"{brl(p.revertido)}." if p.revertido > 0.005 else b["sem_reversao"].strip()})
+        for p in d.pacientes)
+    paragrafos, linhas_tab = _imr_html(b, d.imr, d.imr_tabela, d.imr3_base, mes_ano_texto.lower())
+    texto_inc = (d.dados.get(CAMPO_INCONSISTENCIAS) or "").strip()
+    ressarc = ""
+    if d.ressarcimento > 0.005:
+        ressarc = preencher(b["linha_ressarcimento"], {
+            "pct_regular": pct(d.imr_percentual_regular), "pct_recurso": pct(d.imr.percentual),
+            "aprovado_regular": brl(d.aprovado_regular), "valor_ressarcido": brl(d.ressarcimento)})
+    valores = {
+        "rascunho": b["rascunho"] if d.rascunho else "",
+        "especialidade": html.escape(con.get("especialidade", "")),
+        "especialidade_texto": html.escape(str(con.get("especialidade", "")).capitalize()),
+        "contratada": html.escape(con.get("hospital", "")),
+        "contrato_numero": html.escape(con.get("numero", "")),
+        "competencia": html.escape(f"{MESES[mes - 1].upper()}/{ano}"),
+        "mes_ano_texto": mes_ano_texto,
+        **{k: campo(k) for k in CAMPOS_CONTRATO},
+        **{k: campo(k) for k in CAMPOS_RECURSO},
+        "paragrafo_inconsistencias": preencher(b["inconsistencias"], {"texto": html.escape(texto_inc)})
+        if texto_inc else "",
+        "entendimentos": item4,
+        "pacientes": pacs,
+        "imr_paragrafos": "".join(paragrafos),
+        "imr_linhas": "".join(linhas_tab),
+        "imr_desconto_pct": pct(d.imr.percentual),
+        "imr_desconto_valor": f"{brl(d.imr.desconto)} ({por_extenso(d.imr.desconto)})",
+        "valor_apresentado": brl(d.recursado),
+        "valor_glosa": brl(d.mantida),
+        "valor_imr": brl(d.imr.desconto),
+        "linha_ressarcimento": ressarc,
+        "valor_pagar": brl(d.a_pagar),
+        "valor_pagar_extenso": por_extenso(d.a_pagar),
+    }
+    return preencher(doc, valores).strip() + "\n"
+
+
+def campos_faltando_recurso(d: DadosRecurso) -> list[str]:
+    falta = [r for k, r in CAMPOS_CONTRATO.items() if not str(d.contrato.get(k) or "").strip()]
+    falta += [r for k, r in CAMPOS_RECURSO.items() if not str(d.dados.get(k) or "").strip()]
+    return falta
+
+
+def montar_recurso(conn, rec_id: int, p: Parametros, rascunho: bool = False, analise=None) -> DadosRecurso:
+    """Dados do relatório do recurso. Item 4 automático, só com os pacientes que recorrem e os documentos do recurso
+    (Pedro, 11/12/2026). Sem o processo sigiloso informado no recurso, usa o da competência."""
+    from . import recurso as rec_mod
+    from . import servico
+    a = analise or rec_mod.analise(conn, rec_id, p)
+    contrato = {**p.contrato, **servico.dados_relatorio_contrato(conn, p)}
+    dados = rec_mod.dados_relatorio(a.recurso)
+    if not (dados.get("processo_sigiloso") or "").strip() and a.competencia.get("processo_sei"):
+        dados["processo_sigiloso"] = a.competencia["processo_sei"]
+    item4 = [Item4Paciente(l.iniciais, l.caso, l.aps, {x.ap.chave: x.como_dict() for x in l.decisoes if x.decisao})
+             for l in a.recorrem]
+    pacs = [PacienteRecurso(l.iniciais, l.rp.get("analise_inicial") or "", l.rp.get("justificativa_hospital") or "",
+                            l.texto_recurso, l.revertido) for l in a.recorrem]
+    imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
+                  for i, cfg in p.imr.items()}
+    return DadosRecurso(competencia=a.competencia, contrato=contrato, dados=dados, pacientes=pacs,
+                        entendimentos=entendimentos(item4, p), imr=a.imr, recursado=a.recursado, mantida=a.mantida,
+                        imr_percentual_regular=a.imr_percentual_regular, aprovado_regular=a.aprovado_regular,
+                        ressarcimento=a.ressarcimento, a_pagar=a.a_pagar, rascunho=rascunho, imr_tabela=imr_tabela,
+                        imr3_base=(p.imr.get(3) or {}).get("base"))

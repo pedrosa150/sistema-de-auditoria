@@ -190,6 +190,7 @@ Na publicação, ele é ligado sem reescrever nada. Roteiro:
 | 2 | Conferência | Lista de pacientes e página de cada um: checklist (recebido/irregular e data), datas e conferência com o prontuário, itens cobrados, extras e observação. "Salvar" mantém em conferência; "Concluir conferência" marca conferido |
 | 3–4 | Validação | Roda as regras, lista apontamentos; o auditor glosa ou aceita (justificativa obrigatória quando contraria o proposto); ação em lote |
 | 5 | Fechamento | IMR com memória de cálculo, totais, conferência cruzada saída 1 × GACAC, exportação; fechar trava a competência (reabrir pede justificativa) e faz backup do banco |
+| — | Recurso de glosa | Só em competência fechada. Importa a planilha de recurso do hospital (formato São Mateus com "Valor do recurso" ou Lago Sul com a lista de glosados; "Glosa aceita" = não recorre), o auditor marca os documentos que chegaram, as mesmas regras rodam de novo na memória (a conta regular não muda), IMR refeito para a competência inteira e valor ressarcido de IMR quando o % cai. Saídas: planilha do recurso e relatório do SEI (modelo SEI 221673229). Competência com recurso não reabre |
 
 ## Estrutura
 
@@ -200,9 +201,10 @@ parametros/contratos/<nº>/*.yaml  um contrato por pasta: pacotes, preços com v
                          regras desligadas/textos próprios, IMR  ← mudar preço = editar YAML; contrato novo = pasta nova
                          (055041-2025 = HUEB, 055052-2025 = HC Ceilândia vascular; ver docs/plano_contrato_vascular.md)
 parametros/relatorio_base.html  texto-base do relatório analítico (o mesmo para todos os contratos)
+parametros/relatorio_recurso_base.html  texto do relatório do recurso de glosa (o resto vem do regular)
 nucleo/                  regras de negócio, sem Streamlit (dá para trocar a interface depois)
   parametros.py          leitura dos YAML
-  banco.py               SQLite (tabelas da seção 6) e migrações de esquema (PRAGMA user_version)
+  banco.py               SQLite (tabelas da seção 6) e migrações de esquema (PRAGMA user_version; 11 = recurso)
   importar.py            planilha de entrada (8.1)
   calculo.py             cálculo base (4.1) e consolidação das decisões
   regras.py              R00–R28 (na tela aparecem pelo nome); cada contrato liga/desliga pelo contrato.yaml
@@ -212,6 +214,8 @@ nucleo/                  regras de negócio, sem Streamlit (dá para trocar a in
   acesso.py              login: usuários autorizados, papéis, registro de ações
   saida_analise.py       saída 1 (8.2)
   saida_gacac.py         saída 2 (8.3)
+  recurso.py             recurso de glosa: planilha do hospital, análise pelos documentos, IMR e ressarcimento
+  saida_recurso.py       planilha do recurso de glosa
 testes/                  pytest
 dados/                   sem variável de dados, a organização nova fica aqui (fora do Git); ver "Onde ficam os dados"
 scripts/organizar_bancos.py  organização antiga -> nova (simula sem --gravar; nunca apaga)

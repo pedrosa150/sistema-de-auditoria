@@ -70,4 +70,5 @@ def test_banco_antigo_com_dados_validos_recebe_os_gatilhos(tmp_path):
     c.commit(); c.close()
     conn = banco.conectar(caminho)
     nomes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
-    assert len(nomes) == 12   # 5 colunas de situação (migração 6) + papel do usuário (migração 10), insert e update
+    # 5 colunas de situação (migração 6) + papel do usuário (migração 10) + 4 do recurso (migração 11), insert e update
+    assert len(nomes) == 20

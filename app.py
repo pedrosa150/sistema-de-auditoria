@@ -74,6 +74,7 @@ def montar() -> None:
                     icon=":material/person:"),
             st.Page("paginas/validacao.py", title="Validação", icon=":material/gavel:"),
             st.Page("paginas/fechamento.py", title="Fechamento e saídas", icon=":material/task_alt:"),
+            st.Page("paginas/recurso.py", title="Recurso de glosa", icon=":material/undo:"),
         ]
     if acesso.pode(usuario["papel"], "gerenciar_usuarios"):
         paginas.append(st.Page("paginas/usuarios.py", title="Usuários", icon=":material/manage_accounts:"))

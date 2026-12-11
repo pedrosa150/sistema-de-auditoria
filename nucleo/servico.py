@@ -112,12 +112,19 @@ def eventos_competencia(conn, comp_id: int) -> list[dict]:
     return linhas(conn, "SELECT * FROM evento_competencia WHERE competencia_id=? ORDER BY id", (comp_id,))
 
 
-def fechar_competencia(conn, comp_id: int, por: str | None = None):
+def fechar_competencia(conn, comp_id: int, por: str | None = None, p: Parametros | None = None):
     """Fecha a competência, registra o evento e faz backup. Devolve o caminho do backup (ou None).
-    por: e-mail de quem fez (None = rotina interna/testes)."""
+    por: e-mail de quem fez (None = rotina interna/testes).
+    p: com os parâmetros, grava o % do IMR e o aprovado aplicados (base do recurso de glosa; Pedro, 11/12/2026)."""
     exigir_aberta(conn, comp_id)
+    imr_pct = aprovado = None
+    if p is not None:
+        ls = analise(conn, comp_id, p)
+        r = calcular_imr(conn, comp_id, p, ls)
+        imr_pct, aprovado = r.percentual, round(r.aprovado, 2)
     with conn:
-        conn.execute("UPDATE competencia SET status='fechada' WHERE id=?", (comp_id,))
+        conn.execute("UPDATE competencia SET status='fechada', imr_percentual_fechamento=?, aprovado_fechamento=?"
+                     " WHERE id=?", (imr_pct, aprovado, comp_id))
         conn.execute("INSERT INTO evento_competencia (competencia_id, tipo, justificativa, em, por) VALUES (?,?,?,?,?)",
                      (comp_id, "fechamento", None, agora(), acesso.normalizar_email(por) or None))
     acesso.registrar(conn, por, "fechou_competencia", competencia_id=comp_id)
@@ -128,6 +135,9 @@ def fechar_competencia(conn, comp_id: int, por: str | None = None):
 def reabrir_competencia(conn, comp_id: int, justificativa: str, por: str | None = None) -> None:
     if not (justificativa or "").strip():
         raise ValueError("Informe por que a competência está sendo reaberta.")
+    if linha(conn, "SELECT id FROM recurso WHERE competencia_id=?", (comp_id,)):
+        # o recurso parte da conta regular fechada: reabrir mudaria a base dele por baixo
+        raise ValueError("A competência tem recurso de glosa e não pode ser reaberta.")
     with conn:
         cur = conn.execute("UPDATE competencia SET status='em_analise' WHERE id=? AND status='fechada'", (comp_id,))
         if cur.rowcount == 0:   # não estava fechada: nada a reabrir, sem evento (revisão v6, 3.5)
