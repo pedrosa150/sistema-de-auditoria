@@ -2,6 +2,11 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.14.2 (14/12/2026)
+
+- Relatório analítico: o item 4 volta a ter o bloco 'Ausência ou inconsistência da AIH' com as duas listas. AIH ausente aparece com glosa total do valor cobrado
+- AIH inconsistente aparece sem repercussão financeira (SEI 206112288). A linha de repercussão financeira se ajusta conforme o caso. Nenhum valor de glosa muda.
+
 ## v2026.12.14 (14/12/2026)
 
 - Espelho da AIH: se não for apresentado (ausente), volta a dar glosa total do paciente. Se for apresentado com inconsistência (irregular), continua sem glosa, só na observação e no item 4 do relatório, agora com o título 'Inconsistência da AIH'. Ao atualizar, confira a decisão pendente da AIH nos pacientes com AIH ausente e revise a observação se já tiver editado.
