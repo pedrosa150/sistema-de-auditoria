@@ -47,8 +47,9 @@ DATA_DO_DOCUMENTO = {
 # só o item da cirurgia (R06), nunca o total pela R27, e os prazos contam da admissão (Pedro, 11/12/2026).
 DATA_SO_SE_REGULAR = {"descricao_cirurgica"}
 
-# R23 (AIH) saiu em 04/12/2026: AIH ausente ou irregular não gera mais glosa total (SEI 206112288).
-REGRAS_GLOSA_TOTAL = {"R01", "R03", "R24", "R27", "R28"}
+# R23 (AIH): só a AIH ausente gera glosa total; a irregular (inconsistente) fica sem glosa (SEI 206112288; Pedro,
+# 04/12 e 14/12/2026).
+REGRAS_GLOSA_TOTAL = {"R01", "R03", "R23", "R24", "R27", "R28"}
 
 
 def para_data(v) -> date | None:

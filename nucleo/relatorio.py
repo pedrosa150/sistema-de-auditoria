@@ -405,7 +405,7 @@ class Item4Paciente:
 
 def entendimentos(pacientes: list[Item4Paciente], p: Parametros) -> list[tuple]:
     """Item 4 do relatório: os entendimentos que têm pelo menos um paciente, na ordem fixa do modelo."""
-    apac_aus, apac_irr, tcle_aus, tcle_irr, chave, aih_aus, aih_irr = [], [], [], [], [], [], []
+    apac_aus, apac_irr, tcle_aus, tcle_irr, chave, aih_irr = [], [], [], [], [], []
     prazos_listas: dict[tuple, tuple[str, list[str]]] = {}   # (ordem, rótulo) → (rótulo, pacientes)
     prazos_citacoes: dict[tuple, list[str]] = {}               # trechos do contrato de cada lista
     interc: list[str] = []
@@ -428,11 +428,10 @@ def entendimentos(pacientes: list[Item4Paciente], p: Parametros) -> list[tuple]:
             tcle_irr.append(rot)
         if any(a.regra == "R02" for a in ip.aps):
             chave.append(rot)
-        # AIH sem glosa total (SEI 206112288; Pedro, 04/12/2026): ausente ou inconsistente, com o motivo do auditor
+        # AIH inconsistente (irregular) sem glosa (SEI 206112288), com o motivo do auditor. A ausente é glosa total e vai
+        # só para o item 5 (Pedro, 14/12/2026).
         st_aih = caso.status("aih") if "aih" in docs_pacote else None
-        if st_aih == "ausente":
-            aih_aus.append(rot)
-        elif st_aih == "irregular":
+        if st_aih == "irregular":
             motivo_aih = ((caso.docs.get("aih") or {}).get("motivo_irregularidade") or "").strip()
             aih_irr.append(f"{rot} ({motivo_aih})" if motivo_aih else rot)
         # Prazos assistenciais (SEI 221940969; Pedro, 08/12/2026): consulta pós (R13) e 1ª consulta após a autorização
@@ -453,9 +452,8 @@ def entendimentos(pacientes: list[Item4Paciente], p: Parametros) -> list[tuple]:
                                     ("Pacientes com TCLE inconsistente", tcle_irr)]))
     if chave:
         entend.append(("ent_chave", [("Pacientes", chave)]))
-    if aih_aus or aih_irr:
-        entend.append(("ent_aih", [("Pacientes com AIH ausente", aih_aus),
-                                   ("Pacientes com AIH inconsistente", aih_irr)]))
+    if aih_irr:
+        entend.append(("ent_aih", [("Pacientes com AIH inconsistente", aih_irr)]))
     if prazos_listas:
         # um parágrafo por trecho, na ordem das listas e sem repetir (o mesmo trecho vale para a 1ª e a 2ª pós na CG)
         citacoes = list(dict.fromkeys(c for k in sorted(prazos_listas) for c in prazos_citacoes[k]))

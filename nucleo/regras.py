@@ -45,7 +45,7 @@ NOMES_REGRAS = {
     "R20": "Risco cirúrgico indicou UTI",
     "R21": "Documento geral ausente",
     "R22": "Datas impossíveis",
-    "R23": "Espelho da AIH ausente ou irregular",
+    "R23": "Espelho da AIH ausente",
     "R24": "Documento com foto ausente",
     "R26": "Cirurgia unilateral cobrada como bilateral",
     "R27": "Cirurgia fora da competência",
@@ -659,22 +659,24 @@ def r22_datas_impossiveis(caso: Caso, ctx: Contexto):
 
 
 def r23_aih(caso: Caso, ctx: Contexto):
-    """Espelho da AIH: obrigatório, mas ausente ou irregular não gera mais glosa total (entendimento institucional,
-    Documento SEI nº 206112288; Pedro, 04/12/2026). O efeito vem de documentos.yaml (hoje "observacao" em todos os
-    contratos); o paciente entra no item 4 do relatório analítico."""
+    """Espelho da AIH (Pedro, 14/12/2026): ausente (não apresentado) gera glosa total, pelo efeito de documentos.yaml
+    (glosa_total em todos os contratos). Irregular (inconsistente) é sempre observação, sem glosa (entendimento
+    institucional, Documento SEI nº 206112288; Pedro, 04/12/2026), e o paciente entra no item 4 do relatório
+    analítico."""
     if caso.conferido and caso.status("aih") is None:
         return [_nao_marcado("R23", "Espelho da AIH", "aih")]
-    if caso.conferido and caso.status("aih") in ("ausente", "irregular"):
-        st = caso.status("aih")
-        motivo = (caso.docs.get("aih") or {}).get("motivo_irregularidade")
-        txt = {"ausente": "não encaminhado", "irregular": f"irregular{f' ({motivo})' if motivo else ''}"}[st]
+    if caso.conferido and caso.status("aih") == "ausente":
         doc = ctx.p.documentos.get("aih")
-        efeito = (doc.efeito if doc else None) or "observacao"
+        efeito = (doc.efeito if doc else None) or "glosa_total"
         if efeito == "glosa_total":
-            return [Apontamento("R23", "glosa_total", f"Espelho da AIH {txt}.", _cl(ctx, "R23"),
+            return [Apontamento("R23", "glosa_total", "Espelho da AIH não encaminhado.", _cl(ctx, "R23"),
                                 valor_em_risco=caso.total_cobrado, docs=["aih"])]
-        return [Apontamento("R23", efeito, f"Espelho da AIH {txt}: documento obrigatório, sem repercussão financeira "
-                                           "(SEI 206112288).", _cl(ctx, "R23"), docs=["aih"])]
+        return [Apontamento("R23", efeito, "Espelho da AIH não encaminhado.", _cl(ctx, "R23"), docs=["aih"])]
+    if caso.conferido and caso.status("aih") == "irregular":
+        motivo = (caso.docs.get("aih") or {}).get("motivo_irregularidade")
+        txt = f"irregular{f' ({motivo})' if motivo else ''}"
+        return [Apontamento("R23", "observacao", f"Espelho da AIH {txt}: documento obrigatório, sem repercussão "
+                                                 "financeira (SEI 206112288).", _cl(ctx, "R23"), docs=["aih"])]
     return []
 
 

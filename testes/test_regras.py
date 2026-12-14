@@ -182,14 +182,23 @@ def test_r22():
     assert "R22" not in ids(regras(caso()))
 
 
-def test_r23_aih_obrigatoria_sem_glosa():
-    """Entendimento institucional, Documento SEI nº 206112288 (Pedro, 04/12/2026): AIH ausente ou irregular não gera
-    mais glosa total; fica como observação."""
-    aps = [a for a in regras(caso(docs={"aih": {"status": "ausente"}})) if a.regra == "R23"]
-    assert [(a.efeito, a.valor_em_risco) for a in aps] == [("observacao", 0)]
-    assert "sem repercussão financeira" in aps[0].mensagem
+def test_r23_aih_ausente_glosa_total():
+    """Pedro, 14/12/2026: a AIH não apresentada volta a dar glosa total."""
+    c = caso(docs={"aih": {"status": "ausente"}})
+    aps = [a for a in regras(c) if a.regra == "R23"]
+    assert [(a.efeito, a.valor_em_risco) for a in aps] == [("glosa_total", c.total_cobrado)]
+    assert aps[0].mensagem == "Espelho da AIH não encaminhado."
+    r = consolidar(c, decisoes_propostas([a.__dict__ | {"chave": a.chave} for a in regras(c)]))
+    assert r.glosa_total and r.glosa == pytest.approx(c.total_cobrado)
+
+
+def test_r23_aih_irregular_sem_glosa():
+    """Entendimento institucional, Documento SEI nº 206112288 (Pedro, 04/12 e 14/12/2026): AIH irregular
+    (inconsistente) não gera glosa; fica como observação, com o motivo do auditor."""
     c = caso(docs={"aih": {"status": "irregular", "motivo_irregularidade": "não contempla o espermograma"}})
     aps = [a for a in regras(c) if a.regra == "R23"]
+    assert [(a.efeito, a.valor_em_risco) for a in aps] == [("observacao", 0)]
+    assert "sem repercussão financeira" in aps[0].mensagem
     assert aps[0].mensagem.startswith("Espelho da AIH irregular (não contempla o espermograma)")
     assert consolidar(c, decisoes_propostas([a.__dict__ | {"chave": a.chave} for a in regras(c)])).glosa == 0
     assert "R23" not in ids(regras(caso()))
