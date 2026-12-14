@@ -302,9 +302,13 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
   para o item 4 do relatório analítico (bloco "Ausência ou inconsistência da AIH", com o motivo do auditor).
   `VERSAO_REGRAS` = 12. Nenhum gabarito mudou: em nenhum mês auditado a AIH era o único motivo de glosa total.
   **Revisto em 14/12/2026 (Pedro):** só a AIH **irregular** (inconsistente) fica sem glosa (observação com o motivo e
-  bloco "Inconsistência da AIH" no item 4). A AIH **ausente** (não apresentada) volta a dar glosa total: efeito
-  `glosa_total` no `documentos.yaml` dos 12 contratos, R23 de novo em `REGRAS_GLOSA_TOTAL`, frase `aih_ausente` na
-  observação e paciente fora do IMR. `VERSAO_REGRAS` = 14.
+  item 4). A AIH **ausente** (não apresentada) volta a dar glosa total: efeito `glosa_total` no `documentos.yaml` dos
+  12 contratos, R23 de novo em `REGRAS_GLOSA_TOTAL`, frase `aih_ausente` na observação e paciente fora do IMR.
+  `VERSAO_REGRAS` = 14. **Item 4 (texto aprovado pelo cliente, 14/12/2026):** o bloco "Ausência ou inconsistência da
+  AIH" lista as duas (`relatorio.bloco_aih`); o parágrafo da ausente (glosa total, com a cláusula da R23 do
+  `contrato.yaml`) e os da inconsistente (sem repercussão, SEI 206112288) só entram quando há paciente daquele tipo, e
+  a linha da repercussão financeira sai em uma de três versões (blocos `ent_aih_*` do `relatorio_base.html`). Na
+  Ginecologia a cláusula da R23 passou a "cl. 11.2.3".
 - **Descrição cirúrgica irregular (Pedro, 11/12/2026):** glosa só o item da cirurgia (R06). A data dela não vale como
   data da cirurgia (`calculo.DATA_SO_SE_REGULAR`), então a R27 não glosa o total e os prazos contam da admissão:
   o paciente pode ter sido impedido de operar por segurança, e as consultas feitas são pagas. Descrição não recebida

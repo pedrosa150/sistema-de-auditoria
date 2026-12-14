@@ -35,7 +35,9 @@ def texto(h):
 
 def test_modelo_tem_todos_os_blocos():
     b = relatorio.carregar_modelo()
-    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_aih", "ent_prazos",
+    for nome in ["documento", "rascunho", "ent_lista", "ent_apac", "ent_tcle", "ent_chave", "ent_aih", "ent_aih_ausente",
+                 "ent_aih_inconsistente", "ent_aih_repercussao_ausente", "ent_aih_repercussao_inconsistente",
+                 "ent_aih_repercussao_ambos", "ent_prazos",
                  "ent_intercorrencia", "ent_citacao", "ent_rodape",
                  "ent_nenhum",
                  "paciente", "paciente_glosa", "imr_linha", "imr1_ok", "imr2_ok", "imr3_desconto", "imr4_ok"]:
@@ -70,22 +72,72 @@ def test_item4_so_com_quem_tem_e_remissao_no_paciente():
 
 
 
-def test_item4_aih_em_quarto_com_motivo_e_remissao():
-    """AIH inconsistente sem glosa (Documento SEI nº 206112288; Pedro, 04/12 e 14/12/2026): bloco próprio no item 4,
-    depois de APAC, TCLE e chave; o inconsistente leva o motivo do auditor e o item 5 remete ao 4.4. A AIH ausente é
-    glosa total e não entra no item 4."""
-    ent = [("ent_apac", [("Pacientes com APAC ausente", ["nº 1 – X.Y."])]),
-           ("ent_tcle", [("Pacientes com TCLE ausente", ["nº 2 – Z.W."])]),
-           ("ent_chave", [("Pacientes", ["nº 5 – K.L."])]),
-           ("ent_aih", [("Pacientes com AIH inconsistente", ["nº 3 – D.E.F. (não contempla o anatomopatológico)"])])]
+ENT_ANTES_AIH = [("ent_apac", [("Pacientes com APAC ausente", ["nº 1 – X.Y."])]),
+                 ("ent_tcle", [("Pacientes com TCLE ausente", ["nº 2 – Z.W."])]),
+                 ("ent_chave", [("Pacientes", ["nº 5 – K.L."])])]
+TXT_AUSENTE = "Foi identificada a ausência do Espelho da AIH"
+TXT_INCONSISTENTE = "Foi identificada inconsistência do Espelho da AIH"
+
+
+def _bloco_aih(t):
+    """Do título do 4.4 até a linha da repercussão financeira (exclusive)."""
+    ini = t.index("4.4 Ausência ou inconsistência da AIH")
+    return t[ini:t.index("Repercussão financeira", ini)]
+
+
+def test_item4_aih_os_dois_casos_com_motivo_e_remissao():
+    """Bloco da AIH no item 4 com as duas listas (Pedro, 14/12/2026, texto aprovado pelo cliente): a ausente dá glosa
+    total, com a cláusula da R23 do contrato; a inconsistente leva o motivo do auditor e fica sem repercussão
+    financeira (Documento SEI nº 206112288); o item 5 remete ao 4.4 nos dois pacientes."""
+    ent = ENT_ANTES_AIH + [relatorio.bloco_aih(["nº 12 – A.B.C."], ["nº 3 – D.E.F. (não contempla o anatomopatológico)"],
+                                               P)]
     t = texto(relatorio.gerar_html(dados(entendimentos=ent)))
-    assert "4.4 Inconsistência da AIH" in t
-    bloco = t[t.index("4.4 Inconsistência da AIH"):t.index("Repercussão financeira", t.index("4.4 Inconsistência"))]
-    assert "ausente" not in bloco and "ausência" not in bloco
-    assert "Pacientes com AIH inconsistente: nº 3 – D.E.F. (não contempla o anatomopatológico)" in t
-    assert "Documento SEI nº 206112288" in t and "permanece obrigatória" in t
+    bloco = _bloco_aih(t)
+    assert "Pacientes com AIH ausente: nº 12 – A.B.C." in bloco
+    assert "Pacientes com AIH inconsistente: nº 3 – D.E.F. (não contempla o anatomopatológico)" in bloco
+    assert TXT_AUSENTE in bloco and TXT_INCONSISTENTE in bloco
+    assert f"conforme {P.clausula('R23', '')} do contrato" in bloco
+    assert "Documento SEI nº 206112288" in bloco and "permanece obrigatória" in bloco
+    assert ("Repercussão financeira nesta competência: Sim, glosa total do valor cobrado dos pacientes com AIH ausente; "
+            "não há repercussão financeira para os pacientes com AIH inconsistente.") in t
+    assert t.count("Repercussão financeira nesta competência: Não.") == 2      # APAC e TCLE
+    assert t.count("Ver item 4.4.") == 2                                     # A.B.C. e D.E.F.
+    assert "{{" not in relatorio.gerar_html(dados(entendimentos=ent))
+
+
+def test_item4_aih_so_ausente():
+    ent = ENT_ANTES_AIH + [relatorio.bloco_aih(["nº 12 – A.B.C."], [], P)]
+    t = texto(relatorio.gerar_html(dados(entendimentos=ent)))
+    bloco = _bloco_aih(t)
+    assert TXT_AUSENTE in bloco and TXT_INCONSISTENTE not in bloco and "206112288" not in bloco
+    assert "AIH inconsistente:" not in bloco and "permanece obrigatória" in bloco
+    assert ("Repercussão financeira nesta competência: Sim, glosa total do valor cobrado dos pacientes com AIH "
+            "ausente.") in t
+    assert t.count("Ver item 4.4.") == 1
+
+
+def test_item4_aih_so_inconsistente():
+    ent = ENT_ANTES_AIH + [relatorio.bloco_aih([], ["nº 3 – D.E.F. (não contempla o anatomopatológico)"], P)]
+    t = texto(relatorio.gerar_html(dados(entendimentos=ent)))
+    bloco = _bloco_aih(t)
+    assert TXT_INCONSISTENTE in bloco and TXT_AUSENTE not in bloco and "AIH ausente:" not in bloco
     assert t.count("Repercussão financeira nesta competência: Não.") == 3      # APAC, TCLE e AIH
-    assert t.count("Ver item 4.4.") == 1                                     # D.E.F.
+    assert "Sim, glosa total" not in t
+
+
+def test_item4_aih_sem_clausula_cadastrada_fica_em_amarelo():
+    import copy
+    p2 = copy.copy(P)
+    p2.regras = {**P.regras, "clausulas": {k: v for k, v in (P.regras.get("clausulas") or {}).items() if k != "R23"}}
+    h = relatorio.gerar_html(dados(entendimentos=[relatorio.bloco_aih(["nº 12 – A.B.C."], [], p2)]))
+    assert "[cláusula do contrato sobre a AIH]" in h
+
+
+def test_ginecologia_cita_so_a_clausula_11_2_3():
+    from nucleo.parametros import carregar
+    pg = carregar("058167-2026")
+    t = texto(relatorio.gerar_html(dados(entendimentos=[relatorio.bloco_aih(["nº 12 – A.B.C."], [], pg)])))
+    assert "conforme cl. 11.2.3 do contrato," in t and "prática" not in t
 
 
 CG = ("As consultas previstas são: pré-operatória, pré-anestésica, pós cirurgia **em até 10 dias após o ato cirúrgico** "
@@ -190,9 +242,9 @@ def test_montar_lista_aih_ausente_e_inconsistente(comp):  # noqa: F811
                                                            "motivo_irregularidade": "não contempla o espermograma"}})
     servico.validar_competencia(conn, cid, P, HOJE)
     d = relatorio.montar(conn, cid, P)
-    aih = {e[0]: e[1] for e in d.entendimentos}["ent_aih"]     # só o inconsistente (Pedro, 14/12/2026)
-    assert [r for r, _ in aih] == ["Pacientes com AIH inconsistente"]
-    assert len(aih[0][1]) == 1 and aih[0][1][0].endswith("(não contempla o espermograma)")
+    aih = {e[0]: e[1] for e in d.entendimentos}["ent_aih"]     # as duas listas (Pedro, 14/12/2026)
+    assert [r for r, _ in aih] == ["Pacientes com AIH ausente", "Pacientes com AIH inconsistente"]
+    assert len(aih[0][1]) == 1 and len(aih[1][1]) == 1 and aih[1][1][0].endswith("(não contempla o espermograma)")
     t = servico.totais(servico.analise(conn, cid, P))
     efeito = {at["id"]: [a["efeito"] for a in servico.apontamentos(conn, at["id"]) if a["regra"] == "R23"]
               for at in ats}

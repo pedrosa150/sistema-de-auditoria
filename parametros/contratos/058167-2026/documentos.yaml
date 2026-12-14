@@ -74,7 +74,7 @@ documentos:
     nome: Espelho da AIH
     escopo: geral
     pacotes: [1, 2, 3, 4]
-    clausula: cl. 11.2.3 + prática
+    clausula: cl. 11.2.3          # + prática
     efeito: glosa_total          # regra R23: só ausente; irregular sem glosa (SEI 206112288; Pedro, 14/12/2026)
     fonte: Contrato + prática
   - id: tcle
