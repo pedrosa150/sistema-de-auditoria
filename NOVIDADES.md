@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.14 (14/12/2026)
+
+- Espelho da AIH: se não for apresentado (ausente), volta a dar glosa total do paciente. Se for apresentado com inconsistência (irregular), continua sem glosa, só na observação e no item 4 do relatório, agora com o título 'Inconsistência da AIH'. Ao atualizar, confira a decisão pendente da AIH nos pacientes com AIH ausente e revise a observação se já tiver editado.
+
 ## v2026.12.11.3 (11/12/2026)
 
 - Novo contrato 055148/2025 (HUEB - Cirurgia Geral). Telas das hérnias contadas pelo valor (2 telas de R$ 102 na bilateral são pagas)
