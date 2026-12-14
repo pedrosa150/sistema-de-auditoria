@@ -86,10 +86,14 @@ def linhas_do_pacote(pacote: Pacote, status_docs: dict[str, str | None], docs_co
                 rotulo = f"Cirurgia: {it.descricao}"
             st = status_docs.get(doc)
             cobrado = doc in marcados
+            # um documento para todas as unidades (Otorrino: 2 turbinectomias, 2 AP): a linha vale a quantidade
+            qtd = (cobrados.get(it.sigtap) or it.qtd_prevista) if it.uma_prova_para_todas else 1
+            if qtd > 1:
+                rotulo = f"{rotulo} ({qtd}×)"
             out.append({"sigtap": it.sigtap, "doc": doc, "rotulo": rotulo, "unit": unit, "cobrado": cobrado,
-                        "status": st, "consulta": it.sigtap == pacote.item_consulta,
-                        "aprovado": unit if cobrado and st == "presente" else 0.0,
-                        "glosa": unit if cobrado and st != "presente" else 0.0})
+                        "status": st, "consulta": it.sigtap == pacote.item_consulta, "qtd": qtd,
+                        "aprovado": round(qtd * unit, 2) if cobrado and st == "presente" else 0.0,
+                        "glosa": round(qtd * unit, 2) if cobrado and st != "presente" else 0.0})
         excesso = cobrados.get(it.sigtap, 0) - it.qtd_prevista
         if excesso > 0:
             out.append({"sigtap": it.sigtap, "doc": None, "rotulo": f"{it.descricao}: cobrança acima do previsto",

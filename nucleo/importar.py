@@ -216,12 +216,14 @@ def sigtap_opme(v) -> str | None:
 def datas_da_consulta_pos(v, ano_padrao: int | None = None) -> tuple[date, date] | None:
     """Duas datas na coluna da consulta pós (São Mateus: "24/08;14/09/2026", "31/08;14/09/26", "17/08;24/08"): 1ª e
     2ª consulta pós. A 1ª sem ano usa o ano da 2ª; as duas sem ano usam ano_padrao (o da competência).
-    Devolve None se não for esse formato."""
+    Três datas ou mais (HUEB Otorrino: "28/10/2026; 30/10/2026; 11/11/2026"): a 1ª e a última; as do meio vão para o
+    aviso da prévia (datas_do_meio_da_consulta_pos). Devolve None se não for esse formato."""
     if not isinstance(v, str) or ";" not in v:
         return None
     partes = [x.strip() for x in v.split(";")]
-    if len(partes) != 2:
+    if len(partes) < 2 or not all(partes):
         return None
+    partes = [partes[0], partes[-1]]
     try:
         segunda_sem_ano = partes[1].count("/") == 1
         if segunda_sem_ano and ano_padrao:
@@ -238,6 +240,13 @@ def datas_da_consulta_pos(v, ano_padrao: int | None = None) -> tuple[date, date]
     except (ValueError, AttributeError):
         return None
     return (primeira, segunda) if primeira and segunda else None
+
+
+def datas_do_meio_da_consulta_pos(v) -> list[str]:
+    """As datas entre a 1ª e a última da coluna da consulta pós ("28/10; 30/10; 11/11" -> ["30/10"])."""
+    if not isinstance(v, str) or v.count(";") < 2:
+        return []
+    return [x.strip() for x in v.split(";")[1:-1] if x.strip()]
 
 
 def ler_contrato_competencia(texto: str) -> tuple[str | None, int | None, int | None]:
@@ -384,7 +393,20 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
                 if bruto[c].endswith(".0"):
                     bruto[c] = bruto[c][:-2]
         varios = re.findall(SIGTAP_RE, str(bruto["sigtap"] or ""))
-        if len(varios) > 1:
+        sem_pontos = False
+        if len(varios) <= 1 and re.search(r"[+/]", str(bruto["sigtap"] or "")):
+            # Otorrino (057933/2026): "0404010520 + 0404010415 + 0209040041 + 0902010018", códigos sem os pontos
+            partes = [sigtap_formatado(x) for x in re.split(r"[+/]", str(bruto["sigtap"])) if x.strip()]
+            if len(partes) > 1 and all(x and re.fullmatch(SIGTAP_RE, x) for x in partes):
+                varios, sem_pontos = partes, True
+        if len(varios) > 1 and sem_pontos:
+            bruto["sigtap"] = varios[0]
+            bruto["procedimento"] = " ".join(
+                [str(bruto.get("procedimento") or "").strip()] + [f"+ SIGTAP {s}" for s in varios[1:]]).strip()
+            avisos.append(f"Linha {i + 1} ({str(bruto['nome']).strip()}): {len(varios)} SIGTAP na mesma célula; "
+                          f"{varios[0]} é o pacote e {', '.join(varios[1:])} são separados na gravação (item do pacote "
+                          "ou extra pela tabela SIGTAP).")
+        elif len(varios) > 1:
             # HUEB - Cirurgia Geral (11/2026): "04.07.04.009-9 / 04.07.04.003-0" (hernioplastia + drenagem de hematoma
             # pela tabela SIGTAP, cl. 4.3.9.9). O 1º é o pacote; os outros vão para o PROCEDIMENTO com a marca
             # "+ SIGTAP" (a prévia só guarda as colunas) e viram extra na gravação, com o valor citado na OBSERVAÇÃO.
@@ -394,8 +416,9 @@ def ler_planilha(arquivo, nome_arquivo: str | None = None) -> Leitura:
             avisos.append(f"Linha {i + 1} ({str(bruto['nome']).strip()}): {len(varios)} SIGTAP na mesma célula; "
                           f"{varios[0]} é o pacote e {', '.join(varios[1:])} vai como extra.")
         bruto["sigtap"] = sigtap_formatado(bruto["sigtap"])
-        duas =datas_da_consulta_pos(bruto["data_consulta_pos_1"], cab.ano)
+        duas = datas_da_consulta_pos(bruto["data_consulta_pos_1"], cab.ano)
         if duas:   # "24/08;14/09/2026": a 1ª vira a consulta pós; a 2ª só aparece no aviso da prévia
+            bruto["datas_pos_do_meio"] = datas_do_meio_da_consulta_pos(bruto["data_consulta_pos_1"])
             bruto["data_consulta_pos_1"], bruto["data_consulta_pos_2_planilha"] = duas
         for c in ("data_consulta_pre", "data_admissao", "data_alta", "data_consulta_pos_1"):
             try:
@@ -509,6 +532,59 @@ def cobranca_parcial(linha: dict, pacote: Pacote, data_ref: date) -> dict[str, i
     return decl if decl and abs(soma - valor) < 0.005 else None
 
 
+def extras_configurados(linha: dict, pacote: Pacote | None) -> list[dict]:
+    """Extras pagos pela tabela SIGTAP na mesma linha, pelo pacotes.yaml (extras_por_sigtap; Otorrino 057933/2026:
+    videoendoscopia nasal R$ 45,50 e OCI R$ 130,00). Valem os códigos da célula SIGTAP (marca "+ SIGTAP" no
+    PROCEDIMENTO) e, para o código que não veio na célula, as palavras do PROCEDIMENTO/OBSERVAÇÃO ("CONSULTA + OCI"),
+    desde que o valor cobrado comporte o extra. O valor é o do contrato, nunca o "R$" da OBSERVAÇÃO (que também cita o
+    valor do pacote). Código da célula sem configuração volta com valor None (a validação barra)."""
+    cfg = (pacote.extras_por_sigtap if pacote else None) or {}
+    if not cfg:
+        return []
+    marcados = re.findall(EXTRA_SIGTAP_RE, str(linha.get("procedimento") or ""))
+    out: list[dict] = []
+    for sig in marcados:
+        c = cfg.get(sig)
+        if c and c.get("do_pacote"):
+            continue
+        if c is None and pacote.item(sig):
+            continue   # item do pacote citado na célula
+        out.append({"sigtap": sig, "tipo": (c or {}).get("tipo"), "valor": float(c["valor"]) if c else None,
+                    "origem": "sigtap"})
+    valor = linha.get("valor")
+    texto = normalizar(" ".join(str(linha.get(c) or "") for c in ("procedimento", "observacao"))).lower()
+    texto = re.sub(r"\+ sigtap \S+", " ", texto)
+    for sig, c in cfg.items():
+        if c.get("do_pacote") or sig in marcados or not c.get("palavras"):
+            continue
+        if not any(re.search(r"\b" + re.escape(normalizar(w).lower()) + r"\b", texto) for w in c["palavras"]):
+            continue
+        ja = sum(e["valor"] or 0 for e in out)
+        # na linha da cirurgia, o pacote inteiro tem de continuar cabendo ("videoendoscopia não cobrada" na
+        # OBSERVAÇÃO de uma cobrança de R$ 7.364,88 não tira R$ 45,50 do pacote)
+        piso = pacote.valor_total if sigtap_formatado(linha.get("sigtap")) == pacote.sigtap_principal else 0.0
+        if isinstance(valor, (int, float)) and valor - ja - float(c["valor"]) - piso < -0.005:
+            continue
+        out.append({"sigtap": sig, "tipo": c.get("tipo"), "valor": float(c["valor"]), "origem": "palavra"})
+    return out
+
+
+def cobranca_de_item(linha: dict, pacote: Pacote, data_ref: date) -> tuple[dict[str, int], float] | None:
+    """Linha só com o SIGTAP de um item do pacote (pacotes.yaml, aceita_sigtap_de_item; Otorrino: a consulta do
+    paciente devolvido à regulação): ({sigtap: quantidade}, sobra). A quantidade é o valor sem os extras dividido
+    pelo preço do item (até a quantidade prevista); a sobra que nenhum item explica volta à parte. None quando a
+    linha é do procedimento principal ou o pacote não aceita."""
+    sig = str(linha.get("sigtap") or "").strip()
+    item = pacote.item(sig) if pacote and pacote.aceita_sigtap_de_item else None
+    valor = linha.get("valor")
+    if item is None or sig == pacote.sigtap_principal or not isinstance(valor, (int, float)):
+        return None
+    resto = round(valor - sum(e["valor"] or 0 for e in extras_configurados(linha, pacote)), 2)
+    unit = item.valor(data_ref)
+    qtd = min(int((resto + 0.005) // unit), item.qtd_prevista) if unit > 0 else 0
+    return ({sig: qtd} if qtd else {}), round(resto - qtd * unit, 2)
+
+
 def inferir_cobrados(valor: float | None, observacao: str | None, pacote: Pacote, data_ref: date) -> dict[str, int]:
     """Dúvida 10: pacote cheio = todos os itens cobrados. Se o valor for diferente,
     usa o que a OBSERVAÇÃO declara (se a soma bater); senão, todos os itens."""
@@ -583,8 +659,30 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
         if "data_consulta_pre" in datas and "data_admissao" in datas and datas["data_admissao"] < datas["data_consulta_pre"]:
             prob.append(("alerta", "Admissão anterior à consulta pré (R14 vai sinalizar)"))
         valor = l.get("valor")
+        cfg_extras = extras_configurados(l, pac) if pac else []
+        de_item = cobranca_de_item(l, pac, data_ref or hoje) if pac and isinstance(valor, (int, float)) else None
+        for e in cfg_extras:   # Otorrino: vídeo e OCI pela tabela SIGTAP (pacotes.yaml, extras_por_sigtap)
+            if e["valor"] is None:
+                prob.append(("erro", f"SIGTAP {e['sigtap']} fora do contrato (nem item do pacote, nem extra previsto)"))
+            else:
+                nome_tipo = (p.regras.get("tipos_extras") or {}).get(e["tipo"], e["tipo"])
+                prob.append(("alerta", f"{nome_tipo} ({brl(e['valor'])}, SIGTAP {e['sigtap']}) separado como extra"
+                                       + (" pelo texto da linha" if e["origem"] == "palavra" else "")
+                                       + ": confira o laudo (R18)"))
         if not isinstance(valor, (int, float)):
             prob.append(("erro", "Valor do procedimento vazio" if valor in (None, "") else f"Valor inválido: {valor}"))
+        elif de_item is not None:
+            # Otorrino: só a consulta cobrada (paciente devolvido à regulação); cobrança parcial do pacote
+            cob, resto = de_item
+            itens = ", ".join(f"{q} × {pac.item(s).descricao}" for s, q in cob.items()) or "nenhum item"
+            prob.append(("alerta", f"Cobrança parcial de {brl(valor)}: {itens}, sem a cirurgia (paciente devolvido "
+                                   "à regulação?)"))
+            if resto > 0.005:
+                prob.append(("alerta", f"{brl(resto)} sem item correspondente: separado como exame extra sem SIGTAP; "
+                                       "confira a justificativa (R18)"))
+        elif pac and cfg_extras and abs(valor - sum(e["valor"] or 0 for e in cfg_extras)
+                                        - pac.valor_contratual(data_ref or hoje)) <= 0.005:
+            pass   # pacote cheio + extras pela tabela SIGTAP (Otorrino)
         elif pac and (parcial := cobranca_parcial(l, pac, data_ref or hoje)):
             # HUEB - Cirurgia Geral (11/2026): paciente não operado, cobrados só a consulta pré e o risco (R$ 230,00),
             # e a OBSERVAÇÃO explica o valor centavo a centavo (Pedro, 11/12/2026)
@@ -617,8 +715,11 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
             prob.append(("alerta", f"2ª data informada na consulta pós ({l['data_consulta_pos_2_planilha']:%d/%m/%Y}): "
                                    + ("já preenchida na 2ª consulta pós do checklist; confirme no prontuário"
                                       if vai_pro_checklist else "confira a consulta pós do AP")))
+        if l.get("datas_pos_do_meio"):
+            prob.append(("alerta", f"Mais de duas datas na consulta pós: {'; '.join(l['datas_pos_do_meio'])} ficou de "
+                                   "fora (vale a 1ª e a última); confira no prontuário"))
         proc = normalizar(l.get("procedimento"))
-        if pac and proc and pac.palavra_chave_procedimento not in proc:
+        if pac and proc and pac.palavra_chave_procedimento not in proc and de_item is None:
             prob.append(("alerta", f"Procedimento '{l.get('procedimento')}' não corresponde ao SIGTAP"))
         # Tela em linha própria (HC Ceilândia): o SIGTAP dela foi para o PROCEDIMENTO ao juntar as linhas
         cfg_opme = (pac.excedente_como_extra or {}) if pac else {}
@@ -630,7 +731,7 @@ def validar_linhas(linhas: list[dict], p: Parametros, hoje: date | None = None,
                                        f"{', '.join(cfg_opme['sigtaps'])}): confira"))
         # 2º SIGTAP da célula (HUEB - Cirurgia Geral): extra de complicação pela tabela SIGTAP (cl. 4.3.9.9)
         tipo_extra = (p.regras.get("tipos_extras") or {}).get(TIPO_EXTRA_SIGTAP, "Complicação/intercorrência")
-        for sig, v in extras_sigtap(l):
+        for sig, v in ([] if pac and (pac.extras_por_sigtap or pac.aceita_sigtap_de_item) else extras_sigtap(l)):
             if v is None:
                 prob.append(("erro", f"SIGTAP {sig} sem valor: escreva na observação o valor cobrado dele "
                                       f"(ex.: \"R$ 437,83\")"))
@@ -684,7 +785,16 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             if sobra:   # o que passa do teto do contrato fica no pacote: a R08 glosa (revisão v6, N.1)
                 sobra, qtd_extra = separar_excedente(sobra, pac.excedente_como_extra)
             extras_sig = [(s, v) for s, v in extras_sigtap(l) if v]   # 2º SIGTAP da célula (HUEB - Cirurgia Geral)
-            valor_pacote = round(l["valor"] - (sobra or 0) - sum(v for _, v in extras_sig), 2)
+            # Otorrino (057933/2026): vídeo e OCI pela configuração do pacote; consulta só do devolvido à regulação
+            extras_cfg, de_item = [], None
+            if pac.extras_por_sigtap or pac.aceita_sigtap_de_item:
+                extras_sig = []
+                extras_cfg = [e for e in extras_configurados(l, pac) if e["valor"]]
+                de_item = cobranca_de_item(l, pac, data_ref)
+                if de_item and de_item[1] > 0.005:   # sobra sem item: extra "exame", a R18 glosa até justificar
+                    extras_cfg.append({"sigtap": None, "tipo": "exame", "valor": de_item[1]})
+            valor_pacote = round(l["valor"] - (sobra or 0) - sum(v for _, v in extras_sig)
+                                 - sum(e["valor"] for e in extras_cfg), 2)
             def iso(v):
                 v = para_data(v) if v not in (None, "") and not texto_sem_data(v) else None
                 return v.isoformat() if v else None
@@ -706,7 +816,11 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             for sig, v in extras_sig:   # justificativa ainda não conferida: a R18 propõe glosar até o auditor marcar
                 conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa)"
                              " VALUES (?,?,?,?,?,?)", (at_id, TIPO_EXTRA_SIGTAP, sig, 1, v, 0))
-            for sig, q in inferir_cobrados(valor_pacote, declarado, pac, data_ref).items():
+            for e in extras_cfg:   # laudo ainda não conferido: a R18 propõe glosar até o auditor marcar
+                conn.execute("INSERT INTO item_extra (atendimento_id, tipo, sigtap, qtd, valor_cobrado, tem_justificativa)"
+                             " VALUES (?,?,?,?,?,?)", (at_id, e["tipo"] or "exame", e["sigtap"], 1, e["valor"], 0))
+            cobrados_linha = de_item[0] if de_item else inferir_cobrados(valor_pacote, declarado, pac, data_ref)
+            for sig, q in cobrados_linha.items():
                 it = pac.item(sig)
                 docs = docs_cobrados_padrao(pac, sig, q, declarado)
                 conn.execute("INSERT INTO item_cobrado (atendimento_id, sigtap, qtd_cobrada, valor_cobrado, documentos)"
@@ -714,10 +828,13 @@ def gravar(conn, leitura_cab: Cabecalho, linhas: list[dict], p: Parametros, arqu
             # 2ª data da consulta pós (São Mateus, "24/08;14/09/2026"): já vai para a 2ª consulta pós do checklist, sem
             # marcar como recebida; o auditor confirma (revisão v6, N.3)
             pos2 = l.get("data_consulta_pos_2_planilha")
+            sem_cirurgia = cobrados_linha.get(pac.sigtap_principal, 0) <= 0 and any(cobrados_linha.values())
             for d in p.documentos_do_pacote(pac.id):
                 data_doc = pos2.isoformat() if d.id == "consulta_pos_2" and isinstance(pos2, date) else None
+                # Otorrino: AIH, boletim e alta não se aplicam ao devolvido à regulação (só a consulta cobrada)
+                status = "nao_se_aplica" if d.so_com_cirurgia and sem_cirurgia else d.padrao
                 conn.execute("INSERT INTO verificacao_documento (atendimento_id, documento_id, status, data_documento)"
-                             " VALUES (?,?,?,?)", (at_id, d.id, d.padrao, data_doc))
+                             " VALUES (?,?,?,?)", (at_id, d.id, status, data_doc))
     registrar(conn, por, "importou_competencia", competencia_id=comp_id,
               detalhe=f"{leitura_cab.rotulo} · {len(linhas)} pacientes · {arquivo}")
     return comp_id

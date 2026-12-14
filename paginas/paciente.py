@@ -11,7 +11,7 @@ from datetime import date
 import streamlit as st
 
 from nucleo import observacao, servico
-from nucleo.calculo import CAMPOS_CORRIGIVEIS, iniciais, para_data
+from nucleo.calculo import CAMPOS_CORRIGIVEIS, iniciais, para_data, sem_cirurgia_cobrada
 from nucleo.cobranca import linhas_do_pacote
 from nucleo.regras import EFEITOS, LADOS, Contexto, conta_do_cobrado, nome_regra, tipos_extras
 from nucleo import acesso
@@ -194,6 +194,15 @@ with st.container(border=True, key="gxc_paciente"):
             if d.id == "declaracao_obito" and not houve_obito:
                 docs_novos[d.id] = {"status": "nao_se_aplica"}
                 continue
+            if d.so_com_cirurgia and sem_cirurgia_cobrada(caso):
+                # Otorrino: paciente devolvido à regulação (só a consulta cobrada) não tem AIH, boletim nem alta
+                docs_novos[d.id] = {"status": "nao_se_aplica"}
+                c1, c2 = st.columns([COLS_DOC[0], sum(COLS_DOC[1:])], vertical_alignment="center")
+                c1.markdown('<div class="gx-doc-sub">—</div>', unsafe_allow_html=True)
+                c2.markdown(f'<div class="gx-doc">{d.nome}</div><div class="gx-doc-sub">Não se aplica: paciente '
+                            'não operado (cirurgia não cobrada)</div>', unsafe_allow_html=True)
+                st.markdown('<div class="gx-div"></div>', unsafe_allow_html=True)
+                continue
             docs_novos[d.id] = linha_doc(d)
 
         # ---- datas que a planilha não traz e conferência dos dados com o prontuário
@@ -372,11 +381,12 @@ with st.container(border=True, key="gxc_paciente"):
                 st_doc = status_agora.get(ln["doc"])
                 txt, cls = SITUACAO_DOC.get(st_doc, ("Não recebido", "neutro" if not cobrado else "erro"))
                 c3.markdown(tag(txt, cls), unsafe_allow_html=True)
+                q_ln = int(ln.get("qtd") or 1)   # Otorrino: a linha da turbinectomia/AP vale as 2 unidades
                 if cobrado:
-                    cob_novos[sig] += 1
+                    cob_novos[sig] += q_ln
                     docs_cob_novos[sig].append(ln["doc"])
-                aprov = unit if cobrado and st_doc == "presente" else 0.0
-                glosa_ln = unit if cobrado and st_doc != "presente" else 0.0
+                aprov = round(q_ln * unit, 2) if cobrado and st_doc == "presente" else 0.0
+                glosa_ln = round(q_ln * unit, 2) if cobrado and st_doc != "presente" else 0.0
             if cobrado:
                 c4.markdown(f'<div class="gx-doc">{brl(aprov)}</div>', unsafe_allow_html=True)
                 c5.markdown(f'<div class="gx-glosa">{brl(glosa_ln)}</div>' if glosa_ln

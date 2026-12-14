@@ -1,0 +1,115 @@
+# Checklist de documentos do Contrato 057933/2026 — HUEB, Otorrinolaringologia (cl. 7.4.1; decisões do Pedro,
+# 14/12/2026, docs/plano_contrato_otorrino_hueb.md).
+# escopo "item": comprova um item do pacote (a ligação está em pacotes.yaml).
+# escopo "geral": valida o atendimento inteiro; "efeito" diz o que acontece quando falta.
+# so_com_cirurgia: só vale para paciente operado; no devolvido à regulação (só a consulta cobrada) não é cobrado.
+# A OCI e a videoendoscopia são itens extras (pacotes.yaml): o laudo é a justificativa marcada na tela de extras.
+
+documentos:
+  # ---- documentos que comprovam itens ----
+  - id: anamnese_pre
+    nome: Anamnese / consulta pré-operatória (otorrino, assinada e carimbada)
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.5.8.1.2; 7.4.1.3.2
+    pede_data: true
+  - id: pre_anestesica
+    nome: Ficha pré-anestésica
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.5.8.1.4; 7.4.1.3.2
+    pede_data: true
+  - id: consulta_pos_1
+    nome: Consulta pós-operatória (1ª)
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.5.9.1; 7.4.1.3.2
+    pede_data: true
+  - id: consulta_pos_2
+    nome: 2ª consulta pós-operatória
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.5.9.2; 7.4.1.3.2
+    pede_data: true
+  - id: descricao_cirurgica
+    nome: Descrição cirúrgica (septoplastia e turbinectomia)
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 7.2.1.3; 7.4.1.3.4
+    pede_data: true
+  - id: anatomopatologico
+    nome: Laudo do anatomopatológico (cornetos)
+    escopo: item
+    pacotes: [1]
+    clausula: cl. 4.5.5.3.1; 7.2.1.2; 7.4.1.4
+    pede_data: true
+
+  # ---- documentos gerais do paciente ----
+  - id: sisreg
+    nome: Folha de rosto SISREG com chave
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 4.5.7.1; 7.3.1.1; 7.4.1.2
+    efeito: glosa_total          # regra R01
+    fonte: Contrato
+  - id: fechamento_chave
+    nome: Comprovante de fechamento da chave no SISREG
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 4.5.14.1; 4.5.14.1.1; 7.2.1.7
+    efeito: glosa_total          # regra R24: critério de glosa do contrato (cl. 7.2.1.7; Pedro, 14/12/2026)
+    fonte: Contrato
+  - id: aih
+    nome: Espelho da AIH
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.4.1.3.1
+    efeito: glosa_total          # regra R23: só ausente; irregular sem glosa (SEI 206112288; Pedro, 14/12/2026)
+    fonte: Contrato
+    so_com_cirurgia: true
+  - id: tcle
+    nome: TCLE assinado pelo paciente, com descrição do procedimento
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.4.1.3.6
+    efeito: observacao           # Despacho SUCOAS 211806296
+    fonte: Contrato
+  - id: apac_risco
+    nome: APAC do risco cirúrgico (OCI)
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 11.18.4 a 11.18.6
+    efeito: observacao
+    fonte: Contrato
+  - id: evolucao_alta
+    nome: Resumo clínico, relatório de alta e orientação por escrito sobre o retorno
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 4.5.9.2; 4.5.13.1; 7.4.1.3.5
+    efeito: observacao
+    fonte: Contrato
+    so_com_cirurgia: true
+  - id: doc_foto
+    nome: Documento com foto legível
+    escopo: geral
+    pacotes: [1]
+    clausula: prática (igual ao HUEB)
+    efeito: glosa_total          # regra R24
+    fonte: prática (igual ao HUEB)
+  - id: boletim_anestesico
+    nome: Boletim anestésico carimbado, assinado e datado
+    escopo: geral
+    pacotes: [1]
+    clausula: cl. 7.4.1.3.3
+    efeito: glosa_total          # regra R24: ausente ou irregular (sem data, data divergente) = glosa total (Pedro, 14/12/2026)
+    fonte: Contrato
+    so_com_cirurgia: true
+  - id: declaracao_obito
+    nome: Declaração de óbito (se houver óbito)
+    escopo: geral
+    pacotes: [1]
+    clausula: prática
+    efeito: alerta
+    fonte: prática (igual ao HUEB)
+    padrao: nao_se_aplica
+    so_com_cirurgia: true

@@ -196,6 +196,24 @@ def test_ginecologia_carrega_com_4_pacotes_e_diaria_extra(s):
     s.flush()
 
 
+def test_otorrino_hueb_carrega_com_videoendoscopia_e_oci_como_extras(s):
+    """Contrato 057933/2026 (docs/plano_contrato_otorrino_hueb.md): um pacote; vídeo e OCI pela tabela SIGTAP. As
+    chaves novas do YAML (extras_por_sigtap, uma_prova_para_todas, so_com_cirurgia, imr_pacientes, relatorio) não
+    atrapalham o carregador do web."""
+    from app.auditoria.modelos import ItemExtra
+    from nucleo.parametros import pasta_contrato
+    o = contratos.carregar_de_yaml(s, POR, pasta_contrato("057933-2026"))
+    assert o.numero == "057933/2026" and o.pasta_parametros == "057933-2026"
+    assert o.hospital == "HOSPITAL HUEB LTDA" and o.valor_total_clausula == Decimal("6821351.86")
+    assert o.tipos_extras == ["videoendoscopia", "oci", "exame", "complicacao", "uti", "diaria"]
+    (pac,) = o.pacotes
+    assert pac.valor_total == Decimal("7364.88") and pac.qtd_anual == 842
+    assert sum(i.qtd_prevista for i in pac.itens) == 9
+    at = _atendimento(s, o, competencia(s, o))
+    s.add(ItemExtra(atendimento_id=at.id, tipo="videoendoscopia", qtd=1, valor_cobrado=Decimal("45.50")))
+    s.flush()
+
+
 def test_hueb_vascular_carrega_ao_lado_do_hc_ceilandia(s):
     """Contrato 055047/2025 (docs/plano_contrato_vascular_hueb.md): mesmo pacote do HC Ceilândia, contrato próprio."""
     from nucleo.parametros import pasta_contrato

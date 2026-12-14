@@ -53,6 +53,7 @@ C:\Users\osrod\fiscalizacao-dados\dados\    <- FISCALIZACAO_DADOS (dados reais)
   contratos\055176-2025\fiscalizacao.db     São Mateus Vascular (+ backups\)
   contratos\055363-2025\fiscalizacao.db     São Mateus Cabeça e Pescoço (+ backups\)
   contratos\055569-2026\fiscalizacao.db     Lago Sul Cirurgia Geral (+ backups\)
+  contratos\057933-2026\fiscalizacao.db     HUEB Otorrino      (+ backups\)
   contratos\058167-2026\fiscalizacao.db     HUEB Ginecologia   (+ backups\)
 C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesma organização
 ```
@@ -84,7 +85,7 @@ C:\Users\osrod\fiscalizacao-dados\dev\      cópia para DESENVOLVIMENTO, na mesm
 
 ## Testes
 
-`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os dez gabaritos** e falha
+`scripts\testar.ps1` é o comando oficial: roda os testes do Streamlit e do web **com os onze gabaritos** e falha
 se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados à mão):
 
 - `FISCALIZACAO_GABARITO` = `...\fiscalizacao-dados\gabarito\julho-2026\v2_gabarito` (HUEB, Julho/26);
@@ -107,7 +108,10 @@ se faltar algum (sem eles a suíte ficaria verde sem conferir os meses auditados
   Cirurgia Geral, Julho/26: `julho-2026\` entrada real transcrita do PDF + análise dos auditores);
 - `FISCALIZACAO_GABARITO_VASCULAR_SAOMATEUS` = `...\fiscalizacao-dados\gabarito\sao-mateus-vascular` (São Mateus -
   Vascular: `analise_auditores_055176.xlsx`, de onde as entradas de Julho/26 e Agosto/26 são montadas;
-  `setembro-2026\` entrada real, só leitura).
+  `setembro-2026\` entrada real, só leitura);
+- `FISCALIZACAO_GABARITO_OTORRINO_HUEB` = `...\fiscalizacao-dados\gabarito\hueb-otorrino` (HUEB - Otorrino,
+  Outubro/26: `outubro-2026\` entrada transcrita do PDF, análise das auditoras e `conferencia_auditoras_10-2026.json`,
+  as marcações de cada paciente tiradas das anotações delas, gerado por `gerar_conferencia.py` na mesma pasta).
 
 Os testes nunca tocam o banco real: o `conftest.py` aponta os bancos para uma pasta temporária ao carregar
 (antes até das fixtures de módulo).
@@ -374,6 +378,25 @@ docs/                    inventários para o sistema novo (arredondamentos, SQL 
     cirurgico" = R$ 230) entra só com os itens cobrados, com alerta; sem a explicação, o erro de 10% continua.
   - **Paciente não operado** (cirurgia não cobrada): no IMR 3 e na saída 1 conta só entre os itens cobrados; no IMR 1
     fica fora (sem data da cirurgia).
+- **Contrato 057933/2026 — HUEB - Otorrino (Pedro, 14/12/2026; `docs/plano_contrato_otorrino_hueb.md`):** Edital
+  03/2026, um pacote (septoplastia, R$ 7.364,88: consulta ×4, septoplastia, turbinectomia ×2, anatomopatológico ×2).
+  Opções novas do YAML, só deste contrato:
+  - `pacotes.yaml`: `extras_por_sigtap` (videoendoscopia nasal R$ 45,50 e OCI R$ 130,00 pela tabela SIGTAP, pelo
+    código da célula ou pela palavra, com o valor do contrato e nunca o "R$" da OBSERVAÇÃO; a sobra que nenhum item
+    explica vira o extra "exame"), `aceita_sigtap_de_item` (linha só com a consulta = paciente devolvido à regulação,
+    cobrança parcial) e `uma_prova_para_todas` (a descrição cirúrgica comprova as 2 turbinectomias; o AP, os 2
+    exames: unilateral ou exame único não glosa);
+  - `documentos.yaml`: `so_com_cirurgia` (AIH, boletim anestésico, resumo de alta e óbito entram como "não se aplica"
+    no paciente não operado); chave não fechada e boletim ausente/irregular dão glosa total (R24);
+  - `contrato.yaml`: `prazos.cirurgia_inicio_documentos` (R15 conta do fim do pré-operatório: consulta pré,
+    pré-anestésica e laudo da OCI), `imr_pacientes` (cl. 7.1.3: glosa total não tira o paciente do IMR, só os
+    operados entram e a complicação do não operado conta no IMR 4) e `relatorio.pontos_esclarecimento` (campo livre
+    no início do item 5, guardado na tabela `meta`, com o botão "Copiar da competência anterior").
+  Mudanças que valem para todos: célula SIGTAP com "+" sem pontos é dividida; mais de duas datas na consulta pós usam
+  a 1ª e a última (a prévia avisa); a R13 não avalia consulta pós marcada ausente; documento comum a dois itens sai uma
+  vez nas linhas "não cobrada"; APAC do item 4 também com a OCI cobrada como extra. R12 desligada. Gabarito
+  Outubro/26 (39 pacientes): glosa R$ 47.547,14 (a das auditoras + R$ 100 da 2ª pós do nº 17, decisão do Pedro),
+  IMR 7% (R$ 8.392,39), a pagar R$ 111.498,83.
 - **Cláusulas:** cada contrato informa as suas (`contrato.yaml`, `regras.clausulas`); sem cláusula, "padrão SES/DF".
 - **Status do paciente:** "Salvar" grava *em conferência* (bloqueia o fechamento); "Concluir conferência" grava *conferido*; "com pendência" é marcado à mão (cl. 7.3.7).
 - **Excesso de cobrança (plano C3):** quando o excesso tem item identificado, a glosa cita o item (quantidade acima da

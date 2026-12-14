@@ -341,6 +341,28 @@ Como funciona:
      Todos os pacientes, na ordem e com o número da planilha do hospital. Só iniciais (LGPD).
      O bloco "paciente_glosa" só entra quando o paciente tem glosa. -->
 
+<!-- Pontos para esclarecimento no início do item 5 (Otorrino; Pedro, 14/12/2026; modelo: RA de Outubro/26,
+     SEI 221013405). Só sai quando o auditor escreveu os pontos na tela do relatório; vazio, o item 5 fica igual.
+     {{pontos}}: uma linha do auditor = um parágrafo; linha que começa com "5.1." etc. = título em negrito. -->
+<!-- BLOCO pontos_esclarecimento -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">Da análise dos prontuários e da documentação apresentada referentes aos procedimentos otorrinolaringológicos, foram identificadas inconsistências que demandam esclarecimento e complementação documental por parte dessa Contratada, conforme os apontamentos a seguir.</p>
+
+{{pontos}}
+<p class="I01_Justificado_Recuo_Primeira_Linha">Solicita-se, portanto, o envio da resposta a estes questionamentos, acompanhada da documentação comprobatória de cada item.</p>
+
+<p class="I01_Justificado_Recuo_Primeira_Linha">Segue abaixo a análise individual dos pacientes:</p>
+
+<p class="I02_Justificado_12">&nbsp;</p>
+<!-- FIM pontos_esclarecimento -->
+
+<!-- BLOCO pontos_titulo -->
+<p class="I02_Justificado_12"><b>{{texto}}</b></p>
+<!-- FIM pontos_titulo -->
+
+<!-- BLOCO pontos_paragrafo -->
+<p class="I01_Justificado_Recuo_Primeira_Linha">{{texto}}</p>
+<!-- FIM pontos_paragrafo -->
+
 <!-- BLOCO paciente -->
 <p class="I02_Justificado_12"><b>Paciente nº {{numero}}: {{iniciais}}</b></p>
 

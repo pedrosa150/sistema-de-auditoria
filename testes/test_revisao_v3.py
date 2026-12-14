@@ -366,8 +366,10 @@ INTERC_EVENTOS = ("Notificar eventos adversos e complicações graves, seguindo 
                                                               / "contratos").iterdir() if d.is_dir()))
 def test_item4_intercorrencia_todo_contrato_tem_as_clausulas(contrato):
     """Item 4, intercorrência grave não comunicada (Pedro, 08/12/2026): as cláusulas citadas saem do contrato.yaml,
-    com o número de cada contrato (conferido nos PDFs). Só a Ginecologia não tem a das 24 horas."""
+    com o número de cada contrato (conferido nos PDFs). A Ginecologia e o Otorrino (Edital 03/2026, cl. 11.18.26) não
+    têm a das 24 horas."""
     cl = carregar(contrato).contrato.get("citacao_intercorrencia") or []
     textos = [c.split(". ", 1)[1] if ". " in c else c for c in cl]
-    assert textos == ([INTERC_EVENTOS] if contrato == "058167-2026" else [INTERC_24H, INTERC_EVENTOS])
-    assert all(re.match(r"^11\.\d\.\d+\. ", c) for c in cl), cl
+    so_eventos = contrato in ("058167-2026", "057933-2026")
+    assert textos == ([INTERC_EVENTOS] if so_eventos else [INTERC_24H, INTERC_EVENTOS])
+    assert all(re.match(r"^11\.\d+\.\d+\. ", c) for c in cl), cl

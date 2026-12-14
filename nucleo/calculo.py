@@ -183,6 +183,14 @@ def calculo_base(caso: Caso) -> tuple[list[ItemCalc], float, float]:
         cobrados_docs = caso.docs_cobrados.get(it.sigtap, [])
         comprovadas = sum(1 for d in cobrados_docs if caso.presente(d))
         irregulares = sum(1 for d in cobrados_docs if caso.status(d) == "irregular")
+        if it.uma_prova_para_todas and it.documentos:
+            # Otorrino (057933/2026): a descrição cirúrgica comprova as 2 turbinectomias e o laudo do AP os 2 exames;
+            # turbinectomia unilateral não gera glosa (Pedro, 14/12/2026)
+            cobrada = caso.cobrados.get(it.sigtap, 0)
+            todos = all(caso.presente(d) for d in it.documentos)
+            presentes = it.qtd_prevista if todos else 0
+            comprovadas = cobrada if todos and cobrados_docs else 0
+            irregulares = cobrada if any(caso.status(d) == "irregular" for d in cobrados_docs) else 0
         itens.append(ItemCalc(
             sigtap=it.sigtap, descricao=it.descricao, prevista=it.qtd_prevista,
             cobrada=caso.cobrados.get(it.sigtap, 0), presentes=presentes,

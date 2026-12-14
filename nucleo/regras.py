@@ -139,6 +139,13 @@ def depois_de(origem: str) -> str:
     return "após a autorização do SISREG (sem data da cirurgia)" if origem == "autorização do SISREG"         else "após a cirurgia"
 
 
+def _nao_cobrado_sem_cirurgia(caso: Caso, d) -> bool:
+    """Documento que só vale para paciente operado (documentos.yaml, so_com_cirurgia), num paciente sem a cirurgia
+    cobrada (Otorrino 057933/2026: devolvido à regulação): não é cobrado, nem bloqueia (Pedro, 14/12/2026)."""
+    from .calculo import sem_cirurgia_cobrada
+    return bool(d is not None and getattr(d, "so_com_cirurgia", False) and sem_cirurgia_cobrada(caso))
+
+
 def _dias(a: date | None, b: date | None) -> int | None:
     if a is None or b is None:
         return None
@@ -428,6 +435,8 @@ def r13_consulta_pos_prazo(caso: Caso, ctx: Contexto):
     prazos = caso.pacote.prazos_consulta_pos
     out = []
     for cfg in prazos:
+        if caso.conferido and caso.status(cfg.get("documento", "consulta_pos_1")) == "ausente":
+            continue   # consulta não apresentada: a data da planilha não foi comprovada (Otorrino, Outubro/26, nº 6)
         d, lim, unid = prazo_consulta_pos(caso, cfg)
         if d is None or d <= lim:
             continue
@@ -458,6 +467,24 @@ def r14_pre_depois_cirurgia(caso: Caso, ctx: Contexto):
                         valor_em_risco=_unit(ctx, caso, sig), docs=[doc_pre])]
 
 
+def conclusao_pre_operatorio(caso: Caso, p) -> date | None:
+    """Conclusão do pré-operatório (Otorrino 057933/2026, cl. 4.5.8.1.5): a data mais tardia entre os documentos de
+    contrato.yaml (prazos.cirurgia_inicio_documentos: consulta pré e pré-anestésica, quando recebidos) e o laudo da
+    OCI cobrada como extra, quando o auditor informou a data do exame (Pedro, 14/12/2026)."""
+    from .calculo import DATA_DO_DOCUMENTO, para_data
+    datas = []
+    for d in p.prazos.get("cirurgia_inicio_documentos") or []:
+        if not caso.presente(d):
+            continue
+        datas.append(para_data(caso.at.get(DATA_DO_DOCUMENTO.get(d, "")))
+                     or para_data((caso.docs.get(d) or {}).get("data_documento")))
+    for e in caso.extras:
+        if e.get("tipo") == "oci" and e.get("tem_justificativa"):
+            datas.append(para_data(e.get("data_exame")))
+    datas = [x for x in datas if x]
+    return max(datas) if datas else None
+
+
 def prazo_cirurgia(caso: Caso, p) -> tuple[int | None, int, str, str | None]:
     """(dias até a cirurgia, limite, unidade, documento de início) do prazo da cirurgia na R15.
     Padrão (HUEB, vascular): dias corridos desde a consulta pré. Contrato 058167/2026 (cl. 4.5.27.2.4): dias úteis
@@ -466,6 +493,8 @@ def prazo_cirurgia(caso: Caso, p) -> tuple[int | None, int, str, str | None]:
     doc = p.prazos.get("cirurgia_inicio_documento")
     inicio = (para_data((caso.docs.get(doc) or {}).get("data_documento")) if doc and caso.presente(doc)
               else None) if doc else caso.at.get("data_consulta_pre")
+    if p.prazos.get("cirurgia_inicio_documentos"):
+        inicio, doc = conclusao_pre_operatorio(caso, p), "pre_operatorio"
     lim = p.prazos["consulta_cirurgia_dias"]
     if p.prazos.get("consulta_cirurgia_uteis"):
         from .calendario import dias_uteis
@@ -484,7 +513,9 @@ def r15_prazos(caso: Caso, ctx: Contexto):
                                _cl(ctx, "R15"), detalhe="enc"))
     d2, l2, unid, doc_inicio = prazo_cirurgia(caso, ctx.p)
     if d2 is not None and d2 > l2:
-        if doc_inicio:
+        if doc_inicio == "pre_operatorio":
+            msg = f"Cirurgia {d2} {unid} após a conclusão do pré-operatório (limite {l2})."
+        elif doc_inicio:
             msg = f"Cirurgia {d2} {unid} após {_doc_nome(ctx, doc_inicio).lower()} (limite {l2})."
         else:
             msg = f"Cirurgia {d2} dias após a consulta pré (limite {l2}: exames + cirurgia)."
@@ -627,6 +658,8 @@ def r21_documentos_gerais(caso: Caso, ctx: Contexto):
             continue  # R01, R23 e R24
         if d.id == "declaracao_obito" and not caso.at.get("houve_obito"):
             continue
+        if _nao_cobrado_sem_cirurgia(caso, d):
+            continue
         st = caso.status(d.id)
         if st is None:
             out.append(_nao_marcado("R21", d.nome, d.id))
@@ -663,6 +696,8 @@ def r23_aih(caso: Caso, ctx: Contexto):
     (glosa_total em todos os contratos). Irregular (inconsistente) é sempre observação, sem glosa (entendimento
     institucional, Documento SEI nº 206112288; Pedro, 04/12/2026), e o paciente entra no item 4 do relatório
     analítico."""
+    if _nao_cobrado_sem_cirurgia(caso, ctx.p.documentos.get("aih")):
+        return []   # paciente não operado (Otorrino: devolvido à regulação) não tem AIH
     if caso.conferido and caso.status("aih") is None:
         return [_nao_marcado("R23", "Espelho da AIH", "aih")]
     if caso.conferido and caso.status("aih") == "ausente":
@@ -689,6 +724,8 @@ def r24_documento_glosa_total(caso: Caso, ctx: Contexto):
     for d in ctx.p.documentos_do_pacote(caso.pacote.id, "geral"):
         if d.efeito != "glosa_total" or d.id in ("sisreg", "aih"):
             continue
+        if _nao_cobrado_sem_cirurgia(caso, d):
+            continue   # Otorrino: boletim anestésico de paciente não operado
         st = caso.status(d.id)
         if st is None:
             out.append(_nao_marcado("R24", d.nome, d.id))

@@ -118,7 +118,9 @@ def gerar(caso: Caso, apontamentos: list[Apontamento], decisoes: dict[str, dict]
         a = total[0]
         if a.regra == "R24":
             nome_doc = p.documentos[a.docs[0]].nome if a.docs and a.docs[0] in p.documentos else "o documento"
-            linhas.append(f["doc_glosa_total"].format(documento=nome_doc.lower(), valor=brl(caso.total_cobrado)))
+            # só a 1ª letra em minúscula: siglas no meio do nome ficam ("chave no SISREG", Otorrino)
+            linhas.append(f["doc_glosa_total"].format(documento=nome_doc[:1].lower() + nome_doc[1:],
+                                                      valor=brl(caso.total_cobrado)))
         else:
             chave = {"R23": "aih_ausente", "R01": "sisreg_ausente", "R03": "menor_idade",
                      "R27": "fora_da_competencia", "R28": "nenhum_lado"}[a.regra]
@@ -249,11 +251,15 @@ def linhas_itens_nao_cobrados(caso: Caso, p: Parametros) -> list[str]:
     Quais unidades foram cobradas vem da conferência (docs_cobrados), como na tela do paciente."""
     out = []
     duas_pos = caso.pacote.consulta_pos_final() == "consulta_pos_2"
+    # documento de mais de um item (Otorrino: a descrição cirúrgica da septoplastia e da turbinectomia) sai uma vez, e
+    # só se nenhum item cobrado o usa
+    vistos = {d for it in caso.pacote.itens if caso.cobrados.get(it.sigtap)
+              for d in caso.docs_cobrados.get(it.sigtap, [])}
     for it in caso.pacote.itens:
-        cobrados = caso.docs_cobrados.get(it.sigtap, []) if caso.cobrados.get(it.sigtap) else []
         for d in it.documentos:
-            if d in cobrados:
+            if d in vistos:
                 continue
+            vistos.add(d)
             # o mesmo nome das frases ("a pré-anestésica" → "Pré-anestésica"), para o gênero concordar
             texto, genero = _nome(p, d)
             if d == "consulta_pos_1" and duas_pos:
@@ -302,6 +308,12 @@ def frase_alerta(a: Apontamento, caso: Caso, p: Parametros) -> str | None:
         return f["alerta_primeira_consulta"].format(
             dias=dias(at.get("data_autorizacao"), at.get("data_consulta_pre")),
             limite=p.prazos["encaminhamento_consulta_dias"])
+    if a.regra == "R15" and a.detalhe == "cir" and p.prazos.get("cirurgia_inicio_documentos"):
+        # Otorrino (057933/2026, cl. 4.5.8.1.5): dias úteis desde a conclusão do pré-operatório
+        d, lim, unid, _ = prazo_cirurgia(caso, p)
+        return f.get("alerta_preop_cirurgia", "- Cirurgia realizada {dias} {unidade} após a conclusão do "
+                                              "pré-operatório, acima do prazo do contrato ({limite} {unidade}).").format(
+            dias=d, limite=lim, unidade=unid) if d is not None else None
     if a.regra == "R15" and a.detalhe == "cir" and p.prazos.get("cirurgia_inicio_documento"):
         # 058167/2026: dias úteis desde a liberação do risco cirúrgico (cl. 4.5.27.2.4)
         d, lim, unid, doc = prazo_cirurgia(caso, p)

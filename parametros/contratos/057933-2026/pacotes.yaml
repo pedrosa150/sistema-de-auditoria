@@ -1,0 +1,71 @@
+# Pacote do Contrato 057933/2026 — HUEB, Otorrinolaringologia: item 4, septoplastia reparadora não estética
+# (cl. 4.5.5 e 5.1; docs/plano_contrato_otorrino_hueb.md). Preços valem da assinatura (01/09/2026). Para um reajuste,
+# feche o "fim" do preço atual e acrescente uma nova linha em "precos".
+#
+# - Turbinectomia (até 2, uma por narina) e AP (acompanha o número de turbinectomias, cl. 4.5.5.3.1): um documento
+#   comprova as 2 unidades (uma_prova_para_todas). Turbinectomia unilateral ou AP de exame único não geram glosa
+#   (Pedro, 14/12/2026, como as auditoras em Outubro/26); a observação do auditor registra.
+# - Fora do pacote, pagos pela tabela SIGTAP e cobrados na mesma linha (extras_por_sigtap): OCI de risco cirúrgico
+#   (cl. 4.5.5.1, R$ 130,00, laudo obrigatório) e videoendoscopia nasal (cl. 4.5.5.2.1, R$ 45,50). Viram itens extras
+#   com o valor do contrato; a R18 glosa até o auditor marcar o laudo.
+# - Paciente devolvido à regulação (só a consulta cobrada, célula SIGTAP "301010072"): cobrança parcial deste pacote
+#   (aceita_sigtap_de_item; Pedro, 14/12/2026).
+# - R12 desligada: a 2ª pós pode ser antes do resultado do AP (cl. 4.5.9.2: "em até 30 dias ... ou após a liberação do
+#   resultado"). R13: 1ª pós até 10 dias úteis, 2ª pós até 30 dias; só alerta (Pedro, 14/12/2026).
+
+pacotes:
+  - id: 1
+    nome: Septoplastia reparadora não estética
+    nome_curto: Septoplastia
+    procedimento: SEPTOPLASTIA REPARADORA NÃO ESTÉTICA
+    titulo_gacac: PACOTE - CIRURGIA DE SEPTOPLASTIA REPARADORA NÃO ESTÉTICA
+    palavra_chave_procedimento: SEPTOPLASTIA
+    sigtap_principal: "04.04.01.052-0"
+    valor_total: 7364.88
+    qtd_anual: 842
+    internacao_minima_h: 0               # 48h incluídas no pacote, não é mínimo (cl. 4.5.11.1): R16 desligada
+    clausula_internacao: cl. 4.5.11.1
+    tem_oci: false                       # a OCI é paga à parte, pela tabela SIGTAP (extras_por_sigtap)
+    aceita_sigtap_de_item: true
+    prazo_consulta_pos:
+      # citacao_prazo: trecho citado no item 4 do relatório (prazos assistenciais)
+      - {documento: consulta_pos_1, dias: 10, uteis: true, clausula: cl. 4.5.9.1,
+         citacao_prazo: "1ª Consulta: Realizar a primeira consulta pós-operatória **em até 10 dias úteis após o procedimento cirúrgico**."}
+      - {documento: consulta_pos_2, dias: 30, clausula: cl. 4.5.9.2,
+         citacao_prazo: "2ª Consulta: Realizar a segunda consulta pós-operatória **em até 30 dias após o procedimento cirúrgico ou após a liberação do resultado do exame anatomopatológico**."}
+    palavras_itens:                      # coluna OBSERVAÇÃO da planilha (cobrança parcial com o SIGTAP da cirurgia)
+      "02.03.02.003-0": [anatomo]
+    extras_por_sigtap:
+      "02.09.04.004-1": {tipo: videoendoscopia, valor: 45.50, palavras: [videoendoscopia, nasofibroscopia, nasofibro, endoscopia nasal]}
+      "09.02.01.001-8": {tipo: oci, valor: 130.00, palavras: [oci]}
+      "04.04.01.041-5": {do_pacote: true}  # turbinectomia: item do pacote citado na célula
+    itens:
+      - sigtap: "03.01.01.007-2"
+        descricao: Consulta médica em atenção especializada
+        qtd_prevista: 4
+        precos: [{valor: 100.00, inicio: "2026-09-01"}]
+        documentos: [anamnese_pre, pre_anestesica, consulta_pos_1, consulta_pos_2]
+        base: cl. 4.5.5; 4.5.8.1.2; 4.5.8.1.4; 4.5.9.1; 4.5.9.2
+      - sigtap: "04.04.01.052-0"
+        descricao: Septoplastia reparadora não estética
+        qtd_prevista: 1
+        precos: [{valor: 5273.50, inicio: "2026-09-01"}]
+        documentos: [descricao_cirurgica]
+        base: cl. 4.5.5; 7.2.1.3; 7.4.1.3.4
+      - sigtap: "04.04.01.041-5"
+        descricao: Turbinectomia
+        qtd_prevista: 2
+        precos: [{valor: 804.91, inicio: "2026-09-01"}]
+        documentos: [descricao_cirurgica]
+        uma_prova_para_todas: true
+        base: cl. 4.5.5; 4.5.5.3.1; 4.5.5.3.2
+      - sigtap: "02.03.02.003-0"
+        descricao: Exame anatomopatológico (por peça cirúrgica)
+        qtd_prevista: 2
+        precos: [{valor: 40.78, inicio: "2026-09-01"}]
+        documentos: [anatomopatologico]
+        uma_prova_para_todas: true
+        base: cl. 4.5.5; 4.5.5.3.1; 7.2.1.2; 7.4.1.4
+
+# OCI e videoendoscopia são extras do pacote (extras_por_sigtap), não itens fora do pacote (R09).
+itens_fora_do_pacote: {}

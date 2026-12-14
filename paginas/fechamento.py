@@ -155,6 +155,37 @@ with st.form("rel_comp", border=True):
         servico.salvar_dados_relatorio_competencia(conn, cid, novos_comp)
         st.rerun()
 
+if P.opcoes_relatorio.get("pontos_esclarecimento"):
+    # Otorrino (Pedro, 14/12/2026; RA de Outubro/26, itens 5.1 a 5.5): tópicos que pedem esclarecimento à Contratada,
+    # no início do item 5. Vazio = relatório padrão. O botão só preenche o campo: revise e salve.
+    chave_pontos = f"rel_pontos_{cid}"
+    if chave_pontos not in st.session_state:
+        st.session_state[chave_pontos] = servico.pontos_esclarecimento(conn, cid)
+    anterior = servico.pontos_da_competencia_anterior(conn, cid)
+
+    def copiar_pontos(texto=(anterior or ("", ""))[1], chave=chave_pontos):
+        st.session_state[chave] = texto
+
+    with st.container(border=True):
+        st.markdown("**Pontos para esclarecimento (início do item 5)**")
+        st.caption("Uma linha = um parágrafo. Linha que começa com o número do tópico (\"5.1. Título\") sai em negrito. "
+                   "O relatório já põe a abertura (\"Da análise dos prontuários...\") e o pedido de resposta no fim. "
+                   "Deixe vazio quando não houver pontos: o relatório sai no padrão.")
+        st.text_area("Pontos para esclarecimento", key=chave_pontos, height=220, label_visibility="collapsed",
+                     placeholder="5.1. Registro de raquianestesia em cirurgias otorrinolaringológicas\n"
+                                 "Os boletins de anestesia dos pacientes ... Solicita-se que a Contratada ...")
+        b1, b2 = st.columns([1, 1.4])
+        if b1.button("Salvar pontos", icon=":material/save:", key=f"rel_pontos_salvar_{cid}"):
+            servico.salvar_pontos_esclarecimento(conn, cid, st.session_state[chave_pontos])
+            st.session_state["_aviso_fech"] = "Pontos para esclarecimento salvos."
+            st.rerun()
+        b2.button(f"Copiar da competência anterior ({anterior[0]})" if anterior else "Copiar da competência anterior",
+                  icon=":material/content_copy:", key=f"rel_pontos_copiar_{cid}", disabled=anterior is None,
+                  on_click=copiar_pontos, help="Só preenche o campo com os pontos da última competência que tinha; "
+                                               "revise o texto e clique em Salvar pontos.")
+        if (st.session_state[chave_pontos] or "").strip() != servico.pontos_esclarecimento(conn, cid).strip():
+            st.caption(":orange[Texto ainda não salvo: o relatório abaixo usa a versão salva.]")
+
 if pode:
     dados_rel = relatorio.montar(conn, cid, P, rascunho=not liberado)
     soma_pac = round(sum(p.glosa for p in dados_rel.pacientes), 2)

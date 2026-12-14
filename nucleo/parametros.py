@@ -56,6 +56,9 @@ class Item:
     precos: tuple[Preco, ...]
     documentos: tuple[str, ...]
     base: str
+    # Um documento comprova todas as unidades cobradas do item (Otorrino 057933/2026: a descrição cirúrgica comprova as
+    # 2 turbinectomias e o laudo do AP os 2 exames; turbinectomia unilateral sem glosa, Pedro, 14/12/2026)
+    uma_prova_para_todas: bool = False
 
     def valor(self, data_ref: date | None = None) -> float:
         """Preço vigente na data de referência (a competência)."""
@@ -110,6 +113,13 @@ class Pacote:
     item_consulta: str = "03.01.01.007-2"          # consulta especializada (R12, R14, tela de itens, OBSERVAÇÃO)
     item_oci: str = "09.02.01.001-8"               # OCI de risco cirúrgico (R09, R10)
     documento_consulta_pre: str = "anamnese_pre"   # consulta pré-operatória (R14)
+    # Itens fora do pacote pagos pela tabela SIGTAP e cobrados na mesma linha (Otorrino 057933/2026: videoendoscopia
+    # nasal e OCI): sigtap -> {tipo, valor, palavras} vira item extra; {do_pacote: true} é item do próprio pacote
+    # citado na célula (turbinectomia). Desligado nos demais contratos.
+    extras_por_sigtap: dict = field(default_factory=dict)
+    # Linha só com o SIGTAP de um item (a consulta do paciente devolvido à regulação) é este pacote, com cobrança
+    # parcial (Otorrino 057933/2026). Desligado nos demais contratos.
+    aceita_sigtap_de_item: bool = False
 
     @property
     def curto(self) -> str:
@@ -161,6 +171,8 @@ class DocumentoTipo:
     fonte: str | None = None
     pede_data: bool = False
     padrao: str | None = None
+    # Só vale para paciente operado: sem a cirurgia cobrada (devolvido à regulação), não é cobrado (Otorrino)
+    so_com_cirurgia: bool = False
 
 
 @dataclass
@@ -180,6 +192,11 @@ class Parametros:
     # contrato.yaml, seção "regras": desligadas (lista), clausulas / nomes / textos por código de regra
     regras: dict = field(default_factory=dict)
     pasta: Path | None = None
+    # contrato.yaml, imr_pacientes: quem entra no IMR quando o contrato manda diferente do padrão (Otorrino 057933/2026,
+    # cl. 7.1.3: glosa total não sai; só os operados nos denominadores). Vazio = padrão (Pedro, 08/12/2026).
+    imr_pacientes: dict = field(default_factory=dict)
+    # contrato.yaml, relatorio: opções do relatório analítico (Otorrino: pontos_esclarecimento no item 5)
+    opcoes_relatorio: dict = field(default_factory=dict)
 
     def regra_ligada(self, codigo: str) -> bool:
         return codigo not in (self.regras.get("desligadas") or [])
@@ -209,6 +226,10 @@ class Parametros:
         sigtap = (sigtap or "").strip()
         for p in self.pacotes.values():
             if p.sigtap_principal == sigtap:
+                return p
+        # Otorrino (057933/2026): a linha do paciente devolvido à regulação traz só o SIGTAP da consulta
+        for p in self.pacotes.values():
+            if p.aceita_sigtap_de_item and sigtap and p.item(sigtap):
                 return p
         return None
 
@@ -269,6 +290,7 @@ def carregar(pasta: Path | str | None = None) -> Parametros:
                              for pr in i["precos"]),
                 documentos=tuple(i["documentos"]),
                 base=i.get("base", ""),
+                uma_prova_para_todas=bool(i.get("uma_prova_para_todas", False)),
             )
             for i in p["itens"]
         )
@@ -287,6 +309,8 @@ def carregar(pasta: Path | str | None = None) -> Parametros:
             palavras_itens=dict(p.get("palavras_itens") or {}),
             itens_no_procedimento=bool(p.get("itens_no_procedimento", False)),
             excedente_como_extra=p.get("excedente_como_extra"),
+            extras_por_sigtap=dict(p.get("extras_por_sigtap") or {}),
+            aceita_sigtap_de_item=bool(p.get("aceita_sigtap_de_item", False)),
             **{k: str(p[k]) for k in ("item_consulta", "item_oci", "documento_consulta_pre") if p.get(k)},
         )
 
@@ -296,6 +320,7 @@ def carregar(pasta: Path | str | None = None) -> Parametros:
             id=d["id"], nome=d["nome"], escopo=d["escopo"], pacotes=tuple(d["pacotes"]),
             clausula=d.get("clausula", ""), ordem=ordem, efeito=d.get("efeito"),
             fonte=d.get("fonte"), pede_data=bool(d.get("pede_data", False)), padrao=d.get("padrao"),
+            so_com_cirurgia=bool(d.get("so_com_cirurgia", False)),
         )
 
     return Parametros(
@@ -313,6 +338,8 @@ def carregar(pasta: Path | str | None = None) -> Parametros:
         contrato_id=pasta.name,
         regras=dict(con_raw.get("regras") or {}),
         pasta=pasta,
+        imr_pacientes=dict(con_raw.get("imr_pacientes") or {}),
+        opcoes_relatorio=dict(con_raw.get("relatorio") or {}),
     )
 
 

@@ -197,6 +197,8 @@ class Dados:
     imr_tabela: dict = field(default_factory=dict)
     # Base do IMR 3 no contrato (contrato.yaml): None = itens do pacote; "consultas_pos" = consultas pós (revisão v4, 1.1)
     imr3_base: str | None = None
+    # Pontos para esclarecimento no início do item 5, escritos pelo auditor (Otorrino; Pedro, 14/12/2026). Vazio = nada.
+    pontos_esclarecimento: str = ""
 
 
 def _p(textos: list[str]) -> str:
@@ -298,6 +300,7 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
                                                  "analise": analise, "glosa": glosa}))
 
     paragrafos, linhas_tab = _imr_html(b, d.imr, d.imr_tabela, d.imr3_base, mes_ano_texto)
+    pontos = pontos_html(b, d.pontos_esclarecimento)
 
     a_pagar = d.imr.a_pagar
     valores = {
@@ -314,7 +317,7 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
         **{k: campo(k, CAMPOS_COMPETENCIA) for k in CAMPOS_COMPETENCIA},
         "processo_sigiloso": campo("processo_sei", CAMPOS_COMPETENCIA),
         "entendimentos": item4,
-        "pacientes": "".join(blocos5),
+        "pacientes": pontos + "".join(blocos5),
         "imr_paragrafos": "".join(paragrafos),
         "imr_linhas": "".join(linhas_tab),
         "imr_desconto_pct": pct(d.imr.percentual),
@@ -326,6 +329,21 @@ def gerar_html(d: Dados, modelo: dict[str, str] | None = None) -> str:
         "valor_pagar_extenso": por_extenso(a_pagar),
     }
     return preencher(b["documento"], valores).strip() + "\n"
+
+
+TITULO_PONTO = re.compile(r"^\d+(\.\d+)+\.?\s+\S")   # "5.1. Registro de raquianestesia..."
+
+
+def pontos_html(b: dict[str, str], texto: str | None) -> str:
+    """Pontos para esclarecimento no início do item 5 (Otorrino, RA de Outubro/26, SEI 221013405): abertura, o texto do
+    auditor (uma linha = um parágrafo; linha que começa com "5.1." etc. sai em negrito, como título) e o pedido de
+    resposta. Texto vazio = nada (o relatório sai no padrão)."""
+    linhas = [x.strip() for x in (texto or "").splitlines() if x.strip()]
+    if not linhas:
+        return ""
+    corpo = "".join(preencher(b["pontos_titulo" if TITULO_PONTO.match(x) else "pontos_paragrafo"],
+                              {"texto": html.escape(x)}) for x in linhas)
+    return preencher(b["pontos_esclarecimento"], {"pontos": corpo})
 
 
 def rotulo_paciente(numero, ini: str) -> str:
@@ -437,7 +455,8 @@ def entendimentos(pacientes: list[Item4Paciente], p: Parametros) -> list[tuple]:
         if "apac_risco" in docs_pacote:
             st_apac = caso.status("apac_risco")
             risco_cobrado = any(it.documentos and "risco_cirurgico" in it.documentos and caso.cobrados.get(it.sigtap)
-                                for it in caso.pacote.itens)
+                                for it in caso.pacote.itens) \
+                or any(e.get("tipo") == "oci" for e in caso.extras)   # Otorrino: OCI cobrada como extra
             if risco_cobrado and st_apac == "ausente":
                 apac_aus.append(rot)
             elif risco_cobrado and st_apac == "irregular":
@@ -515,9 +534,10 @@ def montar(conn, comp_id: int, p: Parametros, rascunho: bool = False) -> Dados:
 
     imr_tabela = {i: (cfg.get("nome_relatorio") or cfg["nome"], cfg.get("meta_relatorio") or cfg["meta"])
                   for i, cfg in p.imr.items()}
+    pontos = servico.pontos_esclarecimento(conn, comp_id) if p.opcoes_relatorio.get("pontos_esclarecimento") else ""
     return Dados(competencia=comp, contrato=contrato, pacientes=pacientes, entendimentos=entend, imr=imr,
                  cobrado=t.cobrado, glosado=t.glosado, rascunho=rascunho, imr_tabela=imr_tabela,
-                 imr3_base=(p.imr.get(3) or {}).get("base"))
+                 imr3_base=(p.imr.get(3) or {}).get("base"), pontos_esclarecimento=pontos)
 
 
 # Só para a prévia na tela (imita os estilos do SEI). Fica restrito ao quadro .rel-previa; não vai no texto copiado.

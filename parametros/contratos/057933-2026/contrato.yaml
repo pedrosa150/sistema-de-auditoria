@@ -1,0 +1,119 @@
+# Contrato 057933/2026 — Hospital HUEB, Otorrinolaringologia (item 4: septoplastia reparadora não estética).
+# Edital de Credenciamento nº 03/2026 (204432972); contrato SEI 212650779, assinado em 01/09/2026, vigente até
+# 01/09/2027 (processo SEI 00060-00266707/2026-19). Origem de cada valor: docs/plano_contrato_otorrino_hueb.md
+# (decisões do Pedro, 14/12/2026; gabarito: análise das auditoras de Outubro/26).
+
+contrato:
+  numero: "057933/2026"
+  hospital: HOSPITAL HUEB LTDA
+  hospital_curto: HUEB - Otorrino
+  prefixo_arquivos: HUEB-Otorrino      # nome dos arquivos de saída: HUEB-Otorrino_10-2026_analise.xlsx
+  especialidade: OTORRINOLARINGOLOGIA
+  linha_edital: "Edital de Credenciamento nº 03/2026 - Contrato Nº 057933/2026"
+  # cláusula citada no item 4 do relatório, "Ausência de comunicação de intercorrência grave à fiscalização"
+  # (Pedro, 08/12/2026); o contrato não tem a cláusula das 24 horas
+  citacao_intercorrencia:
+    - "11.18.26. Notificar eventos adversos e complicações graves, seguindo os protocolos de segurança do paciente e de notificação obrigatória da SES/DF."
+  # cl. 5.1: 842 pacotes R$ 6.201.228,96 + 10% de contingência R$ 620.122,90
+  valor_total_cl_5_1: 6821351.86
+
+prazos:
+  autorizacao_validade_dias: 90        # R02 (cl. 4.5.7.4)
+  encaminhamento_consulta_dias: 15     # R15: 1ª consulta até 15 dias do encaminhamento (cl. 4.5.8.1.1)
+  # trecho citado no item 4 do relatório (prazos assistenciais), cl. 4.5.8.1.1
+  citacao_encaminhamento: "Agendamento: Realizar a primeira consulta médica especializada **no prazo máximo de 15 dias após o encaminhamento**;"
+  # R15: cirurgia até 15 DIAS ÚTEIS após a conclusão do pré-operatório (cl. 4.5.8.1.5) = a data mais tardia entre a
+  # consulta pré, a pré-anestésica e o laudo da OCI cobrada como extra (Pedro, 14/12/2026). Só alerta.
+  consulta_cirurgia_dias: 15
+  consulta_cirurgia_uteis: true
+  cirurgia_inicio_documentos: [anamnese_pre, pre_anestesica]
+  # sem idade_minima: a especialidade atende adultos e pediátricos (cl. 4.5.6.2), R03 desligada
+
+# IMR deste contrato (cl. 7.1.3: "pacientes listados na prestação de contas"; Pedro, 14/12/2026, como a memória das
+# auditoras de Outubro/26): glosa total NÃO tira o paciente do IMR; os indicadores contam só os operados (os devolvidos
+# à regulação ficam fora: 39 − 17 = 22); complicação de paciente não operado entra no numerador do IMR 4.
+imr_pacientes:
+  com_glosa_total: true
+  so_operados: true
+  complicacao_de_nao_operado: true
+
+# Relatório analítico: campo livre "Pontos para esclarecimento" no início do item 5 (RA de Outubro/26, 5.1 a 5.5)
+relatorio:
+  pontos_esclarecimento: true
+
+regras:
+  # Sem limite de idade (R03), OCI cobrada como extra pela tabela SIGTAP (R09/R10 sem efeito), sem duplo J, 2ª pós
+  # antes do AP aceita (R12; cl. 4.5.9.2 "ou após a liberação do resultado"), internação de 48h incluída e não
+  # mínima (cl. 4.5.11.1), sem TC/USG prévia, turbinectomia unilateral sem glosa (sem variante unilateral).
+  desligadas: [R03, R09, R10, R11, R12, R16, R19, R26, R28]
+  # Itens cobrados fora do pacote (R18), sempre com o laudo ou a justificativa:
+  tipos_extras:
+    videoendoscopia: Videoendoscopia nasal          # cl. 4.5.5.2.1 (SIGTAP 02.09.04.004-1, R$ 45,50)
+    oci: OCI avaliação de risco cirúrgico           # cl. 4.5.5.1, 4.5.8.1.3 e 7.4.1.4 (R$ 130,00; laudo obrigatório)
+    exame: Exame complementar                       # cl. 4.5.10.9 e 4.5.15.4 (compatível, na descrição cirúrgica)
+    complicacao: Complicação/intercorrência         # cl. 4.5.11.3 (tabela SIGTAP, com comprovação)
+    uti: Diária de UTI                              # cl. 4.5.11.2 (Deliberação 17/2022)
+    diaria: Diária além de 48h                      # cl. 4.5.11.1 (SIGTAP 08.02.01.034-2; relatório médico)
+  # Como a glosa do extra aparece na observação quando falta o comprovante (padrão: "sem justificativa").
+  extras_sem_comprovante:
+    videoendoscopia: sem laudo
+    oci: sem laudo
+  nomes:
+    R13: Consulta pós fora do prazo
+    R15: Prazos de atendimento
+    R20: Risco cirúrgico indicou UTI
+  textos:
+    R20: "Risco cirúrgico indicou UTI: o paciente deve voltar ao Complexo Regulador (pagar só o realizado, cl. 4.5.12.2)."
+  # Cláusulas conferidas no PDF do contrato 057933/2026 (SEI 212650779).
+  clausulas:
+    R01: cl. 4.5.7.1; 7.2.1.5; 7.3.1.1; 7.4.1.2       # demanda só pelo SISREG; folha de rosto; paciente não regulado
+    R02: cl. 4.5.7.4
+    R04: cl. 7.2.1.6                                   # cobrança de valores indevidos
+    R05: cl. 7.2.1.1 a 7.2.1.3                         # sem comprovante de consulta, exame ou cirurgia (+ base do item)
+    R06: cl. 7.4.1.3.2 a 7.4.1.3.4                     # anamneses assinadas e carimbadas; boletim; descrição
+    R07: cl. 4.5.5; 4.5.9.1; 7.2.1.4                   # quantidades do item 4; retorno não paga consulta extra
+    R08: cl. 5.1; 4.5.15.3; 7.2.1.6                    # valor do pacote; pagamento por item executado
+    R14: cl. 4.5.8.1                                   # rito: consulta pré antes da cirurgia
+    R15: cl. 4.5.8.1.1 e 4.5.8.1.5
+    R17: cl. 7.4.1.1                                   # planilha com chave, nome, AIH e valores
+    R18: cl. 4.5.5.1; 4.5.5.2.1; 4.5.10.9; 4.5.11.1 a 4.5.11.3; 7.4.1.4
+    R20: cl. 4.5.12.2
+    R23: cl. 7.4.1.3.1                                 # AIH devidamente preenchida
+    R27: cl. 7.4.1.1                                   # a planilha identifica a competência
+    R29: cl. 4.5.7.1; 7.3.1.2; 11.18.17                # consulta pré antes da autorização: paciente não regulado?
+
+imr:
+  - id: 1
+    nome: Tempo médio entre a consulta de indicação e a cirurgia
+    nome_relatorio: Média do tempo entre data da consulta de indicação do procedimento e a realização da cirurgia
+    meta_relatorio: "≤ 30 Dias"
+    meta: "≤ 30 dias"
+    limite: 30
+    desconto: 0.04
+  - id: 2
+    nome: Reclamações na ouvidoria
+    nome_relatorio: Número de reclamações mensais junto à ouvidoria da Secretaria de Saúde do Distrito Federal
+    meta_relatorio: "≤ 3%"
+    meta: "≤ 3%"
+    limite: 3
+    desconto: 0.03
+  - id: 3
+    nome: Consultas pós-operatórias realizadas
+    nome_relatorio: Percentual de consultas pós-operatórias efetivamente realizadas em relação às previstas
+    meta_relatorio: "100%"
+    meta: "100%"
+    # Base: só as consultas pós (2 por paciente operado), não os itens do pacote (cl. 7.1.3). Não comparecimento ou
+    # recusa com justificativa comprovada sai da conta (nota **).
+    base: consultas_pos
+    documentos: [consulta_pos_1, consulta_pos_2]
+    # acima de 79% e abaixo de 100% → 1%; 79% ou menos → 2% (cl. 7.1.3)
+    faixa_intermediaria_minimo: 79
+    desconto_intermediario: 0.01
+    desconto_baixo: 0.02
+  - id: 4
+    nome: Complicações e/ou infecções
+    nome_relatorio: Percentual de complicações e infecções
+    meta_relatorio: "≤ 10%"
+    meta: "≤ 10%"
+    limite: 10
+    desconto: 0.05

@@ -186,6 +186,36 @@ def salvar_dados_relatorio_competencia(conn, comp_id: int, valores: dict) -> Non
                      (*campos.values(), comp_id))
 
 
+# Pontos para esclarecimento do item 5 (Otorrino; Pedro, 14/12/2026): texto livre por competência, na tabela meta
+# (sem migração: o banco dos auditores não muda). Prefixo próprio, fora do "relatorio.%" dos dados do contrato.
+PREFIXO_PONTOS = "pontos_esclarecimento."
+
+
+def pontos_esclarecimento(conn, comp_id: int) -> str:
+    r = conn.execute("SELECT valor FROM meta WHERE chave=?", (f"{PREFIXO_PONTOS}{int(comp_id)}",)).fetchone()
+    return (r[0] if r else "") or ""
+
+
+def salvar_pontos_esclarecimento(conn, comp_id: int, texto: str | None) -> None:
+    """Texto do relatório, não da auditoria: vale até com a competência fechada (como os números SEI)."""
+    with conn:
+        conn.execute("INSERT INTO meta (chave, valor) VALUES (?, ?) "
+                     "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+                     (f"{PREFIXO_PONTOS}{int(comp_id)}", (texto or "").strip()))
+
+
+def pontos_da_competencia_anterior(conn, comp_id: int) -> tuple[str, str] | None:
+    """(rótulo, texto) da competência anterior mais recente com pontos escritos, para o botão "Copiar da
+    competência anterior"; None se não houver."""
+    atual = competencia(conn, comp_id)
+    for c in linhas(conn, "SELECT id, mes, ano, rotulo FROM competencia WHERE (ano * 12 + mes) < ? "
+                          "ORDER BY ano DESC, mes DESC, id DESC", (int(atual["ano"]) * 12 + int(atual["mes"]),)):
+        texto = pontos_esclarecimento(conn, c["id"])
+        if texto.strip():
+            return c["rotulo"] or f"{int(c['mes']):02d}/{c['ano']}", texto
+    return None
+
+
 # ------------------------------------------------------------------ escrita
 
 def salvar_atendimento(conn, at_id: int, campos: dict) -> None:
@@ -624,6 +654,10 @@ def _imr(linhas_: list[LinhaAnalise], aprovado: float, reclamacoes: int, p: Para
     """Paciente com glosa total decidida não entra em nenhum dos 4 indicadores (Pedro, 08/12/2026). Glosa total só
     proposta, ainda sem decisão, não tira o paciente. O desconto continua sobre o aprovado de todos (o de quem tem
     glosa total já é zero)."""
+    if (p.imr_pacientes or {}).get("com_glosa_total"):
+        # Otorrino (057933/2026, cl. 7.1.3: "pacientes listados na prestação de contas"): glosa total não tira o
+        # paciente do IMR (Pedro, 14/12/2026)
+        return imr_mod.calcular([l.caso for l in linhas_], aprovado, reclamacoes, p)
     casos = [l.caso for l in linhas_ if not l.resultado.glosa_total]
     return imr_mod.calcular(casos, aprovado, reclamacoes, p, fora=len(linhas_) - len(casos))
 

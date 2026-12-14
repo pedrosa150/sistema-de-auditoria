@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from .calculo import Caso, itens_previstos, itens_realizados
+from .calculo import Caso, itens_previstos, itens_realizados, sem_cirurgia_cobrada
 from .parametros import Parametros
 
 
@@ -83,8 +83,17 @@ def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros
     """casos: só os pacientes que entram no IMR (servico.calcular_imr tira os de glosa total);
     fora: quantos ficaram de fora, para a memória de cálculo dizer."""
     cfg = p.imr
-    n = len(casos)
     nota = f" ({fora} paciente{'s' if fora > 1 else ''} com glosa total fora da conta)" if fora else ""
+    todos = casos
+    so_operados = (p.imr_pacientes or {}).get("so_operados")
+    if so_operados:
+        # Otorrino (057933/2026; Pedro, 14/12/2026): os indicadores contam as cirurgias (39 − 17 devolvidos à
+        # regulação = 22 em Outubro/26, como a memória das auditoras)
+        casos = [c for c in todos if not sem_cirurgia_cobrada(c)]
+        nao_op = len(todos) - len(casos)
+        if nao_op:
+            nota = f" ({nao_op} paciente{'s' if nao_op > 1 else ''} não operado{'s' if nao_op > 1 else ''} fora da conta)"
+    n = len(casos)
 
     # IMR 1 — tempo médio
     dias = [d for d in (dias_consulta_cirurgia(c) for c in casos) if d is not None]
@@ -123,7 +132,10 @@ def calcular(casos: list[Caso], aprovado: float, reclamacoes: int, p: Parametros
                    f"{exec_} {texto3.format(prev=prev)} × 100 = {pct3:.2f}%{nota}")
 
     # IMR 4 — complicações
-    comp = sum(1 for c in casos if c.at.get("houve_complicacao"))
+    # Otorrino: complicação de paciente não operado (intubação falha, cirurgia suspensa) entra no numerador, como
+    # na memória das auditoras de Outubro/26 (3/22); o denominador continua os operados (Pedro, 14/12/2026)
+    base4 = todos if so_operados and (p.imr_pacientes or {}).get("complicacao_de_nao_operado") else casos
+    comp = sum(1 for c in base4 if c.at.get("houve_complicacao"))
     pct4 = round(comp / n * 100, 2) if n else 0.0
     ok4 = pct4 <= cfg[4]["limite"]
     i4 = Indicador(4, cfg[4]["nome"], cfg[4]["meta"], comp, n, pct4, "%", ok4,
