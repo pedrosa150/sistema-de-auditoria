@@ -2,6 +2,10 @@
 
 Versões liberadas para uso, da mais nova para a mais antiga.
 
+## v2026.12.14.3 (14/12/2026)
+
+- Novo contrato: HUEB Otorrinolaringologia (057933/2026), com a septoplastia. A videoendoscopia nasal e a OCI de risco entram como extras e precisam do laudo. O paciente devolvido à regulação, que cobra só a consulta, entra como cobrança parcial. Chave SISREG não fechada e boletim anestésico ausente ou irregular dão glosa total. O IMR segue a cláusula 7.1.3 do contrato: contam só os pacientes operados. No relatório do Otorrino há um campo novo, Pontos para esclarecimento, no início do item 5, com o botão Copiar da competência anterior. Para todos os contratos: a consulta pós com três datas na planilha passou a ser aceita (vale a primeira e a última, e a prévia avisa), e a consulta pós marcada como ausente não aparece mais como fora do prazo.
+
 ## v2026.12.14.2 (14/12/2026)
 
 - Relatório analítico: o item 4 volta a ter o bloco 'Ausência ou inconsistência da AIH' com as duas listas. AIH ausente aparece com glosa total do valor cobrado
